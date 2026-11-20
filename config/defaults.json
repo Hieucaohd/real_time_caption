@@ -25,7 +25,7 @@
     "vocab_chatgpt_power": -1,
     "chat_attach_history": false,
     "chat_attach_transcript": true,
-    "chat_new_chat": true,
+    "chat_new_chat": false,
     "chatgpt_selected_tab": "",
     "chatgpt_selected_tab_title": "ChatGPT",
     "summary_chatgpt_selected_tab": "",
