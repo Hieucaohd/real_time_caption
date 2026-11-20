@@ -25,6 +25,7 @@ import ResponseSource from "./ResponseSource";
 import BranchMarks from "./BranchMarks";
 import ChildLinkPicker from "./ChildLinkPicker";
 import AttachmentList from "./AttachmentList";
+import NameModal from "./NameModal";
 import { selectedReadingMark, readingMarkRange, scrollToReadingMark } from "./readingMark";
 
 const labels = {
@@ -95,6 +96,7 @@ export default function ResearchTab({
   const [menu, setMenu] = useState(null),
     [draft, setDraft] = useState(null);
   const [linkSelection, setLinkSelection] = useState(null);
+  const [renaming, setRenaming] = useState(null);
   const answer = useRef(null),
     contextButton = useRef(null),
     focusSeen = useRef(null);
@@ -520,19 +522,7 @@ export default function ResearchTab({
                     </button>
                     <button
                       title="Đổi tên node"
-                      onClick={() => {
-                        const title = window.prompt(
-                          "Tên hiển thị trên cây",
-                          reading.title,
-                        );
-                        if (title?.trim())
-                          action(() =>
-                            api(base + "/" + reading.id, {
-                              method: "PATCH",
-                              body: { title: title.trim() },
-                            }),
-                          );
-                      }}
+                      onClick={() => setRenaming({ id: reading.id, title: reading.title })}
                     >
                       Đổi tên
                     </button>
@@ -741,6 +731,13 @@ export default function ResearchTab({
           </button>
         </div>
       )}
+      {renaming && <NameModal
+        heading="Đổi tên node" label="Tên hiển thị trên cây" initialTitle={renaming.title} maxLength={100}
+        close={() => setRenaming(null)} save={async (title) => {
+          const updated = await api(`${base}/${renaming.id}`, { method: "PATCH", body: { title } });
+          setNodes((old) => old.map((node) => node.id === updated.id ? { ...node, title: updated.title } : node));
+          setDetail((old) => old?.id === updated.id ? { ...old, title: updated.title } : old);
+        }} />}
       {linkSelection && <ChildLinkPicker selection={linkSelection} nodes={nodes}
         close={() => setLinkSelection(null)} onSave={async childId => {
           await api(`${base}/${linkSelection.parentId}/child-links/${childId}`, {

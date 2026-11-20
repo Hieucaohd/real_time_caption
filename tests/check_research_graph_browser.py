@@ -166,6 +166,45 @@ def main():
                 if nid not in (c,):assert xy(nid)==p0
             assert camera()==persisted['camera'];expect(node(c)).to_have_count(0)
             expect(page.get_by_label('Lăn để zoom',exact=True)).not_to_be_checked()
+
+            # Renaming uses the app dialog and updates only the tree title.
+            rename = page.get_by_role('button', name='Đổi tên', exact=True)
+            naming = page.get_by_role('dialog', name='Đổi tên node', exact=True)
+            title = naming.get_by_role('textbox', name='Tên hiển thị trên cây', exact=True)
+            rename.click()
+            expect(title).to_have_value('Explore calculus')
+            expect(title).to_be_focused()
+            expect(title).to_have_attribute('maxlength', '100')
+            node_dialog_bounds = naming.bounding_box()
+            title.fill('Cancelled rename')
+            title.press('Escape')
+            expect(naming).to_have_count(0)
+            assert store.get(fixture.cid, root['id'])['title'] == 'Explore calculus'
+            rename.click()
+            title.fill('   ')
+            expect(naming.get_by_role('button', name='Lưu tên')).to_be_disabled()
+            title.fill('  Calculus study  ')
+            title.press('Enter')
+            expect(naming).to_have_count(0)
+            expect(node(root['id'])).to_contain_text('Calculus study')
+            updated = store.get(fixture.cid, root['id'])
+            assert updated['title'] == 'Calculus study'
+            assert updated['question'] == 'Explore calculus'
+
+            page.get_by_role('button', name='Rename conversation', exact=True).click()
+            conversation_naming = page.get_by_role('dialog', name='Đổi tên cuộc hội thoại', exact=True)
+            conversation_title = conversation_naming.get_by_role('textbox', name='Tên cuộc hội thoại', exact=True)
+            expect(conversation_title).to_have_value('Shared lesson')
+            assert conversation_naming.bounding_box() == node_dialog_bounds
+            conversation_title.fill('Calculus session')
+            conversation_title.press('Enter')
+            expect(conversation_naming.get_by_role('alert')).to_contain_text('Wait for the current request')
+            expect(conversation_title).to_have_value('Calculus session')
+            fixture.service.busy = False
+            conversation_title.press('Enter')
+            expect(conversation_naming).to_have_count(0)
+            expect(page.get_by_role('heading', name='Calculus session', exact=True)).to_be_visible()
+
             page.screenshot(path='cache/research-graph-interactions.png',full_page=True)
             assert not errors,errors
             print('Graph browser checks: pan, pointer zoom, drag, undo/redo, cancel, groups, subtree, selection, save retry and SQLite reload passed.')

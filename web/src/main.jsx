@@ -14,7 +14,7 @@ import RealtimeChat from "./RealtimeChat";
 import RealtimePopup from "./RealtimePopup";
 import useGoogleTranslationStream from "./useGoogleTranslationStream";
 import RecopyAnswer from "./RecopyAnswer";
-import ConversationNameModal from "./ConversationNameModal";
+import NameModal from "./NameModal";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
 import { chatPreferences, savedChatPreferences } from "./chatPreferences";
@@ -1667,8 +1667,10 @@ function App() {
           <span>{detail?.lines.length || 0} transcript lines</span>
         </footer>
       </main>
-      {conversationDialog && <ConversationNameModal
-        initialTitle={conversationDialog.title} rename={!!conversationDialog.cid}
+      {conversationDialog && <NameModal
+        heading={conversationDialog.cid ? "Đổi tên cuộc hội thoại" : "Tạo cuộc hội thoại mới"}
+        label="Tên cuộc hội thoại" initialTitle={conversationDialog.title}
+        submitLabel={conversationDialog.cid ? "Lưu tên" : "Tạo cuộc hội thoại"}
         close={() => setConversationDialog(null)}
         save={async (title) => {
           if (conversationDialog.cid) {
