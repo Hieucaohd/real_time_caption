@@ -106,6 +106,7 @@ class RealtimeChatTests(unittest.TestCase):
         on_status('Fake response')
         kwargs['on_sent']()
         kwargs['on_response_source']({'response_conversation_url':'https://chatgpt.com/c/test', 'response_position':2})
+        kwargs['on_response_tab']('Realtime ChatGPT')
         if kwargs['selected_tab'] == 'summary-tab':
             return 'Summary of new content'
         if '"actions"' in prompt:
@@ -514,7 +515,7 @@ class RealtimeChatTests(unittest.TestCase):
         self.wait_for(lambda: self.done('actions') and self.done('summary'))
 
     def test_settings_are_locked_while_running_even_when_waiting_for_transcript(self):
-        self.config['power'] = 2
+        self.config.update(power=2, summary_power=2)
         self.start()
         self.wait_for(lambda: self.done('actions') and self.done('summary'))
         self.assertTrue(self.rt.state(self.cid)['settings_locked'])
@@ -547,7 +548,6 @@ class RealtimeChatTests(unittest.TestCase):
             self.assertFalse(fresh)
 
     def test_independent_power_for_suggestions_manual_chat_and_summary(self):
-        self.assertEqual((self.config['power'], self.config['reply_power']), (0, 1))
         self.config.update(power=2, reply_power=1, summary_power=0)
         self.start()
         self.wait_for(lambda: self.done('actions') and self.done('summary'))
@@ -574,12 +574,12 @@ class RealtimeChatTests(unittest.TestCase):
         self.assertEqual(self.powers[-1], ('actions-tab',2))
 
     def test_legacy_shared_power_is_inherited_and_summary_power_is_validated(self):
-        self.config['power'] = 2
-        self.config.pop('reply_power')
-        self.rt.store.save(self.cid, self.config)  # Old record has neither Power override.
+        self.config.update(power=2, summary_power=None)
+        release_reply_power = self.config.pop('reply_power')
+        self.rt.store.save(self.cid, self.config)
         state = self.client.get(self.base).json()
         self.assertEqual(state['config']['summary_power'], 2)
-        self.assertEqual(state['config']['reply_power'], 1)
+        self.assertEqual(state['config']['reply_power'], release_reply_power)
         for field in ('reply_power', 'summary_power'):
             for value in (-2, 3, True, 'High'):
                 self.assertEqual(self.client.put(self.base+'/settings', headers=self.headers,
@@ -684,6 +684,18 @@ class RealtimeChatTests(unittest.TestCase):
         self.wait_for(lambda: self.done('chat'))
         self.post(self.base+'/stop')
         self.wait_for(lambda: not any(self.rt.busy.values()))
+        chat, = self.done('chat')
+        research = f'/api/conversations/{self.cid}/research'
+        link = f"{research}/import-realtime/{chat['id']}"
+        root = self.post(link).json()
+        self.assertEqual((root['question'], root['answer']), ('Question with image', chat['answer']))
+        self.assertEqual(root['response_tab_title'], 'Realtime ChatGPT')
+        self.assertEqual(root['response_conversation_url'], 'https://chatgpt.com/c/test')
+        self.assertEqual(root['response_position'], 2)
+        self.assertEqual(self.post(link).json()['id'], root['id'])
+        detail = f"{research}/{root['id']}"
+        self.assertEqual(self.client.get(detail).json()['attachments'][0]['name'], uploaded['path'].rsplit('/', 1)[-1])
+        self.assertEqual(self.client.get(detail + '/attachments/0').content, b'fake image')
         bundle = self.root / 'realtime.zip'
         export_conversation(self.service, self.cid, bundle)
         imported = import_conversation(self.service, bundle)
@@ -698,3 +710,22 @@ class RealtimeChatTests(unittest.TestCase):
         self.assertEqual(chat['answer'], 'Answer to the question')
         self.assertEqual(self.service.file_path(imported.id, chat['files'][0]).read_bytes(), b'fake image')
         self.assertEqual(state['actions'][0]['label'], 'Explain')
+        imported_root, = self.service.research.store.list(imported.id)
+        self.assertNotEqual(imported_root['id'], root['id'])
+        self.assertEqual(imported_root['source_realtime_event_id'], chat['id'])
+        imported_research = f'/api/conversations/{imported.id}/research'
+        self.assertEqual(self.post(f"{imported_research}/import-realtime/{chat['id']}").json()['id'], imported_root['id'])
+        self.assertEqual(self.client.get(f"{imported_research}/{imported_root['id']}/attachments/0").content, b'fake image')
+
+    def test_research_import_requires_a_completed_reply_in_the_same_conversation(self):
+        reply = self.rt.store.create(self.cid, 'chat', 'Question')
+        research = f'/api/conversations/{self.cid}/research/import-realtime'
+        self.assertEqual(self.post(f'{research}/{reply}').status_code, 400)
+        self.rt.store.update(reply, 'done', '  ')
+        self.assertEqual(self.post(f'{research}/{reply}').status_code, 400)
+        summary = self.rt.store.create(self.cid, 'summary')
+        self.rt.store.update(summary, 'done', 'A summary')
+        self.assertEqual(self.post(f'{research}/{summary}').status_code, 400)
+        self.rt.store.update(reply, 'done', 'Answer')
+        other = self.post('/api/conversations', {'title': 'Other'}).json()['id']
+        self.assertEqual(self.post(f'/api/conversations/{other}/research/import-realtime/{reply}').status_code, 400)

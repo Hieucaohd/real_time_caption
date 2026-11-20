@@ -136,6 +136,8 @@ def export_conversation(service, cid, destination):
             for item in data['research_node_assets']:
                 links[item['node_id']].append(item)
             for node in data['research_nodes']:
+                if node.get('source_realtime_event_id') is None:
+                    node.pop('source_realtime_event_id', None)
                 request = json_object(node['request'])
                 if not request.get('assets_in_database'):
                     for position, value in enumerate(request.get('attachments', [])):
@@ -255,6 +257,28 @@ def _restore(store, data, stage, final, publication):
             message_ids[old_id] = _insert(db, 'chat_messages', row)
         for item in data['chat_attachments']:
             _insert(db, 'chat_attachments', {**item, 'message_id': message_ids[item['message_id']], 'path': file_ref(item['path'])})
+        realtime_ids = {}
+        for item in data['realtime_chat_events']:
+            old_id = item['id']
+            if type(old_id) is not int or old_id in realtime_ids:
+                raise ValueError('ID tin nhắn Chat realtime bị trùng hoặc không hợp lệ.')
+            files = json.loads(item['files'])
+            if not isinstance(files, list) or not all(isinstance(path, str) for path in files):
+                raise ValueError('File Chat realtime không hợp lệ.')
+            row = {**item, 'conversation_id': cid, 'files': json.dumps([file_ref(path) for path in files])}
+            del row['id']
+            json_object(row['response_source'])
+            if row['kind'] not in ('chat', 'actions', 'summary'):
+                raise ValueError('Loại dữ liệu Chat realtime không hợp lệ.')
+            if row['status'] in ('queued', 'working', 'received'):
+                row.update(status='interrupted', detail='Tác vụ chưa hoàn tất trên thiết bị nguồn.')
+            if row['kind'] == 'actions' and row['status'] == 'done':
+                from .realtime_chat import parse_actions
+                actions = json.loads(row['answer'])
+                # Revalidate and assign local action IDs instead of trusting archive data.
+                row['answer'] = json.dumps(parse_actions(json.dumps({'actions': actions})), ensure_ascii=False)
+            new_id = _insert(db, 'realtime_chat_events', row)
+            realtime_ids[old_id] = new_id if row['kind'] == 'chat' and row['status'] == 'done' and row['answer'].strip() else None
         by_id, descendants, queue = {}, defaultdict(list), deque()
         for node in data['research_nodes']:
             nid = node['id']
@@ -301,6 +325,11 @@ def _restore(store, data, stage, final, publication):
                 'root_id': node_ids[node['root_id']],
                 'source_message_id': message_ids[node['source_message_id']] if node['source_message_id'] is not None else None,
                 'owner_pid': 0, 'config': json.dumps(config, ensure_ascii=False), 'request': json.dumps(request, ensure_ascii=False)}
+            event_id = node.get('source_realtime_event_id')
+            if event_id is not None:
+                if type(event_id) is not int or not realtime_ids.get(event_id) or row['parent_id'] or row['source_message_id']:
+                    raise ValueError('Nguồn Chat realtime của node không hợp lệ.')
+                row['source_realtime_event_id'] = realtime_ids[event_id]
             if row['status'] in ('queued', 'working'):
                 row.update(status='interrupted', detail='Đã nhập từ thiết bị khác. Chọn tab ChatGPT rồi thử lại khi cần.')
             _insert(db, 'research_nodes', row)
@@ -341,23 +370,6 @@ def _restore(store, data, stage, final, publication):
             config.update(selected_tab='', selected_tab_title='', summary_tab='', summary_tab_title='', new_chat=False)
             _insert(db, 'realtime_chat_settings', {**item, 'conversation_id': cid,
                 'config': json.dumps(config, ensure_ascii=False), 'actions_cursor': '{}', 'summary_cursor': '{}'})
-        for item in data['realtime_chat_events']:
-            files = json.loads(item['files'])
-            if not isinstance(files, list) or not all(isinstance(path, str) for path in files):
-                raise ValueError('File Chat realtime không hợp lệ.')
-            row = {**item, 'conversation_id': cid, 'files': json.dumps([file_ref(path) for path in files])}
-            del row['id']
-            json_object(row['response_source'])
-            if row['kind'] not in ('chat', 'actions', 'summary'):
-                raise ValueError('Loại dữ liệu Chat realtime không hợp lệ.')
-            if row['status'] in ('queued', 'working', 'received'):
-                row.update(status='interrupted', detail='Tác vụ chưa hoàn tất trên thiết bị nguồn.')
-            if row['kind'] == 'actions' and row['status'] == 'done':
-                from .realtime_chat import parse_actions
-                actions = json.loads(row['answer'])
-                # Revalidate and assign local action IDs instead of trusting archive data.
-                row['answer'] = json.dumps(parse_actions(json.dumps({'actions': actions})), ensure_ascii=False)
-            _insert(db, 'realtime_chat_events', row)
         manifest = {key: conv[key] for key in ('id', 'title', 'source', 'created_at', 'updated_at', 'last_started_at', 'status')}
         (stage / 'files' / 'conversation.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
         history = [f"# Chat history — {conv['title']}", '']

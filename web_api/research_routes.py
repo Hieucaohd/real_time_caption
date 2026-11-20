@@ -130,6 +130,11 @@ def import_answer(cid: str, body: RootInput, request: Request):
     return research(request, cid).store.import_answer(cid, body.message_id)
 
 
+@router.post('/import-realtime/{event_id}')
+def import_realtime_answer(cid: str, event_id: int, request: Request):
+    return research(request, cid).store.import_realtime_answer(cid, event_id)
+
+
 @router.get('/{nid}/layout')
 def graph_layout(cid: str, nid: str, request: Request):
     return research(request, cid).store.graph_layout(cid, nid)

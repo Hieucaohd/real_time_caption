@@ -47,8 +47,8 @@ def main():
                 expect(dialog).to_have_count(0)
                 expect(page.get_by_label('Prompt ' + label, exact=True)).to_have_value('Meeting ' + kind)
             page.get_by_label('Chu kỳ Chat realtime', exact=True).fill('5')
-            expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value('0')
-            expect(page.get_by_label('realtime Reply Power', exact=True)).to_have_value('1')
+            expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value(str(fixture.config['power']))
+            expect(page.get_by_label('realtime Reply Power', exact=True)).to_have_value(str(fixture.config['reply_power']))
             page.get_by_label('realtime Suggestions Power', exact=True).select_option('2')
             page.get_by_label('realtime Reply Power', exact=True).select_option('-1')
             page.get_by_label('realtime Summary Power', exact=True).select_option('0')
@@ -177,6 +177,15 @@ tex = r"\(literal\)"
             regular = page.locator('.response-markdown').filter(has_text='Markdown parity')
             expect(regular.locator('.katex')).to_have_count(2)
             assert realtime_html == [regular.inner_html()] * 2
+            for _ in range(2):
+                page.get_by_role('button', name='Chat realtime', exact=True).click()
+                reply = panel.locator('.message.bot').filter(has_text='Markdown parity')
+                reply.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
+                answer = page.locator('.research-answer .response-markdown')
+                expect(answer).to_contain_text('Markdown parity')
+                expect(answer.locator('.katex')).to_have_count(2)
+                expect(page.get_by_role('button', name='Tạo nhánh con', exact=True)).to_be_enabled()
+            assert len(fixture.service.research.store.list(fixture.cid)) == 1
             assert opened.call_count == 2
             browser.close()
             print('Chat realtime browser checks passed, including identical Chat and realtime Markdown for math, tables and code.')

@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Camera, Copy, MessageSquare, Paperclip, Play, Save, Send, Settings2, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
+import { Camera, Copy, GitBranch, MessageSquare, Paperclip, Play, Save, Send, Settings2, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import RealtimePrompts from "./RealtimePrompts";
@@ -13,7 +13,7 @@ const stamp = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-di
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
 const powerLabel = power => ["Giữ nguyên", "Instant", "Medium", "High"][(power ?? -1) + 1];
 
-export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, openSettings }) {
+export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, openSettings, onBranch }) {
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -172,7 +172,12 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
             <article className="message bot"><div className="message-meta">ChatGPT</div>
               {event.answer ? <Md text={event.markdown ?? event.answer} /> : <p className="muted">{event.detail || (event.status === "queued" ? "Đã xếp hàng, chờ tab hỏi đáp sẵn sàng…" : "Đang chờ ChatGPT…")}</p>}
               {answerSource(event)}
-              {event.status === "done" && <button onClick={() => navigator.clipboard.writeText(event.answer).catch(e => setError(e.message))}><Copy size={14} /> Copy</button>}
+              {event.status === "done" && <div className="answer-actions">
+                {onBranch && event.answer.trim() && <button disabled={busy} onClick={() => action(() => onBranch(event.id))}>
+                  <GitBranch size={16} /> Nghiên cứu theo nhánh
+                </button>}
+                <button onClick={() => navigator.clipboard.writeText(event.answer).catch(e => setError(e.message))}><Copy size={14} /> Copy</button>
+              </div>}
               {["error", "cancelled", "interrupted"].includes(event.status) && <button onClick={() => { setMessage(event.question); setFiles(attachments(event.files)); input.current?.focus(); }}>Dùng lại câu hỏi</button>}
             </article>
           </React.Fragment>)}

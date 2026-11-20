@@ -585,6 +585,11 @@ function App() {
   }
   const download = (kind, mid) =>
     "/api/conversations/" + cid + "/answers/" + mid + "/export?format=" + kind;
+  function openResearchNode(id) {
+    if (cidRef.current !== cid) return;
+    setResearchFocus({ id, nonce: Date.now() });
+    setTab("research");
+  }
   function answerActions(m) {
     return (
       <div className="answer-actions">
@@ -601,8 +606,7 @@ function App() {
                   "/conversations/" + cid + "/research/import",
                   { message_id: m.id },
                 );
-                setResearchFocus({ id: node.id, nonce: Date.now() });
-                setTab("research");
+                openResearchNode(node.id);
               })
             }
           >
@@ -1091,7 +1095,12 @@ function App() {
                 </div>
               </>
             )}
-            {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh} chatgptEnabled={chatgptAllowed} openSettings={() => setSettingsOpen(true)} />}
+            {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
+              chatgptEnabled={chatgptAllowed} openSettings={() => setSettingsOpen(true)}
+              onBranch={async eventId => {
+                const node = await post(`/conversations/${cid}/research/import-realtime/${eventId}`);
+                openResearchNode(node.id);
+              }} />}
             {tab === "chat" && (
               <>
                 <details className="chat-settings">

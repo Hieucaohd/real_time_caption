@@ -349,6 +349,7 @@ class RealtimeChat:
                 upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
                 on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.', cursor=cursor, lane=lane),
                 on_partial=lambda value: self.status(cid, lane, partial=value),
+                on_response_tab=lambda title: response_source.update(response_tab_title=title),
                 on_response_source=save_source)
             if cancel.is_set():
                 raise chatgpt.ChatGPTCancelled('Đã dừng.')

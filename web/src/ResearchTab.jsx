@@ -400,7 +400,7 @@ export default function ResearchTab({
           <GitBranch size={42} />
           <h3>Một câu trả lời. Nhiều hướng tìm hiểu.</h3>
           <p>
-            Ở tab Chat, bấm “Nghiên cứu theo nhánh” dưới câu trả lời. Sau đó bôi
+            Ở tab Chat hoặc Chat realtime, bấm “Nghiên cứu theo nhánh” dưới câu trả lời. Sau đó bôi
             đen một khái niệm và chuột phải để tạo nhánh con.
           </p>
           <button className="primary" onClick={goChat}>

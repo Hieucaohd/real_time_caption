@@ -71,6 +71,7 @@ class ResearchStore:
             db.execute('BEGIN IMMEDIATE')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(research_nodes)')}
             for name, definition in (('hidden', 'INTEGER NOT NULL DEFAULT 0'),
+                                     ('source_realtime_event_id', 'INTEGER'),
                                      ('response_tab_title', "TEXT NOT NULL DEFAULT ''"),
                                      ('response_conversation_url', "TEXT NOT NULL DEFAULT ''"),
                                      ('response_turn_id', "TEXT NOT NULL DEFAULT ''"),
@@ -80,6 +81,7 @@ class ResearchStore:
                                      ('excerpt_mark', 'TEXT')):
                 if name not in columns:
                     db.execute(f'ALTER TABLE research_nodes ADD COLUMN {name} {definition}')
+            db.execute('CREATE UNIQUE INDEX IF NOT EXISTS research_realtime_source ON research_nodes(source_realtime_event_id)')
             owners = db.execute("SELECT DISTINCT owner_pid FROM research_nodes WHERE status='working'").fetchall()
             for owner in owners:
                 if not process_alive(owner['owner_pid']):
@@ -250,6 +252,32 @@ class ResearchStore:
                 (nid, cid, nid, mid, question.strip().splitlines()[0][:100], question, source.content, stamp, stamp, source.response_tab_title,
                  source.response_conversation_url, source.response_turn_id, source.response_message_id, source.response_position))
             return self.row(db.execute('SELECT * FROM research_nodes WHERE source_message_id=?', (mid,)).fetchone())
+
+    def import_realtime_answer(self, cid, event_id):
+        nid, stamp = uuid.uuid4().hex, now()
+        with self.conversations._connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            event = db.execute('''SELECT question, answer, response_source FROM realtime_chat_events
+                WHERE conversation_id=? AND id=? AND kind='chat' AND status='done' ''', (cid, event_id)).fetchone()
+            if event is None or not event['answer'].strip():
+                raise ValueError('Chọn một câu trả lời Chat realtime đã hoàn tất để bắt đầu nghiên cứu.')
+            question, answer = event['question'], event['answer']
+            title = (question.strip() or 'Câu trả lời Chat realtime').splitlines()[0][:100]
+            source = json.loads(event['response_source'])
+            metadata = tuple(value if isinstance(value, str) else '' for value in
+                             (source.get(key) for key in ('response_tab_title', 'response_conversation_url',
+                                                          'response_turn_id', 'response_message_id')))
+            position = source.get('response_position')
+            if type(position) is not int or not 1 <= position <= 2147483647:
+                position = None
+            db.execute('''INSERT INTO research_nodes
+                (id, conversation_id, root_id, source_realtime_event_id, title, question, answer, status, created_at, updated_at,
+                 response_tab_title, response_conversation_url, response_turn_id, response_message_id, response_position)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_realtime_event_id) DO NOTHING''',
+                (nid, cid, nid, event_id, title, question, answer, stamp, stamp, *metadata, position))
+            return self.row(db.execute('SELECT * FROM research_nodes WHERE conversation_id=? AND source_realtime_event_id=?',
+                                       (cid, event_id)).fetchone())
 
     def ancestry(self, cid, nid):
         chain, seen = [], set()
