@@ -14,8 +14,9 @@ from web_api.server import create_app
 def main():
     fixture = ReleaseDefaultsTests()
     fixture.setUp()
-    fixture.document['web'].update(initial_tab='realtime', theme='dark', realtime_auto_scroll=False)
-    fixture.document['realtime_chat'].update(interval=45, power=0, reply_power=-1, summary_power=2)
+    fixture.document['web'].update(initial_tab='realtime', theme='dark')
+    fixture.document['realtime_chat'].update(interval=45, auto_scroll=False, power=0, reply_power=-1, summary_power=2,
+                                            actions_template_name='Gợi ý cho cuộc họp', summary_template_name='Tóm tắt quyết định')
     fixture.document['realtime_popup']['font_size'] = 9
     fixture.write()
     server = uvicorn.Server(uvicorn.Config(create_app(fixture.service), host='127.0.0.1', port=0, log_level='error'))
@@ -43,12 +44,16 @@ def main():
             expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value('0')
             expect(page.get_by_label('realtime Reply Power', exact=True)).to_have_value('-1')
             expect(page.get_by_label('realtime Summary Power', exact=True)).to_have_value('2')
+            for label, name in [('Gợi ý hành động', 'Gợi ý cho cuộc họp'), ('Tóm tắt', 'Tóm tắt quyết định')]:
+                prompt = page.get_by_label('Prompt ' + label, exact=True)
+                expect(prompt.locator('option:checked')).to_have_text(name)
             page.get_by_role('button', name='Transcript', exact=True).click()
             page.wait_for_timeout(1500)
             expect(panel).to_have_count(0)
             page.goto(base + '/?realtime_popup=' + fixture.cid)
             expect(page.get_by_label('Cỡ chữ popup', exact=True)).to_have_value('9')
             expect(page.locator('.realtime-popup')).to_have_css('--rt-popup-font-size', '9px')
+            expect(page.get_by_label('Tự cuộn', exact=True)).not_to_be_checked()
             assert not errors, errors
             browser.close()
         print('Custom release defaults reach main UI and popup; polling preserves user navigation.')

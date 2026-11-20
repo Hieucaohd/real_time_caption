@@ -14,8 +14,10 @@ def validate(data):
     from .settings import CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS, Settings
     schemas = {
         'settings': get_type_hints(Settings),
-        'realtime_chat': dict(interval=int, upload_timeout_seconds=int, prompt=(str, type(None)), power=(int, type(None)),
+        'realtime_chat': dict(interval=int, upload_timeout_seconds=int, auto_scroll=bool,
+                             prompt=(str, type(None)), power=(int, type(None)),
                              reply_power=int, summary_power=(int, type(None)), screenshot=(bool, type(None)),
+                             actions_template_name=str, summary_template_name=str,
                              actions_prompt=str, summary_prompt=str),
         'research': dict(prompt=(str, type(None)), power=(int, type(None)),
                          attach_transcript=(bool, type(None)), attach_history=(bool, type(None)),
@@ -23,7 +25,7 @@ def validate(data):
                          new_chat=bool, ancestor_depth=int, tab_mode=str),
         'realtime_popup': dict(opacity=int, font_size=int, width=int, height=int),
         'web': dict(theme=str, initial_tab=str, sidebar_hidden=bool, reading_focus=bool,
-                    transcript_auto_scroll=bool, realtime_auto_scroll=bool),
+                    transcript_auto_scroll=bool),
         'livecaptions': dict(microphone=(bool, type(None)), language=str),
         'research_graph': dict(snap=bool, wheel_zoom=bool, mode=str, move_subtree=bool),
     }
@@ -31,6 +33,13 @@ def validate(data):
         raise ValueError('defaults.json: missing or unknown configuration section')
     if type(data['schema_version']) is not int or data['schema_version'] != 1:
         raise ValueError('defaults.json: schema_version must be 1')
+    if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
+        # Older release files stored this checkbox under web.
+        web = dict(data['web'])
+        realtime_chat = {'actions_template_name': '', 'summary_template_name': '', **data['realtime_chat']}
+        if 'realtime_auto_scroll' in web:
+            realtime_chat.setdefault('auto_scroll', web.pop('realtime_auto_scroll'))
+        data = {**data, 'web': web, 'realtime_chat': realtime_chat}
     for section, schema in schemas.items():
         values = data[section]
         if not isinstance(values, dict) or set(values) != set(schema):
@@ -78,6 +87,9 @@ def validate(data):
     for key in ('actions_prompt', 'summary_prompt'):
         if not 1 <= len(data['realtime_chat'][key].strip()) <= 200_000:
             raise ValueError(f'defaults.json: realtime_chat.{key} must contain 1-200000 characters')
+    for key in ('actions_template_name', 'summary_template_name'):
+        if len(data['realtime_chat'][key]) > 200:
+            raise ValueError(f'defaults.json: realtime_chat.{key} must contain at most 200 characters')
     between('research', 'power', -1, 2)
     between('research', 'max_lines', 0, 1_000_000)
     between('research', 'ancestor_depth', -1, 10000)

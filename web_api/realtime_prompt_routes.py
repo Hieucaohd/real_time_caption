@@ -18,7 +18,8 @@ class TemplateInput(BaseModel):
 
 @router.get('')
 def templates(request: Request):
-    result = {kind: [dict(name='', text=defaults.get('realtime_chat', kind + '_prompt'))]
+    release = defaults.get('realtime_chat')
+    result = {kind: [dict(name='', label=release[kind + '_template_name'].strip(), text=release[kind + '_prompt'])]
               for kind in ('actions', 'summary')}
     with request.app.state.service.store._connect() as db:
         for row in db.execute('SELECT kind,name,text FROM realtime_prompt_templates ORDER BY name COLLATE NOCASE'):

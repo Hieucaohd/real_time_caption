@@ -49,9 +49,10 @@ class ReleaseDefaultsTests(unittest.TestCase):
         self.assertEqual(settings.Settings.load().chat_chatgpt_power, 1)
 
     def test_database_preferences_and_realtime_configs_override_release_defaults(self):
-        self.document['web'].update(theme='dark', initial_tab='realtime', realtime_auto_scroll=False)
+        self.document['web'].update(theme='dark', initial_tab='realtime')
         self.document['livecaptions'].update(microphone=True, language='English (United States)')
-        self.document['realtime_chat'].update(interval=45, power=0, summary_power=2, actions_prompt='Return actions JSON')
+        self.document['realtime_chat'].update(interval=45, auto_scroll=False, power=0, reply_power=1, summary_power=2,
+                                              actions_template_name='Gợi ý họp', actions_prompt='Return actions JSON')
         self.document['research'].update(ancestor_depth=3, screenshot=True, tab_mode='branch')
         self.write()
         boot = self.client.get('/api/bootstrap').json()
@@ -64,7 +65,8 @@ class ReleaseDefaultsTests(unittest.TestCase):
         self.assertFalse(self.service.store.livecaptions_preferences()['microphone'])
         base = f'/api/conversations/{self.cid}/realtime-chat'
         rt = self.client.get(base).json()
-        self.assertEqual((rt['config']['interval'], rt['config']['power'], rt['config']['summary_power']), (45,0,2))
+        self.assertEqual((rt['config']['interval'], rt['config']['power'], rt['config']['reply_power'],
+                          rt['config']['summary_power']), (45, 0, 1, 2))
         self.assertFalse(rt['auto_scroll'])
         # API model defaults must not overwrite omitted release values.
         response = self.client.put(base + '/settings', headers=self.headers, json={'interval':60})
@@ -74,12 +76,25 @@ class ReleaseDefaultsTests(unittest.TestCase):
         self.write()
         self.assertEqual(self.client.get(base).json()['config']['interval'], 60)
         self.assertEqual(self.client.get(base).json()['config']['power'], 0)
-        self.assertEqual(self.client.get('/api/realtime-prompts').json()['actions'][0]['text'], 'Return actions JSON')
+        self.assertEqual(self.client.get('/api/realtime-prompts').json()['actions'][0],
+                         {'name': '', 'label': 'Gợi ý họp', 'text': 'Return actions JSON'})
         store = self.service.research.store
         self.assertEqual(store.defaults()['ancestor_depth'], 3)
         store.save_defaults({'ancestor_depth':1, 'screenshot':False})
         self.assertEqual(store.defaults()['ancestor_depth'], 1)
         self.assertFalse(store.defaults()['screenshot'])
+
+    def test_legacy_release_defaults_keep_realtime_auto_scroll(self):
+        realtime = self.document['realtime_chat']
+        for key in ('auto_scroll', 'actions_template_name', 'summary_template_name'):
+            realtime.pop(key)
+        self.document['web']['realtime_auto_scroll'] = False
+        self.write()
+        self.assertFalse(self.service.realtime_chat.state(self.cid)['auto_scroll'])
+        self.assertEqual(defaults.get('realtime_chat', 'actions_template_name'), '')
+        realtime['auto_scroll'] = True
+        self.write()
+        self.assertTrue(self.service.realtime_chat.state(self.cid)['auto_scroll'])
 
     def test_popup_first_write_keeps_other_release_defaults_and_saved_values(self):
         self.document['realtime_popup'].update(font_size=9, opacity=70)

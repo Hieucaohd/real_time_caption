@@ -110,7 +110,7 @@ class RealtimeChat:
             attach_transcript=True, attach_history=False,
             screenshot=s.chat_screenshot, new_chat=False)
         config.update({k: v for k, v in defaults.get('realtime_chat').items()
-                       if v is not None and k != 'upload_timeout_seconds'})
+                       if k in PREFERENCES and v is not None})
         return config
 
     def config(self, cid, preferences):
@@ -142,7 +142,7 @@ class RealtimeChat:
         suggestions = self.store.latest_actions(cid)
         settings = Settings.load()
         with self.lock:
-            return dict(config=config, auto_scroll=defaults.get('web', 'realtime_auto_scroll'), running=self.active == cid, preparing=self.preparing,
+            return dict(config=config, auto_scroll=defaults.get('realtime_chat', 'auto_scroll'), running=self.active == cid, preparing=self.preparing,
                 settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.chatgpt_allowed,
                 attachments_allowed=settings.chatgpt_attachments_allowed,
                 free_plan=settings.chatgpt_plan == 'free',

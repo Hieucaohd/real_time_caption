@@ -38,7 +38,7 @@ export default function RealtimePrompts({ config, onChange, api, post, disabled 
               const value = choices.find(p => p.name === e.target.value);
               if (value) apply(kind, value);
             }}>
-              {choices.map(value => <option key={value.name} value={value.name}>{value.name || 'Mặc định'}</option>)}
+              {choices.map(value => <option key={value.name} value={value.name}>{value.label || value.name || 'Mặc định'}</option>)}
               {selected && !choices.some(p => p.name === selected) && <option value={selected}>{selected} (đã lưu trong hội thoại)</option>}
             </select>
             <button type="button" aria-label={'Sửa prompt ' + label} title={'Sửa prompt ' + label}

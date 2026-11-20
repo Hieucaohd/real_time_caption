@@ -163,18 +163,21 @@ Các mã trên được app chấp nhận; từng engine còn có giới hạn r
 
 ## Chat realtime
 
-Nhóm này áp dụng khi cuộc hội thoại chưa lưu cấu hình Chat realtime riêng. Hai tab ChatGPT được app quản lý; không cấu hình mã tab trong nhóm này. Khoảng cập nhật không bảo đảm có câu trả lời đúng mỗi N giây: app còn chờ lượt đang xử lý và chỉ gửi lượt tự động khi có transcript mới.
+Nhóm này đặt giá trị ban đầu cho tab **Chat realtime**. Cài đặt đã lưu theo cuộc hội thoại được ưu tiên cho các lượt gửi. App tự quản lý hai tab ChatGPT và chỉ gửi lượt tự động khi có transcript mới. Cỡ chữ, độ trong suốt và kích thước cửa sổ nằm trong nhóm `realtime_popup`. Đặt `web.initial_tab` thành `"realtime"` nếu muốn mở thẳng vào tab này.
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `realtime_chat.interval` | `30` | Số nguyên 5–3600 giây. Khoảng giữa các lượt kiểm tra/gửi cập nhật tự động cho gợi ý và tóm tắt. |
+| `realtime_chat.auto_scroll` | `true` | Trạng thái **Tự cuộn** khi mở Chat realtime ở cửa sổ chính hoặc popup. Người dùng có thể đổi trong phiên đang mở. File cũ dùng `web.realtime_auto_scroll` vẫn được đọc. |
 | `realtime_chat.upload_timeout_seconds` | `600` | Số nguyên 30–1800 giây. Tổng thời gian chờ file/ảnh xuất hiện và ChatGPT sẵn sàng gửi trong Chat realtime, mặc định 10 phút. App cập nhật trạng thái chờ mỗi 5 giây và cho phép Stop. Áp dụng trực tiếp từ bản build cho cả hội thoại đã lưu; không đổi thời gian chờ câu trả lời hoặc timeout của Chat thường. |
 | `realtime_chat.prompt` | `null` | Tên mẫu trong `prompts/chat/` dành cho câu hỏi/action người dùng gửi. `null` kế thừa `settings.chat_prompt`; `""` chọn mẫu mới nhất. Không phải prompt sinh danh sách gợi ý. |
 | `realtime_chat.power` | `0` (Instant) | Power của lượt lấy gợi ý tự động. Chọn số nguyên -1–2, hoặc `null` để kế thừa `settings.chat_chatgpt_power`. |
 | `realtime_chat.reply_power` | `1` (Medium) | Power khi người dùng bấm gợi ý hoặc gửi câu hỏi. Chọn số nguyên -1–2. Hội thoại cũ dùng mặc định này cho đến khi có cài đặt Hỏi đáp riêng. |
 | `realtime_chat.summary_power` | `null` | `null` lấy Power Gợi ý khi chưa lưu mức riêng. Có thể chọn số nguyên -1–2 để đặt riêng mức cho tab tóm tắt. |
 | `realtime_chat.screenshot` | `null` | `null` kế thừa `settings.chat_screenshot`; hoặc `true`/`false`. Dùng khi người dùng gửi câu hỏi/action, không chụp ảnh ở mỗi lượt tự động sinh gợi ý/tóm tắt. |
+| `realtime_chat.actions_template_name` | `""` | Tên hiển thị của mẫu Gợi ý hành động đi kèm bản build, tối đa 200 ký tự. Để trống sẽ hiện **Mặc định**. Nội dung lấy từ `actions_prompt`. |
 | `realtime_chat.actions_prompt` | Prompt gợi ý JSON trong file | Chuỗi có 1–200.000 ký tự sau khi bỏ khoảng trắng đầu/cuối. Nội dung chỉ dẫn tạo danh sách nút hành động; phải giữ cấu trúc JSON như ví dụ dưới đây. App tự nối transcript mới vào cuối. |
+| `realtime_chat.summary_template_name` | `""` | Tên hiển thị của mẫu Tóm tắt đi kèm bản build, tối đa 200 ký tự. Để trống sẽ hiện **Mặc định**. Nội dung lấy từ `summary_prompt`. |
 | `realtime_chat.summary_prompt` | Prompt tóm tắt tiếng Việt trong file | Chuỗi có 1–200.000 ký tự sau khi bỏ khoảng trắng đầu/cuối. Tóm tắt phần mới, nêu ý chính/quyết định/việc cần làm; app tự nối transcript mới. Không phải tên file trong `prompts/summarize/`. |
 
 Cấu trúc phản hồi cần yêu cầu trong `actions_prompt`:
@@ -230,7 +233,6 @@ Cỡ chữ và độ trong suốt mà người dùng đã lưu được ưu tiê
 | `web.sidebar_hidden` | `false` | Ban đầu ẩn/hiện danh sách cuộc hội thoại bên trái. Không xóa danh sách hoặc cuộc hội thoại. |
 | `web.reading_focus` | `false` | Bật chế độ tập trung đọc khi giao diện chính tải lần đầu. Người dùng có thể bật/tắt tiếp trên giao diện. |
 | `web.transcript_auto_scroll` | `true` | Trạng thái tự cuộn ban đầu của transcript ở giao diện chính. Không thay `settings.translation_auto_scroll`. |
-| `web.realtime_auto_scroll` | `true` | Trạng thái tự cuộn ban đầu của Chat realtime, cả giao diện chính và popup. Người dùng vẫn có thể tắt trong phiên đang mở. |
 
 Ngoại trừ theme được lưu trong database, các mục trên là giá trị khởi tạo giao diện. App không áp lại chúng ở mỗi lần polling để tránh ghi đè thao tác của người dùng.
 
@@ -269,6 +271,7 @@ Cài đặt Live Captions đã lưu trong database được ưu tiên. Khi ngu�
   },
   "realtime_chat": {
     "interval": 15,
+    "auto_scroll": true,
     "power": 0,
     "reply_power": 1,
     "summary_power": 1
