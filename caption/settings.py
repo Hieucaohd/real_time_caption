@@ -16,13 +16,13 @@ log = logging.getLogger(__name__)
 CHATGPT_PLANS = ('', 'free', 'go', 'plus', 'pro', 'business', 'enterprise', 'edu', 'other')
 CHATGPT_LOGIN_STATUSES = ('', 'signed_in', 'signed_out')
 CHATGPT_ATTACHMENTS_DISABLED = 'App đã tắt đính kèm file, ảnh và chụp màn hình cho ChatGPT Free. Đổi gói trong Settings để bật lại.'
-CHATGPT_SIGNED_OUT = 'Các thao tác ChatGPT đang tắt. Sau khi đăng nhập trên Chrome, hãy chọn “Đã đăng nhập” trong Settings.'
+CHATGPT_SIGNED_OUT = 'Các thao tác ChatGPT đang tắt. Sau khi đăng nhập trên Chrome, hãy bấm “Kiểm tra trên Chrome” trong Settings.'
 
 
 @dataclass
 class Settings:
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
-    chatgpt_login_status: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_login_status'))
+    chatgpt_login_status: str = ''  # Device state, independent of build defaults.
     web_capture_source: str = field(default_factory=lambda: defaults.get("settings", "web_capture_source"))
     device_label: str = field(default_factory=lambda: defaults.get("settings", "device_label"))
     model: str = field(default_factory=lambda: defaults.get("settings", "model"))
@@ -80,7 +80,7 @@ class Settings:
 
     @property
     def chatgpt_allowed(self) -> bool:
-        return self.chatgpt_login_status != 'signed_out'
+        return self.chatgpt_login_status == 'signed_in'
 
     def require_chatgpt(self) -> None:
         if not self.chatgpt_allowed:

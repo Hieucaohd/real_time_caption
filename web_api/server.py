@@ -21,7 +21,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, create_model, ConfigDict
 
 from caption import paths, prompt_versions, chatgpt, defaults
-from caption.settings import CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS, Settings
+from caption.settings import CHATGPT_PLANS, Settings
 from caption.shared_access import BusyError, capture_lock
 from caption.translation import ENGINES, LANGUAGES, Config, TranslationError
 from caption.translation_batch import batch_options
@@ -41,7 +41,12 @@ ROOT = paths.BUNDLE_DIR
 DIST = ROOT / 'web' / 'dist'
 SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbid', strict=True),
     web_theme=(Literal['light', 'dark'] | None, None),
-    **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()})
+    **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items() if name != 'chatgpt_login_status'})
+
+
+class ChatGPTLoginCheck(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    chatgpt_plan: str | None = None
 
 
 class ConversationInput(BaseModel):
@@ -290,21 +295,13 @@ def create_app(service=None):
 
     @app.patch('/api/settings')
     def settings(body: SettingsPatch, request: Request):
-        if body.chatgpt_login_status == 'signed_in':
-            try:
-                chatgpt.require_browser_login()
-            except chatgpt.ChatGPTLoginRequired as exc:
-                raise ValueError(str(exc)) from None
         with svc(request).lock:
-            return save_settings(body, request)
+            return save_settings(body.model_dump(exclude_none=True), request)
 
-    def save_settings(body, request):
+    def save_settings(values, request):
         current = Settings.load()
-        values = body.model_dump(exclude_none=True)
         if 'chatgpt_plan' in values and values['chatgpt_plan'] not in CHATGPT_PLANS:
             raise ValueError('Gói ChatGPT không hợp lệ.')
-        if 'chatgpt_login_status' in values and values['chatgpt_login_status'] not in CHATGPT_LOGIN_STATUSES:
-            raise ValueError('Trạng thái đăng nhập ChatGPT không hợp lệ.')
         capture_keys = {'web_capture_source'}
         if svc(request).capture['active'] and any(key in values and values[key] != getattr(current, key) for key in capture_keys):
             raise ValueError('Bấm Pause và chờ chốt transcript trước khi đổi nguồn.')
@@ -321,7 +318,8 @@ def create_app(service=None):
         if not current.chatgpt_allowed:
             if values.get('web_capture_source') == 'chatgpt':
                 current.require_chatgpt()
-            current.web_capture_source = 'windows'
+            if 'chatgpt_login_status' in values:
+                current.web_capture_source = 'windows'
         if current.translation_engine not in ENGINES:
             raise ValueError('Invalid translation engine.')
         if current.translation_view not in ('history', 'parallel'):
@@ -329,7 +327,7 @@ def create_app(service=None):
         if not 8 <= current.overlay_font_size <= 96 or not 1 <= current.overlay_lines <= 10 or not .1 <= current.overlay_alpha <= 1:
             raise ValueError('Invalid overlay settings.')
         current.save()
-        if values.get('chatgpt_login_status') == 'signed_out':
+        if 'chatgpt_login_status' in values and not current.chatgpt_allowed:
             svc(request).stop_chatgpt()
         if 'web_capture_source' in values and not svc(request).capture['active']:
             if svc(request).capture.get('source') != current.web_capture_source:
@@ -354,15 +352,25 @@ def create_app(service=None):
     def tabs(request: Request):
         return [asdict(tab) for tab in svc(request).list_chatgpt_tabs()]
 
-    @app.get('/api/chatgpt/login-status')
-    def inspect_chatgpt_login():
+    @app.post('/api/chatgpt/login-status')
+    def check_chatgpt_login(body: ChatGPTLoginCheck, request: Request):
+        plan = body.chatgpt_plan
+        if plan is not None and (not plan or plan not in CHATGPT_PLANS):
+            raise ValueError('Gói ChatGPT không hợp lệ.')
         try:
             chatgpt.require_browser_login()
         except chatgpt.ChatGPTLoginRequired as exc:
-            return {'status': 'signed_out', 'detail': str(exc)}
+            status, detail = 'signed_out', str(exc)
         except (chatgpt.ChatGPTLoginUnverified, chatgpt.ChatGPTVerificationRequired) as exc:
-            return {'status': 'unknown', 'detail': str(exc)}
-        return {'status': 'signed_in', 'detail': 'Đã thấy nút tài khoản trên tab ChatGPT.'}
+            status, detail = 'unknown', str(exc)
+        else:
+            status, detail = 'signed_in', 'Đã xác nhận đăng nhập trên tab ChatGPT.'
+        values = {'chatgpt_login_status': status}
+        if plan is not None:
+            values['chatgpt_plan'] = plan
+        with svc(request).lock:
+            settings = save_settings(values, request)
+        return {'status': status, 'detail': detail, 'settings': settings}
 
     @app.post('/api/chrome-tabs')
     def open_chatgpt_tab(request: Request):

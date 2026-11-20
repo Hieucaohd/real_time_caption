@@ -4,7 +4,7 @@ import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
 import AttachmentList from "./AttachmentList";
-import ChatGPTProfileDialog, { ChatGPTProfileFields, FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
+import ChatGPTProfileDialog, { ChatGPTPlanField, FreeAttachmentNotice, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -72,7 +72,7 @@ async function api(path, options = {}, raw = false) {
   }
   const response = await fetch("/api" + path, { ...options, headers });
   if (!response.ok) {
-    if (path === "/chatgpt/login-status" && response.status === 404) {
+    if (path === "/chatgpt/login-status" && [404, 405].includes(response.status)) {
       throw new Error("Backend chưa hỗ trợ kiểm tra đăng nhập. Dùng stop_web.bat rồi mở lại ứng dụng.");
     }
     let detail;
@@ -82,7 +82,7 @@ async function api(path, options = {}, raw = false) {
       detail = response.statusText;
     }
     if (path === "/settings" && Array.isArray(detail) && detail.some(item =>
-      item.type === "extra_forbidden" && ["chatgpt_plan", "chatgpt_login_status"].includes(item.loc?.at(-1)))) {
+      item.type === "extra_forbidden" && item.loc?.at(-1) === "chatgpt_plan")) {
       throw new Error("Backend đang chạy bản cũ. Dùng stop_web.bat, mở lại ứng dụng rồi lưu cài đặt.");
     }
     const messages = Array.isArray(detail)
@@ -94,7 +94,6 @@ async function api(path, options = {}, raw = false) {
   return raw ? response : response.json();
 }
 const post = (path, body = {}) => api(path, { method: "POST", body });
-const checkChatGPTLogin = () => api("/chatgpt/login-status");
 const chatgptTabs = new Set(["chat", "summary", "research", "vocab"]);
 const tabs = [
   ["transcript", FileText, "Transcript"],
@@ -219,7 +218,7 @@ function App() {
   const settings = boot?.settings || {},
     active = boot?.capture?.active;
   const needsChatGPTProfile = !settings.chatgpt_plan || !settings.chatgpt_login_status;
-  const chatgptAllowed = settings.chatgpt_login_status !== "signed_out";
+  const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
   const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed;
   const attachmentsAllowed = chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
@@ -386,13 +385,14 @@ function App() {
     }
   }
   async function changeSettings(values) {
-    if (values.chatgpt_login_status === "signed_in") {
-      const login = await checkChatGPTLogin();
-      if (login.status !== "signed_in") throw new Error(login.detail);
-    }
     const updated = await api("/settings", { method: "PATCH", body: values });
     setBoot((old) => ({ ...old, settings: updated }));
     return updated;
+  }
+  async function scanChatGPTLogin(plan) {
+    const result = await post("/chatgpt/login-status", plan ? { chatgpt_plan: plan } : {});
+    setBoot((old) => ({ ...old, settings: result.settings }));
+    return result;
   }
   async function toggleTranscriptPopup() {
     if (popupPending.current) return;
@@ -994,7 +994,7 @@ function App() {
           </div>
         )}
         {notice && (
-          <div className="toast">
+          <div className="toast" role="status">
             <Check size={16} />
             {notice}
           </div>
@@ -1670,11 +1670,16 @@ function App() {
           }
           refresh().catch((e) => setError(e.message));
         }} />}
-      {needsChatGPTProfile && <ChatGPTProfileDialog settings={settings} save={changeSettings} checkLogin={checkChatGPTLogin} />}
+      {needsChatGPTProfile && <ChatGPTProfileDialog settings={settings} setup={async plan => {
+        const result = await scanChatGPTLogin(plan);
+        if (result.status === "unknown") setError(result.detail);
+        else setNotice(`${loginStatusLabel(result.status)} ChatGPT trên Chrome.`);
+      }} />}
       {settingsOpen && (
         <SettingsModal
           settings={settings}
           boot={boot}
+          scanLogin={scanChatGPTLogin}
           close={() => setSettingsOpen(false)}
           save={async (values) => {
             await changeSettings(values);
@@ -1717,19 +1722,39 @@ function Attachments({ message, cid }) {
     files={[...new Set(files)].map((path) => ({ path, name: path.split(/[\\/]/).at(-1) }))} />;
 }
 
-function SettingsModal({ settings, boot, close, save, run, canRun }) {
+function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) {
   const webEngines = ["chrome", "google_web"];
   const baseline = useRef(settings);
   const [draft, setDraft] = useState({ ...settings }),
     [collections, setCollections] = useState([]),
     [error, setError] = useState("");
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState("");
+  const [checkingLogin, setCheckingLogin] = useState(false), [loginDetail, setLoginDetail] = useState("");
+  const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
   const set = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
+  async function checkLogin() {
+    setCheckingLogin(true);
+    setLoginDetail("");
+    try {
+      const result = await scanLogin();
+      if (!chatgptAllowed || result.status !== "signed_in") {
+        const source = result.settings.web_capture_source;
+        baseline.current = { ...baseline.current, web_capture_source: source };
+        set("web_capture_source", source);
+      }
+      setLoginDetail(result.detail);
+    } catch (err) {
+      setLoginDetail(err.message);
+    } finally {
+      setCheckingLogin(false);
+    }
+  }
   async function submitSettings() {
     setSaving(true);
     setSaveError("");
     try {
-      await save(Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== baseline.current[key])));
+      await save(Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+        value !== baseline.current[key] && (key !== "web_capture_source" || chatgptAllowed))));
     } catch (err) {
       setSaveError(err.message);
     } finally {
@@ -1755,11 +1780,22 @@ function SettingsModal({ settings, boot, close, save, run, canRun }) {
             <span className="eyebrow">SHARED PREFERENCES</span>
             <h2>Settings</h2>
           </div>
-          <Button icon={X} onClick={close} disabled={saving} aria-label="Close settings" />
+          <Button icon={X} onClick={close} disabled={saving || checkingLogin} aria-label="Close settings" />
         </div>
         <div className="modal-body">
           <h3>Tài khoản ChatGPT</h3>
-          <ChatGPTProfileFields value={draft} set={set} disabled={saving} checkLogin={checkChatGPTLogin} />
+          <div className="form-grid">
+            <ChatGPTPlanField plan={draft.chatgpt_plan} setPlan={plan => set("chatgpt_plan", plan)} disabled={saving} />
+            <div className="field">
+              <span>Đăng nhập ChatGPT</span>
+              <div className="inline">
+                <strong role="status">{checkingLogin ? "Đang kiểm tra…" : loginStatusLabel(settings.chatgpt_login_status)}</strong>
+                <button type="button" onClick={checkLogin} disabled={saving || checkingLogin}>Kiểm tra trên Chrome</button>
+              </div>
+            </div>
+          </div>
+          {loginDetail && <p className="muted" role="status">{loginDetail}</p>}
+          {!chatgptAllowed ? <SignedOutNotice /> : draft.chatgpt_plan === "free" && <FreeAttachmentNotice setup />}
           <h3>Giao diện web</h3>
           <Field label="Chế độ hiển thị">
             <select aria-label="Chế độ hiển thị" value={draft.web_theme || "light"} onChange={(e) => set("web_theme", e.target.value)}>
@@ -1769,14 +1805,14 @@ function SettingsModal({ settings, boot, close, save, run, canRun }) {
           </Field>
           <h3>Nguồn transcript</h3>
           <Field label="Chọn một nguồn">
-            <select aria-label="Nguồn transcript trong Settings" value={draft.chatgpt_login_status === "signed_out" ? "windows" : draft.web_capture_source || "windows"}
+            <select aria-label="Nguồn transcript trong Settings" value={!chatgptAllowed ? "windows" : draft.web_capture_source || "windows"}
               disabled={boot.capture.active} onChange={(e) => set("web_capture_source", e.target.value)}>
               <option value="windows">Windows Live Captions</option>
-              <option value="chatgpt" disabled={draft.chatgpt_login_status === "signed_out"}>ChatGPT · Micro (Dictate)</option>
+              <option value="chatgpt" disabled={!chatgptAllowed}>ChatGPT · Micro (Dictate)</option>
             </select>
           </Field>
           {boot.capture.active && <p className="muted">Bấm Pause và chờ chốt transcript trước khi đổi cấu hình thu âm.</p>}
-          {draft.web_capture_source === "chatgpt" && draft.chatgpt_login_status !== "signed_out" ? <section className="livecaptions-settings">
+          {draft.web_capture_source === "chatgpt" && chatgptAllowed ? <section className="livecaptions-settings">
             <h3>Thu âm realtime bằng ChatGPT</h3>
             <p>ChatGPT dùng micro được chọn trong Chrome và xử lý âm thanh trên máy chủ. Nguồn này không tự thu âm thanh hệ thống như Windows Live Captions.</p>
             <p>Một tab ChatGPT nghe liên tục. App đọc chữ đang cập nhật trong ô nhập; phần đang nói hiện ngay và phần ổn định được lưu vào transcript, đồng thời dùng cho dịch.</p>
@@ -1904,7 +1940,7 @@ function SettingsModal({ settings, boot, close, save, run, canRun }) {
         </div>
         <div className="modal-foot">
           {saveError ? <span role="alert">{saveError}</span> : <span>Cài đặt dùng chung với native app</span>}
-          <Button className="primary" disabled={saving} onClick={submitSettings}>
+          <Button className="primary" disabled={saving || checkingLogin} onClick={submitSettings}>
             {saving ? "Đang lưu…" : "Save settings"}
           </Button>
         </div>

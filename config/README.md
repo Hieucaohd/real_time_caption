@@ -57,7 +57,7 @@ Khi chạy từ source, khởi động lại backend sau khi sửa file. Chỉ r
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `settings.chatgpt_plan` | `""` | Gói người dùng khai báo trong web Settings. Bỏ trống để hỏi khi mở app. `"free"` tắt file và ảnh trong các lượt gửi từ web, đồng thời giới hạn 10 lượt gửi qua app cho mỗi tab Chrome. |
-| `settings.chatgpt_login_status` | `""` | `"signed_out"` tắt thao tác ChatGPT và chuyển nguồn thu sang Windows Live Captions. Lưu `"signed_in"` trong web Settings cần xác nhận nút tài khoản trên tab ChatGPT trong Chrome. Bỏ trống để hỏi khi mở app. |
+| `settings.chatgpt_login_status` | `""` | Khóa được giữ để tương thích với file config cũ. Để trống khi build. App lưu trạng thái dựa trên lần kiểm tra Chrome khi thiết lập lần đầu hoặc khi bấm **Kiểm tra trên Chrome** trong Settings. Chỉ trạng thái đã xác nhận đăng nhập mới bật các thao tác ChatGPT. |
 | `settings.web_capture_source` | `"windows"` | Nguồn thu của web: `"windows"` đọc Windows Live Captions; `"chatgpt"` đọc chữ từ micro Dictate trong tab ChatGPT riêng. Chỉ chọn một nguồn. |
 | `settings.device_label` | `""` | Chuỗi tên thiết bị/nguồn được chọn ở native app. Rỗng để app chọn theo danh sách thiết bị có sẵn. Không chọn micro Chrome hay thay `web_capture_source`. |
 | `settings.model` | `"small.en"` | Model Whisper của native khi thu âm trực tiếp. Các lựa chọn có sẵn gồm `tiny.en`, `base.en`, `small.en`, `medium.en`, `distil-large-v3`, `large-v3-turbo`; còn có thể nhập tên model phù hợp. Không ảnh hưởng Windows Live Captions hoặc ChatGPT Dictate. Bộ kiểm tra chỉ kiểm tra đây là chuỗi. |

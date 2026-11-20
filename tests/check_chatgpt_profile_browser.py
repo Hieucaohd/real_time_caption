@@ -10,7 +10,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from caption.settings import Settings
-from caption.chatgpt import ChatGPTLoginRequired
+from caption.chatgpt import ChatGPTLoginRequired, ChatGPTLoginUnverified
 from test_web_api import WebApiTests
 from web_api.server import create_app
 
@@ -45,17 +45,19 @@ def main():
             expect(button).to_be_disabled()
             dialog.get_by_label('Gói ChatGPT').select_option('free')
             expect(dialog.get_by_text('Với gói Free', exact=False)).to_be_visible()
-            expect(button).to_be_disabled()
-            dialog.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?').select_option('signed_out')
-            legacy = '**/api/settings'
-            page.route(legacy, lambda r: r.fulfill(status=422, json={'detail': [
-                {'type': 'extra_forbidden', 'loc': ['body', 'chatgpt_login_status'], 'msg': 'Extra inputs are not permitted'},
-            ]}))
+            expect(dialog.get_by_role('combobox')).to_have_count(1)
+            expect(button).to_be_enabled()
+            legacy = '**/api/chatgpt/login-status'
+            page.route(legacy, lambda r: r.fulfill(status=405, json={'detail': 'Method Not Allowed'}))
             button.click()
-            expect(dialog.get_by_role('alert')).to_contain_text('Backend đang chạy bản cũ')
+            expect(dialog.get_by_role('alert')).to_contain_text('Backend chưa hỗ trợ kiểm tra đăng nhập')
             page.unroute(legacy)
+            login.side_effect = ChatGPTLoginRequired()
             button.click()
             expect(dialog).to_have_count(0)
+            expect(page.get_by_role('status').filter(has_text='Chưa đăng nhập ChatGPT trên Chrome')).to_be_visible()
+            assert login.call_count == 1
+            assert Settings.load().chatgpt_login_status == 'signed_out'
             page.reload()
             page.get_by_role('button', name='Chat', exact=True).click()
             expect(dialog).to_have_count(0)
@@ -69,21 +71,23 @@ def main():
             page.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_role('button', name='Tạo nhánh con', exact=True)).to_be_disabled()
             page.get_by_role('button', name='Mở cài đặt ChatGPT').click()
-            expect(page.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?')).to_have_value('signed_out')
-            login.side_effect = ChatGPTLoginRequired()
-            page.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?').select_option('signed_in')
-            page.get_by_role('button', name='Save settings', exact=True).click()
-            expect(page.get_by_role('alert')).to_contain_text('Chrome của app chưa đăng nhập ChatGPT.')
-            assert Settings.load().chatgpt_login_status == 'signed_out'
+            settings_status = page.locator('.modal-body').get_by_role('status')
+            expect(settings_status.filter(has_text='Chưa đăng nhập')).to_be_visible()
+            expect(page.get_by_role('option', name='Đã đăng nhập', exact=True)).to_have_count(0)
+            login.side_effect = ChatGPTLoginUnverified()
             page.get_by_role('button', name='Kiểm tra trên Chrome').click()
-            expect(page.locator('.modal-body [role=status]')).to_contain_text('Chrome của app chưa đăng nhập ChatGPT.')
-            expect(page.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?')).to_have_value('signed_out')
+            expect(settings_status.get_by_text('Chưa xác nhận được đăng nhập', exact=True)).to_be_visible()
+            assert Settings.load().chatgpt_login_status == 'unknown'
+            mic = page.get_by_label('Nguồn transcript trong Settings').locator('option[value=chatgpt]')
+            expect(mic).to_have_js_property('disabled', True)
             login.side_effect = None
             page.get_by_role('button', name='Kiểm tra trên Chrome').click()
-            expect(page.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?')).to_have_value('signed_in')
-            page.get_by_role('button', name='Save settings', exact=True).click()
+            expect(settings_status.get_by_text('Đã đăng nhập', exact=True)).to_be_visible()
+            expect(mic).to_have_js_property('disabled', False)
+            page.get_by_role('button', name='Close settings', exact=True).click()
             expect(page.get_by_label('Gói ChatGPT')).to_have_count(0)
             page.get_by_role('button', name='Chat', exact=True).click()
+            expect(page.get_by_label('Câu hỏi Chat', exact=True)).to_be_enabled()
             for name in ('Attach files', 'Screenshot'):
                 expect(page.get_by_role('button', name=name, exact=True)).to_be_disabled()
             composer = page.locator('.chat-composer textarea')
@@ -115,9 +119,8 @@ def main():
 
             page.get_by_role('button', name='Settings', exact=True).click()
             expect(page.get_by_label('Gói ChatGPT')).to_have_value('free')
-            expect(page.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?')).to_have_value('signed_in')
+            expect(settings_status.get_by_text('Đã đăng nhập', exact=True)).to_be_visible()
             page.get_by_label('Gói ChatGPT').select_option('pro')
-            page.get_by_label('Đã đăng nhập ChatGPT trên Chrome của app?').select_option('signed_in')
             page.get_by_role('button', name='Save settings', exact=True).click()
             expect(page.get_by_label('Gói ChatGPT')).to_have_count(0)
             page.get_by_role('button', name='Chat', exact=True).click()
@@ -125,6 +128,19 @@ def main():
             expect(page.get_by_role('button', name='Screenshot', exact=True)).to_be_enabled()
             assert Settings.load().chatgpt_plan == 'pro'
             assert Settings.load().chatgpt_login_status == 'signed_in'
+            assert login.call_count == 3
+
+            settings = Settings.load()
+            settings.chatgpt_plan = settings.chatgpt_login_status = ''
+            settings.save()
+            login.side_effect = ChatGPTLoginUnverified()
+            page.reload()
+            dialog.get_by_label('Gói ChatGPT').select_option('plus')
+            button.click()
+            expect(dialog).to_have_count(0)
+            expect(page.get_by_role('alert')).to_contain_text('Chưa xác nhận được đăng nhập ChatGPT')
+            expect(page.get_by_role('button', name='Start / Continue', exact=True)).to_be_enabled()
+            assert Settings.load().chatgpt_login_status == 'unknown'
             browser.close()
         print('ChatGPT profile browser checks passed: setup, reload, Free controls, Settings, Pro controls.')
     finally:

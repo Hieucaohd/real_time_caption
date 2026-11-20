@@ -6,7 +6,7 @@ const plans = [
 ];
 
 export function SignedOutNotice({ openSettings }) {
-  return <p className="chatgpt-free-notice">Các thao tác ChatGPT đang tắt. Sau khi đăng nhập trên Chrome, chọn “Đã đăng nhập” trong{" "}
+  return <p className="chatgpt-free-notice">Các thao tác ChatGPT đang tắt. Sau khi đăng nhập, bấm “Kiểm tra trên Chrome” trong{" "}
     {openSettings ? <button type="button" onClick={openSettings}>Mở cài đặt ChatGPT</button> : "Settings ở cửa sổ chính"}.
   </p>;
 }
@@ -19,59 +19,23 @@ export function FreeAttachmentNotice({ setup = false }) {
   </p>;
 }
 
-export function ChatGPTProfileFields({ value, set, disabled, checkLogin }) {
-  const [checking, setChecking] = useState(false), [result, setResult] = useState("");
-
-  async function verify() {
-    setChecking(true);
-    setResult("");
-    try {
-      const { status, detail } = await checkLogin();
-      setResult(detail);
-      if (status === "signed_in" || status === "signed_out") set("chatgpt_login_status", status);
-    } catch (error) {
-      setResult(error.message);
-    } finally {
-      setChecking(false);
-    }
-  }
-  return <>
-    <div className="form-grid">
-      <label className="field">
-        <span>Gói ChatGPT</span>
-        <select value={value.chatgpt_plan} onChange={e => set("chatgpt_plan", e.target.value)} required disabled={disabled}>
-          <option value="" disabled>Chọn gói…</option>
-          {plans.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>
-      <label className="field">
-        <span>Đã đăng nhập ChatGPT trên Chrome của app?</span>
-        <select value={value.chatgpt_login_status} onChange={e => {
-          setResult(""); set("chatgpt_login_status", e.target.value);
-        }} required disabled={disabled || checking}>
-          <option value="" disabled>Chọn trạng thái…</option>
-          <option value="signed_in">Đã đăng nhập</option>
-          <option value="signed_out">Chưa đăng nhập</option>
-        </select>
-      </label>
-    </div>
-    <div className="inline">
-      <button type="button" disabled={disabled || checking} onClick={verify}>
-        {checking ? "Đang kiểm tra…" : "Kiểm tra trên Chrome"}
-      </button>
-      {result && <span className="muted" role="status">{result}</span>}
-    </div>
-    {value.chatgpt_login_status === "signed_out" ? <SignedOutNotice />
-      : value.chatgpt_plan === "free" && <FreeAttachmentNotice setup />}
-  </>;
+export function loginStatusLabel(status) {
+  return { signed_in: "Đã đăng nhập", signed_out: "Chưa đăng nhập", unknown: "Chưa xác nhận được đăng nhập" }[status] || "Chưa kiểm tra";
 }
 
-export default function ChatGPTProfileDialog({ settings, save, checkLogin }) {
+export function ChatGPTPlanField({ plan, setPlan, disabled }) {
+  return <label className="field">
+    <span>Gói ChatGPT</span>
+    <select value={plan} onChange={e => setPlan(e.target.value)} required disabled={disabled}>
+      <option value="" disabled>Chọn gói…</option>
+      {plans.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </select>
+  </label>;
+}
+
+export default function ChatGPTProfileDialog({ settings, setup }) {
   const dialog = useRef(null);
-  const [value, setValue] = useState(() => ({
-    chatgpt_plan: settings.chatgpt_plan || "",
-    chatgpt_login_status: settings.chatgpt_login_status || "",
-  }));
+  const [plan, setPlan] = useState(settings.chatgpt_plan || "");
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
   useEffect(() => {
     const element = dialog.current;
@@ -80,10 +44,10 @@ export default function ChatGPTProfileDialog({ settings, save, checkLogin }) {
   }, []);
   async function submit(e) {
     e.preventDefault();
-    if (saving || !value.chatgpt_plan || !value.chatgpt_login_status) return;
+    if (saving || !plan) return;
     setSaving(true);
     setError("");
-    try { await save(value); }
+    try { await setup(plan); }
     catch (err) { setError(err.message); }
     finally { setSaving(false); }
   }
@@ -91,13 +55,15 @@ export default function ChatGPTProfileDialog({ settings, save, checkLogin }) {
     <form onSubmit={submit}>
       <div className="modal-head"><h2 id="chatgpt-profile-title">Thiết lập ChatGPT</h2></div>
       <div className="modal-body">
-        <ChatGPTProfileFields value={value} set={(key, choice) => setValue(old => ({ ...old, [key]: choice }))} disabled={saving} checkLogin={checkLogin} />
+        <ChatGPTPlanField plan={plan} setPlan={setPlan} disabled={saving} />
+        <p className="muted">App sẽ kiểm tra trạng thái đăng nhập trên tab ChatGPT trong Chrome khi bạn bấm lưu.</p>
+        {plan === "free" && <FreeAttachmentNotice setup />}
         {error && <p role="alert">{error}</p>}
       </div>
       <div className="modal-foot">
-        <span>Có thể thay đổi sau trong Settings.</span>
-        <button type="submit" className="primary" disabled={saving || !value.chatgpt_plan || !value.chatgpt_login_status}>
-          {saving ? "Đang lưu…" : "Lưu và tiếp tục"}
+        <span role="status">{saving ? "Đang kiểm tra đăng nhập trên Chrome…" : "Có thể kiểm tra lại trong Settings."}</span>
+        <button type="submit" className="primary" disabled={saving || !plan}>
+          Lưu và tiếp tục
         </button>
       </div>
     </form>

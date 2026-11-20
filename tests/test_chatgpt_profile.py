@@ -14,15 +14,18 @@ class ChatGPTProfileTests(unittest.TestCase):
     def change(self, **settings):
         return self.client.patch('/api/settings', json=settings, headers=self.headers)
 
+    def scan(self, error=None, **body):
+        with patch('web_api.server.chatgpt.require_browser_login', side_effect=error):
+            return self.post('/api/chatgpt/login-status', body)
+
     def upload(self):
         return self.client.post(f'/api/conversations/{self.cid}/files', headers=self.headers,
                                 files={'file': ('test.png', b'image', 'image/png')})
 
     def test_profile_persists_and_switching_plan_restores_upload(self):
         self.assertEqual(self.change(chatgpt_plan='invalid').status_code, 400)
-        self.assertEqual(self.change(chatgpt_login_status='invalid').status_code, 400)
-        with patch('web_api.server.chatgpt.require_browser_login'):
-            self.assertEqual(self.change(chatgpt_plan='free', chatgpt_login_status='signed_in').status_code, 200)
+        self.assertEqual(self.scan(chatgpt_plan='invalid').status_code, 400)
+        self.assertEqual(self.scan(chatgpt_plan='free').json()['status'], 'signed_in')
         profile = self.client.get('/api/bootstrap').json()['settings']
         self.assertEqual((profile['chatgpt_plan'], profile['chatgpt_login_status']), ('free', 'signed_in'))
         self.assertEqual(self.upload().status_code, 400)
@@ -35,7 +38,7 @@ class ChatGPTProfileTests(unittest.TestCase):
 
     def test_signed_out_blocks_chatgpt_endpoints_and_keeps_windows_capture(self):
         self.assertEqual(self.change(web_capture_source='chatgpt').status_code, 200)
-        self.assertEqual(self.change(chatgpt_login_status='signed_out').status_code, 200)
+        self.assertEqual(self.scan(chatgpt.ChatGPTLoginRequired()).json()['status'], 'signed_out')
         self.assertEqual(Settings.load().web_capture_source, 'windows')
         self.assertEqual(self.change(web_capture_source='chatgpt').status_code, 400)
         base = f'/api/conversations/{self.cid}'
@@ -50,23 +53,28 @@ class ChatGPTProfileTests(unittest.TestCase):
         self.assertEqual(self.upload().status_code, 400)
         self.assertEqual(self.post(base + '/capture').json()['capture']['source'], 'windows')
         self.post('/api/capture/pause')
-        with patch('web_api.server.chatgpt.require_browser_login'):
-            self.assertEqual(self.change(chatgpt_login_status='signed_in').status_code, 200)
+        self.assertEqual(self.scan().json()['status'], 'signed_in')
         self.assertEqual(self.upload().status_code, 200)
 
-    def test_login_claim_requires_browser_evidence(self):
-        self.assertEqual(self.change(chatgpt_login_status='signed_out').status_code, 200)
+    def test_login_status_cannot_be_set_manually_and_scans_control_access(self):
+        settings = Settings.load()
+        settings.chatgpt_login_status = settings.chatgpt_plan = ''
+        settings.save()
+        self.assertEqual(self.upload().status_code, 400)
+        self.assertEqual(self.change(chatgpt_login_status='signed_in').status_code, 422)
+        self.assertEqual(Settings.load().chatgpt_login_status, '')
+        self.assertEqual(self.scan(chatgpt_login_status='signed_in').status_code, 422)
         for error, status in ((chatgpt.ChatGPTLoginRequired(), 'signed_out'),
                               (chatgpt.ChatGPTLoginUnverified(), 'unknown'),
                               (chatgpt.ChatGPTVerificationRequired(), 'unknown')):
-            with self.subTest(status=status), patch('web_api.server.chatgpt.require_browser_login', side_effect=error):
-                self.assertEqual(self.change(chatgpt_login_status='signed_in').status_code, 400)
-                self.assertEqual(Settings.load().chatgpt_login_status, 'signed_out')
-                self.assertEqual(self.client.get('/api/chatgpt/login-status').json()['status'], status)
-        with patch('web_api.server.chatgpt.require_browser_login'):
-            self.assertEqual(self.client.get('/api/chatgpt/login-status').json()['status'], 'signed_in')
-            self.assertEqual(self.change(chatgpt_login_status='signed_in').status_code, 200)
-        self.assertEqual(Settings.load().chatgpt_login_status, 'signed_in')
+            with self.subTest(status=status):
+                result = self.scan(error, chatgpt_plan='plus').json()
+                self.assertEqual(result['status'], status)
+                self.assertEqual(result['settings']['chatgpt_plan'], 'plus')
+                self.assertEqual(Settings.load().chatgpt_login_status, status)
+                self.assertEqual(self.upload().status_code, 400)
+                self.assertEqual(self.scan().json()['status'], 'signed_in')
+                self.assertEqual(self.upload().status_code, 200)
 
     def test_signed_out_target_turns_off_chatgpt_and_unknown_keeps_current_setting(self):
         self.assertEqual(self.change(web_capture_source='chatgpt').status_code, 200)
@@ -83,14 +91,14 @@ class ChatGPTProfileTests(unittest.TestCase):
         with patch('web_api.service.chatgpt_dictation.ChatGPTDictationReader', side_effect=lambda emit, *_: fixtures.FakeReader(emit)), \
              patch.object(self.service.realtime_chat, 'stop', wraps=self.service.realtime_chat.stop) as stop:
             self.assertEqual(self.post(base + '/capture').json()['capture']['source'], 'chatgpt')
-            self.assertEqual(self.change(chatgpt_login_status='signed_out').status_code, 200)
+            self.assertEqual(self.scan(chatgpt.ChatGPTLoginRequired()).json()['status'], 'signed_out')
             stop.assert_called()
             capture = self.client.get('/api/bootstrap').json()['capture']
             self.assertFalse(capture['active'])
             self.assertEqual(capture['source'], 'windows')
 
     def test_free_chat_suppresses_automatic_attachments_and_summary_uses_text(self):
-        settings = Settings(chatgpt_plan='free', summary_attach_transcript=True)
+        settings = Settings(chatgpt_plan='free', chatgpt_login_status='signed_in', summary_attach_transcript=True)
         payload = dict(selected_tab='tab', message='Question', screenshot=True, attach_transcript=True, attach_history=True)
         with patch.object(self.service, 'transcript_for') as transcript, patch('web_api.screen.capture') as screenshot:
             original = self.root / 'transcript.txt'
