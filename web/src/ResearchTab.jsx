@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import RecopyAnswer from "./RecopyAnswer";
 import {
   GitBranch,
@@ -95,6 +96,7 @@ export default function ResearchTab({
   const [readerExpanded, setReaderExpanded] = useState(false);
   const [menu, setMenu] = useState(null),
     [draft, setDraft] = useState(null);
+  const [preparingDraft, setPreparingDraft] = useState(false);
   const [linkSelection, setLinkSelection] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const answer = useRef(null),
@@ -257,7 +259,7 @@ export default function ResearchTab({
     setChangingBranch(false);
   }
   async function createDraft(excerpt = "", mark = selectedReadingMark(answer.current)) {
-    if (!chatgptAllowed) return;
+    if (!chatgptAllowed || preparingDraft) return;
     if (detail?.status !== "done" || detail.id !== selectedRef.current) return;
     if (mark && !excerpt) excerpt = window.getSelection()?.toString().trim() || mark.text.trim();
     if (excerpt.length > 20000 || (mark && mark.text.length > 20000)) {
@@ -265,21 +267,34 @@ export default function ResearchTab({
       setError("Chọn một đoạn ngắn hơn 20.000 ký tự để tạo nhánh.");
       return;
     }
-    setMenu(null);
+    // Remove the context menu before Chrome captures the underlying pane.
+    flushSync(() => {
+      setMenu(null);
+      setPreparingDraft(true);
+    });
     setError("");
     try {
-      const saved = await api("/research/defaults");
+      const capture = excerpt && settings.chatgpt_plan !== "free"
+        ? post(`${base}/${detail.id}/capture-answer`).then(file => ({ files: [file] }), e => ({ captureError: e.message }))
+        : {};
+      const [saved, attachment] = await Promise.all([api("/research/defaults"), capture]);
       if (selectedRef.current !== detail.id) return;
+      const config = { ...currentDefaults(), ...saved };
+      // A removed or failed pane capture should not be replaced by a desktop shot.
+      if (excerpt) config.screenshot = false;
       setDraft({
         parent: detail,
         ancestors: pathTo(nodes, detail.id),
         excerpt,
         parent_reading_mark: mark,
         question: excerpt,
-        config: { ...currentDefaults(), ...saved },
+        config,
+        ...attachment,
       });
     } catch (e) {
       setError(e.message);
+    } finally {
+      setPreparingDraft(false);
     }
   }
   async function saveReadingMark(clear = false) {
@@ -572,6 +587,7 @@ export default function ResearchTab({
                   <div
                     ref={answer}
                     className="research-answer"
+                    data-research-node={reading.id}
                     onContextMenu={selectionMenu}
                   >
                     {reading.answer ? (
@@ -647,9 +663,9 @@ export default function ResearchTab({
                   }} />
                   {reading.status === "done" ? (
                     <>
-                      <button className="primary" disabled={!chatgptAllowed} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()}>
+                      <button className="primary" disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()}>
                         <Plus size={15} />
-                        Tạo nhánh con
+                        {preparingDraft ? "Đang chuẩn bị…" : "Tạo nhánh con"}
                       </button>
                       <button
                         onClick={() =>
@@ -710,7 +726,8 @@ export default function ResearchTab({
           <button
             ref={contextButton}
             role="menuitem"
-            disabled={!chatgptAllowed}
+            disabled={!chatgptAllowed || preparingDraft}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => createDraft(menu.excerpt, menu.mark)}
           >
             <GitBranch size={16} />

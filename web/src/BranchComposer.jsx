@@ -30,7 +30,7 @@ export default function BranchComposer({
   const ancestorDepth = config.ancestor_depth ?? 0;
   const selectedAncestors = ancestorDepth === -1 ? ancestors : ancestorDepth > 0 ? ancestors.slice(-ancestorDepth) : [];
   const [batch, setBatch] = useState(false);
-  const [files, setFiles] = useState([]);
+  const [files, setFiles] = useState(draft.files || []);
   const [uploads, setUploads] = useState(0);
   const [sending, setSending] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -364,6 +364,7 @@ export default function BranchComposer({
               {attachmentsAllowed ? <AttachmentList files={files} cid={cid} disabled={sending}
                 onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
                 : <FreeAttachmentNotice />}
+              {attachmentsAllowed && draft.captureError && <p className="muted" role="status">Chưa đính kèm được ảnh node cha. {draft.captureError}</p>}
               <textarea
                 ref={area}
                 aria-label="Câu hỏi nhánh"

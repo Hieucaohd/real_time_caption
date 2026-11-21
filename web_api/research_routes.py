@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from caption.settings import Settings
 from .server_math import browser_markdown
 from .response_source import ResponseSourceInput
 
@@ -160,6 +161,21 @@ def node(cid: str, nid: str, request: Request):
     return result
 
 
+@router.post('/{nid}/capture-answer')
+def capture_answer(cid: str, nid: str, request: Request):
+    from .screen import capture_research_answer
+
+    Settings.load().require_chatgpt_attachments()
+    manager = research(request, cid)
+    node = manager.store.get(cid, nid)
+    if node['status'] != 'done' or not node['answer'].strip():
+        raise ValueError('Chờ node cha trả lời xong trước khi chụp ảnh.')
+    folder = manager.service.conversation(cid)
+    origin = str(request.base_url).rstrip('/')
+    path = capture_research_answer(folder.screenshots_dir, origin, request.headers.get('X-RTC-Tab', ''), nid)
+    return {'path': path.relative_to(folder.folder).as_posix(), 'name': path.name, 'type': 'image/png'}
+
+
 @router.get('/{nid}/attachments/{position}')
 def attachment(cid: str, nid: str, position: int, request: Request):
     from .research_attachments import read_attachment
@@ -200,7 +216,6 @@ def create_chatgpt_branch(cid: str, nid: str, request: Request):
 @router.post('/{nid}/open-chatgpt')
 def open_chatgpt_response(cid: str, nid: str, request: Request):
     from caption.chatgpt_navigation import open_response
-    from caption.settings import Settings
     Settings.load().require_chatgpt()
     node = research(request, cid).store.get(cid, nid)
     if node['status'] != 'done':
