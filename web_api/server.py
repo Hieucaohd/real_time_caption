@@ -200,7 +200,8 @@ def create_app(service=None):
     def create(body: ConversationInput, request: Request):
         from caption import livecaptions, chatgpt_dictation
         label = chatgpt_dictation.LABEL if Settings.load().web_capture_source == 'chatgpt' else livecaptions.LABEL
-        return asdict(svc(request).store.create(label, body.title))
+        service = svc(request)
+        return asdict(service.store.create(label, body.title, initialize=service.realtime_chat.store.seed_settings))
 
     @app.get('/api/conversations/{cid}/export')
     def export_conversation(cid: str, request: Request):

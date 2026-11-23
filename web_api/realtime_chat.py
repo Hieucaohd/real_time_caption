@@ -14,7 +14,7 @@ from caption.shared_access import BusyError
 from .realtime_chat_store import RealtimeChatStore, transcript_delta
 
 log = logging.getLogger(__name__)
-PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot',
+PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot', 'auto_scroll',
                'actions_prompt', 'summary_prompt', 'actions_template', 'summary_template')
 _JSON_SPACE_ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z]+);')
 
@@ -142,7 +142,7 @@ class RealtimeChat:
         suggestions = self.store.latest_actions(cid)
         settings = Settings.load()
         with self.lock:
-            return dict(config=config, auto_scroll=defaults.get('realtime_chat', 'auto_scroll'), running=self.active == cid, preparing=self.preparing,
+            return dict(config=config, auto_scroll=config['auto_scroll'], running=self.active == cid, preparing=self.preparing,
                 settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.chatgpt_allowed,
                 attachments_allowed=settings.chatgpt_attachments_allowed,
                 free_plan=settings.chatgpt_plan == 'free',
@@ -154,13 +154,14 @@ class RealtimeChat:
         return self.preparing or self.active == cid or any(
             task and task['cid'] == cid for task in self.busy.values()) or any(task['cid'] == cid for task in self.manual)
 
-    def save(self, cid, config):
+    def save(self, cid, config, *, remember=True):
         self.service.conversation(cid)
         with self.lock:
             if self.settings_locked(cid):
                 raise BusyError('Bấm Stop và chờ yêu cầu đang xử lý dừng xong trước khi đổi cài đặt Chat realtime.')
             config = self.config(cid, config)
-            self.store.save(cid, config)
+            preferences = {key: config[key] for key in PREFERENCES} if remember else None
+            self.store.save(cid, config, new_conversation_defaults=preferences)
         return config
 
     def start(self, cid, config, return_tab=''):

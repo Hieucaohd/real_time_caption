@@ -57,6 +57,7 @@ def main():
             expect(page.get_by_label('realtime transcript lines', exact=True)).to_have_count(0)
             for label in ('Đính kèm transcript', 'Đính kèm lịch sử chat', 'New ChatGPT chat'):
                 expect(panel.get_by_label(label, exact=True)).to_have_count(0)
+            panel.get_by_label('Tự cuộn', exact=True).uncheck()
             panel.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(panel.get_by_role('status')).to_contain_text('Đã lưu')
             panel.locator('.chat-settings > summary').click()
@@ -186,6 +187,18 @@ tex = r"\(literal\)"
                 expect(answer.locator('.katex')).to_have_count(2)
                 expect(page.get_by_role('button', name='Tạo nhánh con', exact=True)).to_be_enabled()
             assert len(fixture.service.research.store.list(fixture.cid)) == 1
+            page.get_by_role('button', name='New conversation', exact=True).click()
+            naming = page.get_by_role('dialog', name='Tạo cuộc hội thoại mới', exact=True)
+            naming.get_by_label('Tên cuộc hội thoại').fill('Realtime defaults')
+            naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
+            expect(page.get_by_role('heading', name='Realtime defaults', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Chat realtime', exact=True).click()
+            expect(panel.get_by_label('Tự cuộn', exact=True)).not_to_be_checked()
+            expect(panel.locator('.chat-scroll .message.bot')).to_have_count(0)
+            panel.locator('.chat-settings > summary').click()
+            expect(page.get_by_label('Chu kỳ Chat realtime', exact=True)).to_have_value('5')
+            expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value('2')
+            expect(page.get_by_label('Prompt Gợi ý hành động', exact=True)).to_have_value('Meeting actions')
             assert opened.call_count == 2
             browser.close()
             print('Chat realtime browser checks passed, including identical Chat and realtime Markdown for math, tables and code.')

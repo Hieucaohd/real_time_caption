@@ -547,6 +547,44 @@ class RealtimeChatTests(unittest.TestCase):
             self.assertIn('Added after changing Power', prompt)
             self.assertFalse(fresh)
 
+    def test_new_conversations_inherit_last_explicit_settings_without_tab_state(self):
+        def new_conversation(title):
+            response = self.post('/api/conversations', {'title': title})
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()['id']
+
+        untouched = new_conversation('Before saving')
+        preferences = dict(interval=75, auto_scroll=False, reply_power=2,
+                           actions_template='Meeting', actions_prompt='Return suggestions for the meeting')
+        response = self.client.put(self.base + '/settings', headers=self.headers, json=preferences)
+        self.assertEqual(response.status_code, 200, response.text)
+        next_cid = new_conversation('Inherits saved settings')
+        saved, cursors = self.rt.store.settings(next_cid, {})
+        for key, value in preferences.items():
+            self.assertEqual(saved[key], value)
+        self.assertNotIn('selected_tab', saved)
+        self.assertNotIn('summary_tab', saved)
+        self.assertEqual(cursors, {'actions': {}, 'summary': {}})
+        state = self.rt.state(next_cid)
+        self.assertFalse(state['auto_scroll'])
+        self.assertFalse(state['running'])
+        self.assertEqual(state['events'], [])
+        self.assertEqual(state['config']['selected_tab'], '')
+        self.assertEqual(self.rt.state(untouched)['config']['interval'], self.rt.defaults()['interval'])
+
+        response = self.client.put(self.base + '/settings?remember=false', headers=self.headers, json={'interval': 120})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.rt.state(self.cid)['config']['interval'], 120)
+        self.assertEqual(self.rt.state(new_conversation('After an implicit save'))['config']['interval'], 75)
+
+        path = f'/api/conversations/{next_cid}/realtime-chat/settings'
+        response = self.client.put(path, headers=self.headers, json={'interval': 95})
+        self.assertEqual(response.status_code, 200, response.text)
+        latest = self.rt.state(new_conversation('Inherits the later save'))['config']
+        self.assertEqual(latest['interval'], 95)
+        self.assertEqual(latest['actions_template'], 'Meeting')
+        self.assertEqual(self.rt.state(self.cid)['config']['interval'], 120)
+
     def test_independent_power_for_suggestions_manual_chat_and_summary(self):
         self.config.update(power=2, reply_power=1, summary_power=0)
         self.start()

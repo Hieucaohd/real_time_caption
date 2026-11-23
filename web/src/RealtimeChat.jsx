@@ -72,9 +72,12 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     catch (e) { if (alive.current) setError(e.message); }
     finally { sending.current = false; if (alive.current) setBusy(false); }
   }
-  async function save() {
-    await api(base + "/settings", { method: "PUT", body: config });
-    setNotice("Đã lưu cài đặt Chat realtime.");
+  async function save(remember = true) {
+    const saved = await api(base + (remember ? "/settings" : "/settings?remember=false"), {
+      method: "PUT", body: remember ? { ...config, auto_scroll: follow } : config,
+    });
+    setConfig(saved);
+    if (remember) setNotice("Đã lưu cài đặt Chat realtime cho cuộc hội thoại này và các cuộc hội thoại mới.");
   }
   async function upload(selected) {
     if (!attachmentsAllowed) return;
@@ -104,7 +107,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   function send(actionId = "") {
     if (!chatgptAllowed || actionsTabFull || uploading || (!actionId && !message.trim())) return;
     action(async () => {
-      if (!popup && !settingsLocked) await save();
+      if (!popup && !settingsLocked) await save(false);
       await post(base + "/messages", { message, action_id: actionId, files: attachmentsAllowed ? files.map(file => file.path) : [] });
       if (!actionId) setMessage("");
       setFiles([]); setNotice("");

@@ -1677,6 +1677,11 @@ function App() {
             await api("/conversations/" + conversationDialog.cid, { method: "PATCH", body: { title } });
           } else {
             const item = await post("/conversations", { title });
+            chatPreparation.current += 1;
+            setPreparingChatTab(false);
+            setChatTabWarning("");
+            setChatDraft(null);
+            setChatTabCheck((value) => value + 1);
             choose(item.id);
           }
           refresh().catch((e) => setError(e.message));

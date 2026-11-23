@@ -50,6 +50,7 @@ class RealtimeConfig(BaseModel):
     attach_transcript: bool = True
     attach_history: bool = False
     screenshot: bool = True
+    auto_scroll: bool = Field(default_factory=lambda: defaults.get('realtime_chat', 'auto_scroll'))
     new_chat: bool = False
 
 
@@ -73,8 +74,8 @@ def history(cid: str, request: Request, before: int = Query(gt=0)):
 
 
 @router.put('/settings')
-def save(cid: str, config: RealtimeConfig, request: Request):
-    return request.app.state.service.realtime_chat.save(cid, config.model_dump(exclude_unset=True))
+def save(cid: str, config: RealtimeConfig, request: Request, remember: bool = True):
+    return request.app.state.service.realtime_chat.save(cid, config.model_dump(exclude_unset=True), remember=remember)
 
 
 @router.post('/start')

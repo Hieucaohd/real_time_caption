@@ -112,13 +112,17 @@ def main():
             expect(page.get_by_role('checkbox', name='New ChatGPT chat', exact=True)).to_be_checked()
             assert len(scans) == 3
             # A new local conversation also keeps the saved ChatGPT tab.
+            page.get_by_label('chat Power', exact=True).select_option('0')
+            page.get_by_label('chat transcript lines', exact=True).fill('99')
             page.get_by_role('button', name='New conversation', exact=True).click()
             naming = page.get_by_role('dialog', name='Tạo cuộc hội thoại mới', exact=True)
             naming.get_by_label('Tên cuộc hội thoại', exact=True).fill('Another conversation')
             naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
             expect(naming).to_have_count(0)
-            page.wait_for_timeout(300)
+            expect(page.get_by_role('heading', name='Another conversation', exact=True)).to_be_visible()
             expect(chat).to_have_value('first')
+            expect(page.get_by_label('chat Power', exact=True)).to_have_value('2')
+            expect(page.get_by_label('chat transcript lines', exact=True)).to_have_value('42')
             assert len(scans) == 3
             # Return to the original conversation, which has a research root.
             page.get_by_role('button', name='Shared lesson', exact=False).click()

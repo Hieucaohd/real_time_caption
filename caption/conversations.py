@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 from .paths import CONVERSATIONS_DB, CONVERSATIONS_DIR, TRANSCRIPTS_DIR
 from .shared_access import BusyError, ProcessLock, capture_lock
@@ -204,7 +204,8 @@ class ConversationStore:
             row = db.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
         return self._row(row)
 
-    def create(self, source: str, title: str | None = None, created_at: datetime | None = None) -> Conversation:
+    def create(self, source: str, title: str | None = None, created_at: datetime | None = None,
+               *, initialize: Callable[[sqlite3.Connection, str], None] | None = None) -> Conversation:
         created = created_at or datetime.now()
         cid = uuid.uuid4().hex
         title = (title or source).strip() or "Conversation"
@@ -219,6 +220,8 @@ class ConversationStore:
                 "VALUES(?,?,?,?,?,?, 'paused')",
                 (cid, title, source, folder_name, stamp, stamp),
             )
+            if initialize is not None:
+                initialize(db, cid)
         self._write_manifest(cid)
         result = self.get(cid)
         assert result is not None

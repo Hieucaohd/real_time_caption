@@ -18,6 +18,9 @@ class RealtimeChatStore:
                     actions_cursor TEXT NOT NULL DEFAULT '{}',
                     summary_cursor TEXT NOT NULL DEFAULT '{}'
                 );
+                CREATE TABLE IF NOT EXISTS realtime_chat_preferences (
+                    id INTEGER PRIMARY KEY CHECK (id=1), config TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS realtime_chat_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -70,13 +73,22 @@ class RealtimeChatStore:
                     repaired += db.execute("UPDATE realtime_chat_events SET answer=?,status='done',detail='Đã khôi phục gợi ý từ phản hồi đã lưu.' WHERE id=? AND status='error' AND answer=?",
                                            (answer, row['id'], row['answer'])).rowcount
 
-    def save(self, cid, config, reset=()):
+    @staticmethod
+    def seed_settings(db, cid):
+        db.execute('''INSERT INTO realtime_chat_settings(conversation_id, config)
+            SELECT ?, config FROM realtime_chat_preferences WHERE id=1''', (cid,))
+
+    def save(self, cid, config, reset=(), *, new_conversation_defaults=None):
         with self.conversations._connect() as db:
             db.execute('INSERT INTO realtime_chat_settings(conversation_id,config) VALUES(?,?) ON CONFLICT(conversation_id) DO UPDATE SET config=excluded.config',
                 (cid, json.dumps(config, ensure_ascii=False)))
             for lane in reset:
                 assert lane in ('actions', 'summary')
                 db.execute(f"UPDATE realtime_chat_settings SET {lane}_cursor='{{}}' WHERE conversation_id=?", (cid,))
+            if new_conversation_defaults is not None:
+                db.execute('''INSERT INTO realtime_chat_preferences(id, config) VALUES (1, ?)
+                    ON CONFLICT(id) DO UPDATE SET config=excluded.config''',
+                    (json.dumps(new_conversation_defaults, ensure_ascii=False),))
 
     def create(self, cid, kind, question='', files=()):
         with self.conversations._connect() as db:
