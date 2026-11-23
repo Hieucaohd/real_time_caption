@@ -9,6 +9,7 @@ import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from test_web_api import WebApiTests
 from web_api.server import create_app
+from caption import prompt_versions
 from caption.settings import Settings
 
 
@@ -17,6 +18,7 @@ def main():
     fixture.service.busy = True
     settings = Settings.load(); settings.chatgpt_selected_tab = 'second'
     settings.chatgpt_selected_tab_title = 'Second ChatGPT'; settings.save()
+    summary_prompt = prompt_versions.save_new_version('Summarize in bullets', 'Bullets', prompt_versions.SUMMARY_DIR)
     mid = fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'A parent answer.')
     store = fixture.service.research.store
     store.import_answer(fixture.cid, mid)
@@ -174,6 +176,40 @@ def main():
             page.locator('nav button').nth(1).click()
             expect(chat).to_be_enabled()
             assert len(scans) == scan_count + 2 and len(opened) == 4
+
+            page.get_by_role('button', name='Summary', exact=True).click()
+            options = page.locator('fieldset.chat-options')
+            target = options.get_by_label('summary ChatGPT tab', exact=True)
+            target.select_option('created-4')
+            power = options.get_by_label('summary Power', exact=True)
+            lines = options.get_by_label('summary transcript lines', exact=True)
+            power.select_option('2')
+            lines.fill('24')
+            options.get_by_label('summary Prompt', exact=True).select_option(summary_prompt)
+            options.get_by_label('Đính kèm transcript', exact=True).uncheck()
+            options.get_by_label('New ChatGPT chat', exact=True).uncheck()
+            assert Settings.load().summary_chatgpt_selected_tab == ''
+            with page.expect_response('**/jobs'):
+                page.get_by_role('button', name='Summarize', exact=True).click()
+            assert sent[-1] == {'kind': 'summary', 'selected_tab': 'created-4', 'prompt': summary_prompt,
+                                'power': 2, 'max_lines': 24, 'attach_transcript': False, 'new_chat': False}
+            options.get_by_role('button', name='Lưu cài đặt Summary', exact=True).click()
+            expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt Summary')
+            saved_summary = Settings.load()
+            assert saved_summary.summary_prompt == summary_prompt
+            assert saved_summary.summary_chatgpt_selected_tab == 'created-4'
+            assert saved_summary.summary_chatgpt_power == 2 and saved_summary.summary_max_lines == 24
+            assert not saved_summary.summary_attach_transcript and not saved_summary.summary_new_chat
+
+            power.select_option('0')
+            lines.fill('67')
+            page.get_by_role('button', name='New conversation', exact=True).click()
+            naming.get_by_label('Tên cuộc hội thoại', exact=True).fill('Use saved summary settings')
+            naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
+            expect(page.get_by_role('heading', name='Use saved summary settings', exact=True)).to_be_visible()
+            expect(target).to_have_value('created-4')
+            expect(power).to_have_value('2')
+            expect(lines).to_have_value('24')
             assert not errors, errors
             browser.close()
             print('Chat tab validation, fallback, draft save, new-chat mode, reload and child defaults passed.')

@@ -17,7 +17,7 @@ import RecopyAnswer from "./RecopyAnswer";
 import NameModal from "./NameModal";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
-import { chatPreferences, savedChatPreferences } from "./chatPreferences";
+import { chatPreferences, savedChatPreferences, summaryPreferences, savedSummaryPreferences } from "./chatPreferences";
 import {
   AudioLines,
   Plus,
@@ -181,6 +181,8 @@ function App() {
   const [chatTabCheck, setChatTabCheck] = useState(0);
   const [chatTabWarning, setChatTabWarning] = useState("");
   const [savingChat, setSavingChat] = useState(false);
+  const [summaryDraft, setSummaryDraft] = useState({});
+  const [savingSummary, setSavingSummary] = useState(false);
   const [preparingChatTab, setPreparingChatTab] = useState(false);
   const [message, setMessage] = useState(""),
     [files, setFiles] = useState([]),
@@ -224,6 +226,10 @@ function App() {
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
   const chatConfig = chatDraft || chatPreferences(settings);
+  const summaryConfig = { ...summaryPreferences(settings), ...summaryDraft };
+  function setSummaryOption(key, value) {
+    setSummaryDraft(old => ({ ...old, [key]: value }));
+  }
   const chatSelectedTab = chatConfig.selected_tab;
   const chatConfigRef = useRef(chatConfig);
   chatConfigRef.current = chatConfig;
@@ -506,6 +512,18 @@ function App() {
     } catch (e) { setError(e.message); }
     finally { setSavingChat(false); }
   }
+  async function saveSummarySettings() {
+    if (savingSummary) return;
+    setSavingSummary(true);
+    setError("");
+    try {
+      const prompt = summaryConfig.prompt || boot.prompts.summary?.at(-1) || "";
+      await changeSettings(savedSummaryPreferences({ ...summaryConfig, prompt }));
+      setSummaryDraft({});
+      setNotice("Đã lưu cài đặt Summary cho các cuộc hội thoại mới.");
+    } catch (e) { setError(e.message); }
+    finally { setSavingSummary(false); }
+  }
   async function copy(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -559,6 +577,10 @@ function App() {
   async function submit(kind) {
     if (!chatgptAllowed) return;
     if (kind === "chat" && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab)) return;
+    if (kind === "summary" && !summaryConfig.selected_tab) {
+      setError("Chọn tab ChatGPT trước khi tóm tắt.");
+      return;
+    }
     const payload = { kind };
     if (kind === "chat")
       Object.assign(payload, {
@@ -568,7 +590,7 @@ function App() {
         files: attachmentsAllowed ? files.map((f) => f.path) : [],
       });
     if (kind === "summary")
-      Object.assign(payload, { new_chat: settings.summary_new_chat });
+      Object.assign(payload, summaryConfig);
     if (kind === "vocab")
       Object.assign(payload, {
         message: words,
@@ -656,19 +678,13 @@ function App() {
         />
       );
     return (
-      <div className="options">
+      <fieldset className="options chat-options" disabled={savingSummary}>
         <Field label="ChatGPT tab">
           <div className="inline">
             <select
               aria-label={kind + " ChatGPT tab"}
-              value={settings["summary_chatgpt_selected_tab"] || ""}
-              onChange={(e) =>
-                action(() =>
-                  changeSettings({
-                    ["summary_chatgpt_selected_tab"]: e.target.value,
-                  }),
-                )
-              }
+              value={summaryConfig.selected_tab}
+              onChange={(e) => setSummaryOption("selected_tab", e.target.value)}
             >
               <option value="">Chọn tab Chrome…</option>
               {chromeTabs.map((t) => (
@@ -676,11 +692,9 @@ function App() {
                   {t.title}
                 </option>
               ))}
-              {!chromeTabs.some(
-                (t) => t.key === settings["summary_chatgpt_selected_tab"],
-              ) &&
-                settings["summary_chatgpt_selected_tab"] && (
-                  <option value={settings["summary_chatgpt_selected_tab"]}>
+              {!chromeTabs.some((t) => t.key === summaryConfig.selected_tab) &&
+                summaryConfig.selected_tab && (
+                  <option value={summaryConfig.selected_tab}>
                     Tab đã lưu — Refresh để xem
                   </option>
                 )}
@@ -696,16 +710,13 @@ function App() {
         <Field label="Prompt">
           <div className="inline">
             <select
+              aria-label="summary Prompt"
               value={
-                settings[kind + "_prompt"] || boot.prompts[kind]?.at(-1) || ""
+                summaryConfig.prompt || boot.prompts.summary?.at(-1) || ""
               }
-              onChange={(e) =>
-                action(() =>
-                  changeSettings({ [kind + "_prompt"]: e.target.value }),
-                )
-              }
+              onChange={(e) => setSummaryOption("prompt", e.target.value)}
             >
-              {boot.prompts[kind]?.map((p) => (
+              {boot.prompts.summary?.map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
@@ -718,12 +729,9 @@ function App() {
         </Field>
         <Field label="Power">
           <select
-            value={settings[kind + "_chatgpt_power"]}
-            onChange={(e) =>
-              action(() =>
-                changeSettings({ [kind + "_chatgpt_power"]: +e.target.value }),
-              )
-            }
+            aria-label="summary Power"
+            value={summaryConfig.power}
+            onChange={(e) => setSummaryOption("power", +e.target.value)}
           >
             {["Giữ nguyên", "Instant", "Medium", "High"].map((p, i) => (
               <option key={p} value={i - 1}>
@@ -734,35 +742,30 @@ function App() {
         </Field>
         <Field label="Số dòng transcript (0 = tất cả)">
           <input
+            aria-label="summary transcript lines"
             type="number"
             min="0"
-            value={settings[kind + "_max_lines"] ?? 300}
-            onChange={(e) =>
-              action(() =>
-                changeSettings({
-                  [kind + "_max_lines"]: Math.max(0, +e.target.value),
-                }),
-              )
-            }
+            max="1000000"
+            value={summaryConfig.max_lines}
+            onChange={(e) => setSummaryOption("max_lines", Math.max(0, +e.target.value))}
           />
         </Field>
         <>
           <Toggle
             label={attachmentsAllowed ? "Đính kèm transcript" : "Gửi transcript dưới dạng văn bản"}
-            checked={settings.summary_attach_transcript}
-            onChange={(v) =>
-              action(() => changeSettings({ summary_attach_transcript: v }))
-            }
+            checked={summaryConfig.attach_transcript}
+            onChange={(v) => setSummaryOption("attach_transcript", v)}
           />
           <Toggle
             label="New ChatGPT chat"
-            checked={settings.summary_new_chat}
-            onChange={(v) =>
-              action(() => changeSettings({ summary_new_chat: v }))
-            }
+            checked={summaryConfig.new_chat}
+            onChange={(v) => setSummaryOption("new_chat", v)}
           />
         </>
-      </div>
+        <Button type="button" icon={Save} disabled={savingSummary || loadingTabs} onClick={saveSummarySettings}>
+          {savingSummary ? "Đang lưu…" : "Lưu cài đặt Summary"}
+        </Button>
+      </fieldset>
     );
   }
   const savedVocab = messages
@@ -1285,7 +1288,7 @@ function App() {
                     className="primary"
                     icon={BookOpen}
                     onClick={() => submit("summary")}
-                    disabled={!chatgptAllowed || !!busyJob}
+                    disabled={!chatgptAllowed || !!busyJob || savingSummary}
                   >
                     Summarize
                   </Button>
@@ -1681,6 +1684,7 @@ function App() {
             setPreparingChatTab(false);
             setChatTabWarning("");
             setChatDraft(null);
+            setSummaryDraft({});
             setChatTabCheck((value) => value + 1);
             choose(item.id);
           }
@@ -1714,12 +1718,12 @@ function App() {
           api={api}
           post={post}
           kind={promptKind}
-          selected={promptKind === "chat" ? chatConfig.prompt : settings[promptKind + "_prompt"]}
+          selected={promptKind === "chat" ? chatConfig.prompt : summaryConfig.prompt}
           close={() => setPromptKind(null)}
           done={(name) =>
             action(async () => {
               if (promptKind === "chat") setChatDraft((old) => ({ ...old, prompt: name }));
-              else await changeSettings({ [promptKind + "_prompt"]: name });
+              else setSummaryOption("prompt", name);
               setPromptKind(null);
             })
           }

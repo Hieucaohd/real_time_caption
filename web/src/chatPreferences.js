@@ -9,15 +9,27 @@ const fields = {
   screenshot: "chat_screenshot",
   new_chat: "chat_new_chat",
 };
+const summaryFields = {
+  selected_tab: "summary_chatgpt_selected_tab",
+  prompt: "summary_prompt",
+  power: "summary_chatgpt_power",
+  max_lines: "summary_max_lines",
+  attach_transcript: "summary_attach_transcript",
+  new_chat: "summary_new_chat",
+};
 const defaults = {
   selected_tab: "", selected_tab_title: "", prompt: "", power: -1,
   max_lines: 300, attach_transcript: true, attach_history: false,
   screenshot: true, new_chat: false,
 };
-export function chatPreferences(settings) {
-  return Object.fromEntries(Object.entries(fields).map(([key, setting]) =>
+function readPreferences(settings, fieldMap) {
+  return Object.fromEntries(Object.entries(fieldMap).map(([key, setting]) =>
     [key, settings[setting] ?? defaults[key]]));
 }
-export function savedChatPreferences(value) {
-  return Object.fromEntries(Object.entries(fields).map(([key, setting]) => [setting, value[key]]));
+function writePreferences(value, fieldMap) {
+  return Object.fromEntries(Object.entries(fieldMap).map(([key, setting]) => [setting, value[key]]));
 }
+export const chatPreferences = settings => readPreferences(settings, fields);
+export const savedChatPreferences = value => writePreferences(value, fields);
+export const summaryPreferences = settings => readPreferences(settings, summaryFields);
+export const savedSummaryPreferences = value => writePreferences(value, summaryFields);
