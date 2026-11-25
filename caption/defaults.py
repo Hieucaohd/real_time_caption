@@ -33,6 +33,9 @@ def validate(data):
         raise ValueError('defaults.json: missing or unknown configuration section')
     if type(data['schema_version']) is not int or data['schema_version'] != 1:
         raise ValueError('defaults.json: schema_version must be 1')
+    if isinstance(data['settings'], dict):
+        # Older release files predate the web vocabulary options.
+        data = {**data, 'settings': {'vocab_new_chat': False, 'vocab_save_voca': False, **data['settings']}}
     if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
         # Older release files stored this checkbox under web.
         web = dict(data['web'])

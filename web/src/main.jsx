@@ -17,7 +17,10 @@ import RecopyAnswer from "./RecopyAnswer";
 import NameModal from "./NameModal";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
-import { chatPreferences, savedChatPreferences, summaryPreferences, savedSummaryPreferences } from "./chatPreferences";
+import {
+  chatPreferences, savedChatPreferences, summaryPreferences, savedSummaryPreferences,
+  vocabPreferences, savedVocabPreferences,
+} from "./chatPreferences";
 import {
   AudioLines,
   Plus,
@@ -119,12 +122,13 @@ function Field({ label, children }) {
     </label>
   );
 }
-function Toggle({ label, checked, onChange }) {
+function Toggle({ label, checked, onChange, disabled }) {
   return (
     <label className="toggle">
       <input
         type="checkbox"
         checked={!!checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
       <span>{label}</span>
@@ -183,14 +187,14 @@ function App() {
   const [savingChat, setSavingChat] = useState(false);
   const [summaryDraft, setSummaryDraft] = useState({});
   const [savingSummary, setSavingSummary] = useState(false);
+  const [vocabDraft, setVocabDraft] = useState({});
+  const [savingVocab, setSavingVocab] = useState(false);
   const [preparingChatTab, setPreparingChatTab] = useState(false);
   const [message, setMessage] = useState(""),
     [files, setFiles] = useState([]),
     [uploading, setUploading] = useState(false);
-  const [newChat, setNewChat] = useState(false),
-    [summaryId, setSummaryId] = useState(null);
+  const [summaryId, setSummaryId] = useState(null);
   const [words, setWords] = useState(""),
-    [saveVoca, setSaveVoca] = useState(false),
     [vocabResult, setVocabResult] = useState([]);
   const [lineId, setLineId] = useState(null),
     [history, setHistory] = useState([]);
@@ -227,8 +231,12 @@ function App() {
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
   const chatConfig = chatDraft || chatPreferences(settings);
   const summaryConfig = { ...summaryPreferences(settings), ...summaryDraft };
+  const vocabConfig = { ...vocabPreferences(settings), ...vocabDraft };
   function setSummaryOption(key, value) {
     setSummaryDraft(old => ({ ...old, [key]: value }));
+  }
+  function setVocabOption(key, value) {
+    setVocabDraft(old => ({ ...old, [key]: value }));
   }
   const chatSelectedTab = chatConfig.selected_tab;
   const chatConfigRef = useRef(chatConfig);
@@ -524,6 +532,17 @@ function App() {
     } catch (e) { setError(e.message); }
     finally { setSavingSummary(false); }
   }
+  async function saveVocabSettings() {
+    if (savingVocab) return;
+    setSavingVocab(true);
+    setError("");
+    try {
+      await changeSettings(savedVocabPreferences(vocabConfig));
+      setVocabDraft({});
+      setNotice("Đã lưu cài đặt New words cho các cuộc hội thoại mới.");
+    } catch (e) { setError(e.message); }
+    finally { setSavingVocab(false); }
+  }
   async function copy(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -593,9 +612,8 @@ function App() {
       Object.assign(payload, summaryConfig);
     if (kind === "vocab")
       Object.assign(payload, {
+        ...vocabConfig,
         message: words,
-        new_chat: newChat,
-        save_voca: saveVoca,
       });
     await action(async () => {
       await post("/conversations/" + cid + "/jobs", payload);
@@ -1494,9 +1512,13 @@ function App() {
                   <div className="inline">
                     <Toggle
                       label="Tự lưu lên Voca"
-                      checked={saveVoca}
-                      onChange={setSaveVoca}
+                      checked={vocabConfig.save_voca}
+                      onChange={(value) => setVocabOption("save_voca", value)}
+                      disabled={savingVocab}
                     />
+                    <Button type="button" icon={Save} disabled={savingVocab} onClick={saveVocabSettings}>
+                      {savingVocab ? "Đang lưu…" : "Lưu cài đặt New words"}
+                    </Button>
                     <Button
                       icon={Settings2}
                       onClick={() => setSettingsOpen(true)}
@@ -1521,19 +1543,16 @@ function App() {
                   <div className="inline">
                     <Toggle
                       label="New ChatGPT chat"
-                      checked={newChat}
-                      onChange={setNewChat}
+                      checked={vocabConfig.new_chat}
+                      onChange={(value) => setVocabOption("new_chat", value)}
+                      disabled={savingVocab}
                     />
                     <Field label="Power">
                       <select
-                        value={settings.vocab_chatgpt_power}
-                        onChange={(e) =>
-                          action(() =>
-                            changeSettings({
-                              vocab_chatgpt_power: +e.target.value,
-                            }),
-                          )
-                        }
+                        aria-label="vocab Power"
+                        value={vocabConfig.power}
+                        onChange={(e) => setVocabOption("power", +e.target.value)}
+                        disabled={savingVocab}
                       >
                         {["Giữ nguyên", "Instant", "Medium", "High"].map(
                           (p, i) => (
@@ -1685,6 +1704,7 @@ function App() {
             setChatTabWarning("");
             setChatDraft(null);
             setSummaryDraft({});
+            setVocabDraft({});
             setChatTabCheck((value) => value + 1);
             choose(item.id);
           }

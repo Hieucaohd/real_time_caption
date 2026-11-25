@@ -17,10 +17,15 @@ const summaryFields = {
   attach_transcript: "summary_attach_transcript",
   new_chat: "summary_new_chat",
 };
+const vocabFields = {
+  power: "vocab_chatgpt_power",
+  new_chat: "vocab_new_chat",
+  save_voca: "vocab_save_voca",
+};
 const defaults = {
   selected_tab: "", selected_tab_title: "", prompt: "", power: -1,
   max_lines: 300, attach_transcript: true, attach_history: false,
-  screenshot: true, new_chat: false,
+  screenshot: true, new_chat: false, save_voca: false,
 };
 function readPreferences(settings, fieldMap) {
   return Object.fromEntries(Object.entries(fieldMap).map(([key, setting]) =>
@@ -33,3 +38,5 @@ export const chatPreferences = settings => readPreferences(settings, fields);
 export const savedChatPreferences = value => writePreferences(value, fields);
 export const summaryPreferences = settings => readPreferences(settings, summaryFields);
 export const savedSummaryPreferences = value => writePreferences(value, summaryFields);
+export const vocabPreferences = settings => readPreferences(settings, vocabFields);
+export const savedVocabPreferences = value => writePreferences(value, vocabFields);

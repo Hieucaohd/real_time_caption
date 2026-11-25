@@ -210,9 +210,49 @@ def main():
             expect(target).to_have_value('created-4')
             expect(power).to_have_value('2')
             expect(lines).to_have_value('24')
+
+            new_words = page.get_by_role('button', name='New words', exact=True)
+            new_words.click()
+            vocab_power = page.get_by_label('vocab Power', exact=True)
+            vocab_new_chat = page.get_by_role('checkbox', name='New ChatGPT chat', exact=True)
+            vocab_save_voca = page.get_by_role('checkbox', name='Tự lưu lên Voca', exact=True)
+            previous_vocab = Settings.load()
+            vocab_power.select_option('1')
+            vocab_new_chat.check()
+            vocab_save_voca.check()
+            page.locator('.vocab-input textarea').fill('example')
+            with page.expect_response('**/jobs'):
+                page.get_by_role('button', name='Translate words', exact=True).click()
+            assert sent[-1] == {'kind': 'vocab', 'message': 'example', 'power': 1,
+                                'new_chat': True, 'save_voca': True}
+            draft_settings = Settings.load()
+            assert draft_settings.vocab_chatgpt_power == previous_vocab.vocab_chatgpt_power
+            assert draft_settings.vocab_new_chat == previous_vocab.vocab_new_chat
+            assert draft_settings.vocab_save_voca == previous_vocab.vocab_save_voca
+            page.get_by_role('button', name='Lưu cài đặt New words', exact=True).click()
+            expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt New words')
+            saved_vocab = Settings.load()
+            assert saved_vocab.vocab_chatgpt_power == 1
+            assert saved_vocab.vocab_new_chat and saved_vocab.vocab_save_voca
+
+            vocab_power.select_option('2')
+            vocab_new_chat.uncheck()
+            vocab_save_voca.uncheck()
+            page.get_by_role('button', name='New conversation', exact=True).click()
+            naming.get_by_label('Tên cuộc hội thoại', exact=True).fill('Use saved vocabulary settings')
+            naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
+            expect(page.get_by_role('heading', name='Use saved vocabulary settings', exact=True)).to_be_visible()
+            expect(vocab_power).to_have_value('1')
+            expect(vocab_new_chat).to_be_checked()
+            expect(vocab_save_voca).to_be_checked()
+            page.reload()
+            new_words.click()
+            expect(vocab_power).to_have_value('1')
+            expect(vocab_new_chat).to_be_checked()
+            expect(vocab_save_voca).to_be_checked()
             assert not errors, errors
             browser.close()
-            print('Chat tab validation, fallback, draft save, new-chat mode, reload and child defaults passed.')
+            print('Chat tab validation, child defaults, and Chat, Summary and New words settings passed.')
     finally:
         server.should_exit = True; thread.join(timeout=10); fixture.tearDown()
 

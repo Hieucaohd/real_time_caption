@@ -48,6 +48,14 @@ class ReleaseDefaultsTests(unittest.TestCase):
         self.write()
         self.assertEqual(settings.Settings.load().chat_chatgpt_power, 1)
 
+    def test_legacy_release_defaults_use_opt_in_vocabulary_settings(self):
+        del self.document['settings']['vocab_new_chat']
+        del self.document['settings']['vocab_save_voca']
+        self.write()
+        current = settings.Settings.load()
+        self.assertFalse(current.vocab_new_chat)
+        self.assertFalse(current.vocab_save_voca)
+
     def test_database_preferences_and_realtime_configs_override_release_defaults(self):
         self.document['web'].update(theme='dark', initial_tab='realtime')
         self.document['livecaptions'].update(microphone=True, language='English (United States)')

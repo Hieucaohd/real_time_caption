@@ -43,6 +43,8 @@ class Settings:
     summary_chatgpt_power: int = field(default_factory=lambda: defaults.get("settings", "summary_chatgpt_power"))
     chat_chatgpt_power: int = field(default_factory=lambda: defaults.get("settings", "chat_chatgpt_power"))
     vocab_chatgpt_power: int = field(default_factory=lambda: defaults.get("settings", "vocab_chatgpt_power"))
+    vocab_new_chat: bool = field(default_factory=lambda: defaults.get("settings", "vocab_new_chat"))
+    vocab_save_voca: bool = field(default_factory=lambda: defaults.get("settings", "vocab_save_voca"))
     chat_attach_history: bool = field(default_factory=lambda: defaults.get("settings", "chat_attach_history"))
     chat_attach_transcript: bool = field(default_factory=lambda: defaults.get("settings", "chat_attach_transcript"))
     chat_new_chat: bool = field(default_factory=lambda: defaults.get("settings", "chat_new_chat"))

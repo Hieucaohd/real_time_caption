@@ -23,6 +23,8 @@
     "summary_chatgpt_power": -1,
     "chat_chatgpt_power": -1,
     "vocab_chatgpt_power": -1,
+    "vocab_new_chat": false,
+    "vocab_save_voca": false,
     "chat_attach_history": false,
     "chat_attach_transcript": true,
     "chat_new_chat": false,
