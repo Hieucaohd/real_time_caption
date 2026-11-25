@@ -55,6 +55,7 @@ class Conversation:
     updated_at: str
     last_started_at: str | None
     status: str
+    voca_collection_id: str | None = None
 
     @property
     def folder(self) -> Path:
@@ -115,7 +116,8 @@ class ConversationStore:
                     updated_at TEXT NOT NULL,
                     last_started_at TEXT,
                     status TEXT NOT NULL DEFAULT 'paused',
-                    legacy_path TEXT UNIQUE
+                    legacy_path TEXT UNIQUE,
+                    voca_collection_id TEXT
                 );
                 CREATE TABLE IF NOT EXISTS chat_messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,6 +151,8 @@ class ConversationStore:
                 """
             )
             db.execute('BEGIN IMMEDIATE')
+            if 'voca_collection_id' not in {row['name'] for row in db.execute('PRAGMA table_info(conversations)')}:
+                db.execute('ALTER TABLE conversations ADD COLUMN voca_collection_id TEXT')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(chat_messages)')}
             for name in ('response_tab_title', 'response_conversation_url', 'response_turn_id', 'response_message_id'):
                 if name not in columns:
@@ -203,6 +207,13 @@ class ConversationStore:
         with self._connect() as db:
             row = db.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
         return self._row(row)
+
+    def set_voca_collection(self, conversation_id: str, collection_id: str | None) -> None:
+        with self._connect() as db:
+            result = db.execute('UPDATE conversations SET voca_collection_id=? WHERE id=?',
+                                (collection_id, conversation_id))
+            if not result.rowcount:
+                raise KeyError(conversation_id)
 
     def create(self, source: str, title: str | None = None, created_at: datetime | None = None,
                *, initialize: Callable[[sqlite3.Connection, str], None] | None = None) -> Conversation:

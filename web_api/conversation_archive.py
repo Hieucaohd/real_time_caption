@@ -58,6 +58,8 @@ def export_conversation(service, cid, destination):
         conversation = dict(db.execute('SELECT * FROM conversations WHERE id=?', (cid,)).fetchone() or {})
         if not conversation:
             raise KeyError('Conversation not found')
+        if conversation['voca_collection_id'] is None:
+            del conversation['voca_collection_id']
         folder = store.get(cid).folder.resolve()
         rows = lambda sql: [dict(row) for row in db.execute(sql, (cid,))]
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -234,6 +236,7 @@ def _restore(store, data, stage, final, publication):
                 raise ValueError('Gói chứa dữ liệu thuộc cuộc hội thoại khác.')
     conv = {**data['conversation'], 'id': cid, 'folder_name': final.name,
             'status': 'paused', 'legacy_path': None, 'updated_at': conversations._now()}
+    conv.setdefault('voca_collection_id', None)
     if not isinstance(conv['title'], str) or not conv['title'].strip():
         raise ValueError('Tên cuộc hội thoại không hợp lệ.')
     # Check required metadata before publishing anything; no fallible reads after commit.

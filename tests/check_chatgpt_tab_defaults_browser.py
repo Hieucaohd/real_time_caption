@@ -250,6 +250,46 @@ def main():
             expect(vocab_power).to_have_value('1')
             expect(vocab_new_chat).to_be_checked()
             expect(vocab_save_voca).to_be_checked()
+
+            collection = page.get_by_role('combobox', name='Collection Voca', exact=True)
+            expect(collection).to_be_disabled()
+            settings = Settings.load()
+            settings.voca_api_key = 'test-key'
+            settings.voca_collection_id = 'global'
+            settings.save()
+            collection_loads = []
+
+            def list_collections(route):
+                collection_loads.append(True)
+                route.fulfill(json=[{'id': 'global', 'name': 'Global words', 'role': 'owner'},
+                                    {'id': 'lecture', 'name': 'Lecture words', 'parent_id': 'global', 'role': 'editor'}])
+
+            page.route('**/api/voca/collections', list_collections)
+            page.reload()
+            new_words.click()
+            expect(collection.locator('option:checked')).to_contain_text('Global words')
+            expect(collection.locator('option[value="voca:lecture"]')).to_contain_text('Lecture words (chia sẻ)')
+            with page.expect_response('**/voca-collection'):
+                collection.select_option('voca:lecture')
+            expect(collection).to_have_value('voca:lecture')
+            expect(collection).to_be_enabled()
+            page.wait_for_timeout(1100)
+            assert len(collection_loads) == 1
+            page.get_by_role('button', name='Tải lại collection Voca', exact=True).click()
+            expect(collection.locator('option:checked')).to_contain_text('Lecture words')
+            expect(page.get_by_role('button', name='Tải lại collection Voca', exact=True)).to_be_enabled()
+            assert len(collection_loads) == 2
+
+            page.get_by_role('button', name='Shared lesson', exact=False).click()
+            expect(collection).to_have_value('settings')
+            with page.expect_response('**/voca-collection'):
+                collection.select_option('default')
+            expect(collection).to_have_value('default')
+            page.get_by_role('button', name='Use saved vocabulary settings', exact=False).click()
+            expect(collection).to_have_value('voca:lecture')
+            page.reload()
+            new_words.click()
+            expect(collection.locator('option:checked')).to_contain_text('Lecture words')
             assert not errors, errors
             browser.close()
             print('Chat tab validation, child defaults, and Chat, Summary and New words settings passed.')

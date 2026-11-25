@@ -241,6 +241,46 @@ class WebApiTests(unittest.TestCase):
         self.assertTrue(self.client.get(base+'?format=docx').content.startswith(b'PK'))
         self.assertTrue(self.client.get(base+'?format=pdf').content.startswith(b'%PDF'))
 
+    def test_voca_jobs_use_the_collection_of_their_conversation(self):
+        config = settings.Settings.load()
+        config.voca_api_key = 'test-key'
+        config.voca_collection_id = 'global-collection'
+        config.save()
+        second = self.post('/api/conversations', {'title': 'Another lesson'}).json()['id']
+        path = f'/api/conversations/{self.cid}/voca-collection'
+        self.assertEqual(self.client.patch(path, json={'collection_id': 'lesson-collection'}, headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.get(f'/api/conversations/{self.cid}').json()['conversation']['voca_collection_id'], 'lesson-collection')
+        self.assertIsNone(self.service.store.get(second).voca_collection_id)
+        self.assertEqual(settings.Settings.load().voca_collection_id, 'global-collection')
+
+        def submit(cid, payload):
+            job = self.post(f'/api/conversations/{cid}/jobs', payload)
+            self.assertEqual(job.status_code, 200, job.text)
+            result = self.wait_job(job.json()['id'])
+            self.assertEqual(result['status'], 'done', result['error'])
+
+        with patch('web_api.service.VocaClient') as client, patch('web_api.service.chatgpt.ask',
+                return_value='[{"word":"example","translation":"ví dụ"}]') as ask:
+            add_words = client.return_value.add_words
+            add_words.return_value = {'results': [{'index': 0, 'status': 'created'}]}
+            manual = {'kind': 'voca-save', 'words': [{'word': 'example'}]}
+            submit(self.cid, manual)
+            self.assertEqual(add_words.call_args.kwargs['collection_id'], 'lesson-collection')
+            submit(second, manual)
+            self.assertEqual(add_words.call_args.kwargs['collection_id'], 'global-collection')
+
+            def answer(*args, **kwargs):
+                self.service.store.set_voca_collection(self.cid, 'changed-during-request')
+                return '[{"word":"example","translation":"ví dụ"}]'
+
+            ask.side_effect = answer
+            submit(self.cid, {'kind': 'vocab', 'message': 'example', 'save_voca': True})
+            self.assertEqual(add_words.call_args.kwargs['collection_id'], 'lesson-collection')
+
+            self.assertEqual(self.client.patch(path, json={'collection_id': ''}, headers=self.headers).status_code, 200)
+            submit(self.cid, manual)
+            self.assertNotIn('collection_id', add_words.call_args.kwargs)
+
 
 class WebMathTests(unittest.TestCase):
     def test_native_copied_math_and_code_are_preserved(self):

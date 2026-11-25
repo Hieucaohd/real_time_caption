@@ -53,6 +53,11 @@ class ConversationInput(BaseModel):
     title: str = Field(default='New conversation', min_length=1, max_length=200)
 
 
+class VocaCollectionInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    collection_id: str | None = Field(max_length=256)
+
+
 class RetryInput(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     selected_tab: str | None = Field(default=None, max_length=500)
@@ -236,6 +241,11 @@ def create_app(service=None):
         if svc(request).busy:
             raise ValueError('Wait for the current request before renaming.')
         return asdict(svc(request).store.rename(cid, body.title))
+
+    @app.patch('/api/conversations/{cid}/voca-collection')
+    def set_voca_collection(cid: str, body: VocaCollectionInput, request: Request):
+        svc(request).store.set_voca_collection(cid, body.collection_id)
+        return {'collection_id': body.collection_id}
 
     @app.post('/api/conversations/{cid}/capture')
     def start(cid: str, request: Request):
@@ -459,8 +469,14 @@ def create_app(service=None):
 
     @app.get('/api/voca/collections')
     def collections():
-        from caption.voca_client import VocaClient
-        return VocaClient(api_key=Settings.load().voca_api_key).collections()
+        from caption.voca_client import VocaClient, VocaError
+        key = Settings.load().voca_api_key
+        if not key:
+            raise ValueError('Thêm Voca API key trong Settings để tải collection.')
+        try:
+            return VocaClient(api_key=key, timeout=10, max_retries=1).collections()
+        except VocaError as err:
+            raise ValueError(f'Voca: {err}') from err
 
     @app.get('/api/conversations/{cid}/answers/{mid}/export')
     def export(cid: str, mid: int, request: Request, format: str = 'md'):

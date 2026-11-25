@@ -338,7 +338,12 @@ class Service:
                 Settings.load().require_chatgpt()
             if self.busy:
                 raise ValueError('Wait for the current ChatGPT request, or cancel it first.')
-            self.conversation(cid)
+            conversation = self.conversation(cid)
+            if (kind == 'voca-save' or (kind == 'vocab' and payload.get('save_voca'))) and '_voca_collection_id' not in payload:
+                collection_id = conversation.voca_collection_id
+                if collection_id is None:
+                    collection_id = Settings.load().voca_collection_id
+                payload = {**payload, '_voca_collection_id': collection_id}
             job = dict(id=uuid.uuid4().hex, conversation_id=cid, kind=kind, status='queued',
                        detail='Preparing…', partial='', error='', result=None)
             self.jobs[job['id']] = job
@@ -365,7 +370,7 @@ class Service:
                     download_offline()
                     result = 'Offline model downloaded.'
                 elif kind == 'voca-save':
-                    result = self.save_vocab(payload['words'], settings)
+                    result = self.save_vocab(payload['words'], settings, payload['_voca_collection_id'])
                     self.store.add_message(cid, 'bot', 'Vocabulary · saved to Voca', json.dumps(result, ensure_ascii=False), kind='vocab')
                 else:
                     settings.require_chatgpt()
@@ -399,7 +404,7 @@ class Service:
                         mid = self.store.add_message(cid, 'bot', 'Vocabulary', json.dumps(result, ensure_ascii=False), kind='vocab',
                                                      response_tab_title=response_tab.get('title', ''), **response_source)
                         if payload.get('save_voca') and settings.voca_api_key:
-                            result = self.save_vocab(result, settings)
+                            result = self.save_vocab(result, settings, payload['_voca_collection_id'])
                             self.store.update_message_content(cid, mid, json.dumps(result, ensure_ascii=False))
                     else:
                         self.store.add_message(cid, 'bot', 'ChatGPT', result, kind=kind,
@@ -565,13 +570,13 @@ class Service:
             raise ValueError('Attachment not found in this conversation.')
         return path
 
-    def save_vocab(self, words, settings):
+    def save_vocab(self, words, settings, collection_id):
         if not settings.voca_api_key:
             raise ValueError('Enter your Voca API key in Settings.')
         values = [vocab.NewWord(**word) for word in words]
         kwargs = {'source': vocab.VOCA_SOURCE}
-        if settings.voca_collection_id:
-            kwargs['collection_id'] = settings.voca_collection_id
+        if collection_id:
+            kwargs['collection_id'] = collection_id
         report = VocaClient(api_key=settings.voca_api_key).add_words(vocab.voca_items(values, 'Real-time Caption'), **kwargs)
         for item in report['results']:
             word = values[item['index']]

@@ -123,7 +123,7 @@ Sáu trường sau vẫn còn trong cấu trúc dữ liệu để tương thích
 | `settings.vocab_new_chat` | `false` | Tạo cuộc hội thoại ChatGPT mới khi dịch từ trong tab New words của web app. |
 | `settings.vocab_save_voca` | `false` | Tự lưu từ đã dịch từ web app lên Voca nếu đã cấu hình API key. |
 | `settings.voca_api_key` | `""` | Khóa kết nối tài khoản Voca. Để người dùng nhập khóa của họ. |
-| `settings.voca_collection_id` | `""` | ID collection nhận từ vựng trong Voca. Rỗng dùng collection mặc định của ứng dụng kết nối. |
+| `settings.voca_collection_id` | `""` | ID collection mặc định khi lưu từ vào Voca. Tab New words trên web có thể chọn collection riêng cho từng cuộc hội thoại. Giá trị rỗng dùng collection mặc định của Voca. |
 
 ### Translation
 

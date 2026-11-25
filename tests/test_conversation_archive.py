@@ -87,6 +87,7 @@ class ConversationArchiveTests(unittest.TestCase):
         return result.getvalue()
 
     def test_roundtrip_to_second_device_preserves_all_conversation_data(self):
+        self.store.set_voca_collection(self.cid, 'lesson-collection')
         google_config = Config(engine='google_web')
         self.service.translations.append_google(self.cid, google_config, 'Second part', 'Live translation',
                                                'capture-session', self.lines[0]['origin'])
@@ -110,6 +111,7 @@ class ConversationArchiveTests(unittest.TestCase):
             self.assertEqual(imported.title, self.conv.title)
             self.assertEqual(imported.status, 'paused')
             self.assertEqual(imported.created_at, self.conv.created_at)
+            self.assertEqual(imported.voca_collection_id, 'lesson-collection')
             for name in ('transcript.txt','transcript-0002.txt','summaries.md','attachments/ảnh.png'):
                 self.assertEqual((imported.folder / name).read_bytes(), (self.folder / self.conv.folder_name / name).read_bytes())
             messages = target.messages(imported.id)
@@ -175,6 +177,7 @@ class ConversationArchiveTests(unittest.TestCase):
         content = self.mutate(self.exported(), lambda data: data.pop('realtime_translations'))
         result = self.upload(content)
         self.assertEqual(result.status_code, 200, result.text)
+        self.assertIsNone(result.json()['voca_collection_id'])
         self.assertEqual(self.service.translations.reading(result.json()['id'], Config(engine='chrome'))['realtime'], [])
 
     def test_invalid_archives_leave_no_rows_or_files(self):

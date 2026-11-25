@@ -755,6 +755,12 @@ pre {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.voca-collection select {
+  width: min(240px, 50vw);
+}
+.voca-collection .inline {
+  align-items: flex-end;
+}
 .vocab-cards {
   padding: 22px 30px;
   flex: 1;

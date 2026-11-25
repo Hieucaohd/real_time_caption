@@ -15,6 +15,7 @@ import RealtimePopup from "./RealtimePopup";
 import useGoogleTranslationStream from "./useGoogleTranslationStream";
 import RecopyAnswer from "./RecopyAnswer";
 import NameModal from "./NameModal";
+import VocaCollectionPicker from "./VocaCollectionPicker";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
 import {
@@ -189,6 +190,7 @@ function App() {
   const [savingSummary, setSavingSummary] = useState(false);
   const [vocabDraft, setVocabDraft] = useState({});
   const [savingVocab, setSavingVocab] = useState(false);
+  const [savingVocaCollection, setSavingVocaCollection] = useState(false);
   const [preparingChatTab, setPreparingChatTab] = useState(false);
   const [message, setMessage] = useState(""),
     [files, setFiles] = useState([]),
@@ -542,6 +544,20 @@ function App() {
       setNotice("Đã lưu cài đặt New words cho các cuộc hội thoại mới.");
     } catch (e) { setError(e.message); }
     finally { setSavingVocab(false); }
+  }
+  async function saveVocaCollection(collectionId) {
+    if (!cid || savingVocaCollection) return;
+    setSavingVocaCollection(true);
+    setError("");
+    try {
+      const saved = await api(`/conversations/${cid}/voca-collection`, {
+        method: "PATCH", body: { collection_id: collectionId },
+      });
+      setBoot((old) => ({ ...old, conversations: old.conversations.map((conversation) =>
+        conversation.id === cid ? { ...conversation, voca_collection_id: saved.collection_id } : conversation),
+      }));
+    } catch (e) { setError(e.message); }
+    finally { setSavingVocaCollection(false); }
   }
   async function copy(text) {
     try {
@@ -1563,11 +1579,14 @@ function App() {
                         )}
                       </select>
                     </Field>
+                    <VocaCollectionPicker api={api} apiKey={settings.voca_api_key}
+                      globalId={settings.voca_collection_id} collectionId={current?.voca_collection_id ?? null}
+                      saving={savingVocaCollection} onChange={saveVocaCollection} />
                     <Button
                       className="primary"
                       icon={Languages}
                       onClick={() => submit("vocab")}
-                      disabled={!chatgptAllowed || !words.trim() || !!busyJob}
+                      disabled={!chatgptAllowed || !words.trim() || !!busyJob || (vocabConfig.save_voca && savingVocaCollection)}
                     >
                       Translate words
                     </Button>
@@ -1580,7 +1599,7 @@ function App() {
                           }),
                         )
                       }
-                      disabled={!displayWords.length || !!busyJob}
+                      disabled={!displayWords.length || !!busyJob || !settings.voca_api_key || savingVocaCollection}
                     >
                       Save to Voca
                     </Button>
@@ -1926,7 +1945,7 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
           <h3>Voca</h3>
           <div className="form-grid">
             {input("voca_api_key", "Voca API key", "password")}
-            <Field label="Collection">
+            <Field label="Collection mặc định">
               <div className="inline">
                 <input
                   list="collections"
