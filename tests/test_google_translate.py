@@ -195,7 +195,7 @@ class GoogleTranslateTests(unittest.TestCase):
         source.input_value.side_effect = lambda **kwargs: current['value']
         source.evaluate.side_effect = lambda script, args: (current.update(value=args['text']) or 'ok')
         with patch.object(web, '_read_output', return_value='Old result'), patch.object(web, '_copy_result') as copy:
-            with self.assertRaises(translation.TranslationError):
+            with self.assertRaises(translation.GoogleTranslationPending):
                 web._translate_page(page, 'Hello more words', 'en', 'vi', None, timeout_s=1, append=True)
         copy.assert_not_called()
 

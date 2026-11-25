@@ -303,7 +303,7 @@ class Service:
                             self.translation_preview = value
                             if not self.capture['partial'].strip():
                                 self.update_preview(Settings.load())
-                        if status == 'error' and (not task.preview or current_preview):
+                        if status in ('error', 'waiting') and (not task.preview or current_preview):
                             self.translation_issue = value
                         elif status == 'done' and (not task.preview or current_preview):
                             self.translation_issue = ''

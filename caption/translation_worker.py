@@ -8,7 +8,7 @@ from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 
-from .translation import Config, TranslationError, Translator
+from .translation import Config, GoogleTranslationPending, TranslationError, Translator
 
 
 @dataclass
@@ -42,6 +42,7 @@ class TranslationWorker:
         self._keys = set()
         self._preview = None
         self._google_completed = {}
+        self._google_waiting = None
         self._active = {}
         self._closed = False
         self._paused = False
@@ -106,6 +107,8 @@ class TranslationWorker:
             text = '\n'.join(line['source_text'] for line in lines) if text is None else text
             if not text:
                 return False
+            if not force and self._google_waiting == (conversation_id, config, session_key, text):
+                return False  # Repeated snapshots during silence do not restart the wait.
             if not force and self.store.google_source(conversation_id, config, session_key) == text:
                 return False
             def matches(task):
@@ -143,6 +146,7 @@ class TranslationWorker:
     def resume(self):
         with self._condition:
             self._paused = False
+            self._google_waiting = None
 
     def cancel_all(self):
         with self._condition:
@@ -229,6 +233,8 @@ class TranslationWorker:
                                       latest=latest, on_result=publish, cache=self._google_completed)
                 else:
                     value = self.translator.translate(text, task.config, task.cancel)
+            except GoogleTranslationPending as error:
+                status, value = 'waiting', str(error)
             except Exception as error:
                 # Do not log exception bodies: third-party errors can contain keys.
                 status, value = "error", "Translation failed. Check settings, connection or offline dependencies."
@@ -254,6 +260,9 @@ class TranslationWorker:
                         for line in task.members:
                             self._keys.discard(self._key(line, task.config))
                     self._active.pop(lane, None)
+                    if task.sync:
+                        self._google_waiting = ((task.line['conversation_id'], task.config, task.session_key,
+                                                 task.line['source_text']) if status == 'waiting' else None)
                     # An unavailable/reloading local app tab must not cancel
                     # unrelated lines or permanently disable realtime capture.
                     # Failed lines remain in SQLite for an explicit Retry.

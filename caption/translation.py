@@ -31,6 +31,10 @@ class TranslationError(Exception):
     pass
 
 
+class GoogleTranslationPending(TranslationError):
+    """The source was appended but Google has not returned a fresh result yet."""
+
+
 @dataclass(frozen=True)
 class Config:
     engine: str = "azure"

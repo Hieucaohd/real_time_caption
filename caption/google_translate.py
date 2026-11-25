@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .chatgpt import CDP_URL, _open_background_tab
-from .translation import TranslationError, _chunks
+from .translation import GoogleTranslationPending, TranslationError, _chunks
 
 TAB_NAME = "real-time-caption-google-translate"
 _TAB_LOCK = threading.Lock()
@@ -336,7 +336,7 @@ def _follow_output(page, box, text, cancel, timeout_s, latest, on_result, observ
                 # Read the right-hand text directly; copying is unnecessary for sync.
                 return result
         _pause(cancel)
-    raise TranslationError('Google Translate chưa cập nhật bản dịch. Nội dung nguồn vẫn được giữ nguyên; bấm Đồng bộ để đọc lại.')
+    raise GoogleTranslationPending('Google Translate chưa cập nhật bản dịch. App sẽ thử lại khi có transcript mới. Bấm Đồng bộ nếu muốn kiểm tra ngay.')
 
 
 def _replace_and_translate(page, input_box, text, source, target, cancel, clean_url, timeout_s):

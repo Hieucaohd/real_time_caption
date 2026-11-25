@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import test_translation as fixtures
 import test_web_api as api_fixtures
-from caption.translation import Config
+from caption.translation import Config, GoogleTranslationPending
 from caption.translation_store import TranslationStore
 from caption.google_capture import GoogleCapture
 from caption.transcriber import Event
@@ -40,6 +40,28 @@ class GoogleSyncTests(unittest.TestCase):
     tearDown = fixtures.TranslationPersistenceTests.tearDown
     line = fixtures.TranslationPersistenceTests.line
     worker = fixtures.TranslationPersistenceTests.worker
+
+    def test_google_timeout_does_not_cancel_newer_snapshot_already_queued(self):
+        config = Config(engine='google_web')
+        worker = self.worker()
+        entered, release = threading.Event(), threading.Event()
+
+        def translate(text, *args, **kwargs):
+            if text == 'First words':
+                entered.set()
+                self.assertTrue(release.wait(3))
+                raise GoogleTranslationPending('Waiting for a fresh result')
+            return 'Translated after speech resumed'
+
+        with patch('caption.google_translate.translate', side_effect=translate) as run:
+            worker.sync_google(self.item.id, config, text='First words')
+            self.assertTrue(entered.wait(3))
+            self.assertTrue(worker.sync_google(self.item.id, config, text='First words and more'))
+            release.set()
+            self.assertEqual(worker.results.get(timeout=3)[1], 'waiting')
+            self.assertEqual(worker.results.get(timeout=3)[1], 'done')
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['First words', 'First words and more'])
+        self.assertEqual(self.store.google_source(self.item.id, config), 'First words and more')
 
     def test_pending_updates_coalesce_and_only_new_output_is_appended_in_database(self):
         config = Config(engine='google_web')
@@ -146,6 +168,45 @@ class GoogleSyncApiTests(unittest.TestCase):
     tearDown = api_fixtures.WebApiTests.tearDown
     post = api_fixtures.WebApiTests.post
 
+    def test_capture_automatically_resumes_google_after_idle_timeout(self):
+        response = self.client.patch('/api/settings', headers=self.headers, json={
+            'translation_engine': 'google_web', 'translation_enabled': True, 'web_capture_source': 'windows'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.post(f'/api/conversations/{self.cid}/capture').status_code, 200)
+        config = Config.from_settings(api_fixtures.settings.Settings.load())
+        session = self.service.google_capture.key
+
+        def wait_for(condition):
+            deadline = time.monotonic() + 4
+            while not condition():
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.02)
+
+        def translate(text, *args, **kwargs):
+            if text == 'Before the pause':
+                return 'Last good translation'
+            if text == 'Before the pause waiting':
+                raise GoogleTranslationPending('Waiting for more transcript')
+            return 'Translation after the pause'
+
+        with patch('caption.google_translate.translate', side_effect=translate) as run:
+            self.service.on_caption(Event('partial', 'Before the pause'))
+            wait_for(lambda: self.service.translations.google_source(self.cid, config, session) == 'Before the pause')
+            self.service.on_caption(Event('partial', 'Before the pause waiting'))
+            wait_for(lambda: self.service.state()['translation_error'] == 'Waiting for more transcript')
+            self.assertFalse(self.service.send_google())  # Same snapshot during silence.
+            self.assertEqual(self.service.translations.google_source(self.cid, config, session), 'Before the pause')
+            self.assertEqual(self.service.translations.reading(self.cid, config)['segments'][0]['text'], 'Last good translation')
+            self.service.on_caption(Event('partial', 'Before the pause waiting and now speaking again'))
+            latest = 'Before the pause waiting and now speaking again'
+            wait_for(lambda: self.service.translations.google_source(self.cid, config, session) == latest)
+            wait_for(lambda: not self.service.state()['translation_error'])
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['Before the pause', 'Before the pause waiting', latest])
+            self.assertEqual(len({call.kwargs['stream_key'] for call in run.call_args_list}), 1)
+            self.assertTrue(self.service.state()['capture']['active'])
+            self.assertTrue(api_fixtures.settings.Settings.load().translation_enabled)
+        self.post('/api/capture/pause')
+
     def test_live_sync_ignores_batch_count_and_manual_sync_stays_in_current_session(self):
         self.client.patch('/api/settings', headers=self.headers, json={
             'translation_engine': 'google_web', 'translation_enabled': True,
@@ -169,13 +230,13 @@ class GoogleSyncApiTests(unittest.TestCase):
         transcript = self.service.transcript_for(self.cid)
         transcript.begin_segment(); transcript.write('Historical sentence.', True); transcript.close()
         self.client.patch('/api/settings', headers=self.headers, json={
-            'translation_engine': 'google_web', 'translation_enabled': True})
+            'translation_engine': 'google_web', 'translation_enabled': True, 'web_capture_source': 'windows'})
         sent = threading.Event()
         def translate(text, *a, **kw):
             sent.set()
             return 'Translated ' + text
         with patch('caption.google_translate.translate', side_effect=translate) as run:
-            self.post('/api/conversations/' + self.cid + '/capture')
+            self.assertEqual(self.post('/api/conversations/' + self.cid + '/capture').status_code, 200)
             first_session = self.service.google_capture.key
             self.service.on_caption(Event('partial', 'Currently speaking'))
             self.assertTrue(sent.wait(3), 'A partial must be sent before any final event')
@@ -187,7 +248,7 @@ class GoogleSyncApiTests(unittest.TestCase):
             while not self.service.translations.google_source(self.cid, Config.from_settings(api_fixtures.settings.Settings.load()), first_session):
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(.02)
-            self.post('/api/conversations/' + self.cid + '/capture')
+            self.assertEqual(self.post('/api/conversations/' + self.cid + '/capture').status_code, 200)
             self.assertNotEqual(self.service.google_capture.key, first_session)
             self.assertEqual(self.service.google_capture.text, '')
             sent.clear()
