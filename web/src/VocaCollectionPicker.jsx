@@ -12,7 +12,7 @@ function collectionLabel(collection, byId) {
   return "\u00a0\u00a0\u00a0".repeat(depth) + collection.name + shared;
 }
 
-export default function VocaCollectionPicker({ api, apiKey, globalId, collectionId, saving, onChange }) {
+export default function VocaCollectionPicker({ api, apiKey, collectionId, onChange, saving, perConversation, globalId }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -43,12 +43,14 @@ export default function VocaCollectionPicker({ api, apiKey, globalId, collection
     <div className="voca-collection">
       <div className="inline">
         <label className="field">
-          <span>Collection Voca</span>
+          <span>{perConversation ? "Collection Voca" : "Collection mặc định"}</span>
           <select value={value} disabled={!apiKey || saving} onChange={(e) => {
             const choice = e.target.value;
             onChange(choice === "settings" ? null : choice === "default" ? "" : choice.slice(5));
           }}>
-            <option value="settings">Theo Settings{globalCollection ? ` · ${globalCollection.name}` : ""}</option>
+            {perConversation && (
+              <option value="settings">Theo Settings{globalCollection ? ` · ${globalCollection.name}` : ""}</option>
+            )}
             <option value="default">Mặc định của Voca</option>
             {collectionId && !byId.has(collectionId) && (
               <option value={value}>Collection đã lưu{apiKey && !loading && !error ? " (không có trong danh sách)" : ""}</option>
@@ -64,8 +66,10 @@ export default function VocaCollectionPicker({ api, apiKey, globalId, collection
         </button>
       </div>
       <small className="muted" role="status">
-        {!apiKey ? "Thêm Voca API key trong Settings." : saving ? "Đang lưu collection…" :
-          loading ? "Đang tải collection…" : error || "Collection được lưu riêng cho cuộc hội thoại này."}
+        {!apiKey ? (perConversation ? "Thêm Voca API key trong Settings." : "Lưu Voca API key để tải danh sách collection.") :
+          loading ? "Đang tải collection…" : error || (perConversation && (
+            saving ? "Đang lưu collection…" : "Collection được lưu riêng cho cuộc hội thoại này."
+          ))}
       </small>
     </div>
   );

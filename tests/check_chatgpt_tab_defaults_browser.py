@@ -290,6 +290,23 @@ def main():
             page.reload()
             new_words.click()
             expect(collection.locator('option:checked')).to_contain_text('Lecture words')
+
+            page.get_by_role('button', name='Settings', exact=True).click()
+            modal = page.locator('.modal')
+            default_collection = modal.get_by_role('combobox', name='Collection mặc định', exact=True)
+            expect(default_collection.locator('option:checked')).to_have_text('Global words')
+            expect(default_collection.locator('option[value="settings"]')).to_have_count(0)
+            default_collection.select_option('voca:lecture')
+            assert Settings.load().voca_collection_id == 'global'
+            modal.get_by_role('button', name='Save settings', exact=True).click()
+            expect(modal).to_have_count(0)
+            assert Settings.load().voca_collection_id == 'lecture'
+            page.get_by_role('button', name='Settings', exact=True).click()
+            expect(default_collection.locator('option:checked')).to_contain_text('Lecture words')
+            default_collection.select_option('default')
+            modal.get_by_role('button', name='Save settings', exact=True).click()
+            expect(modal).to_have_count(0)
+            assert Settings.load().voca_collection_id == ''
             assert not errors, errors
             browser.close()
             print('Chat tab validation, child defaults, and Chat, Summary and New words settings passed.')

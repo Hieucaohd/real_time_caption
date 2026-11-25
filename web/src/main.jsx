@@ -1579,7 +1579,7 @@ function App() {
                         )}
                       </select>
                     </Field>
-                    <VocaCollectionPicker api={api} apiKey={settings.voca_api_key}
+                    <VocaCollectionPicker perConversation api={api} apiKey={settings.voca_api_key}
                       globalId={settings.voca_collection_id} collectionId={current?.voca_collection_id ?? null}
                       saving={savingVocaCollection} onChange={saveVocaCollection} />
                     <Button
@@ -1784,9 +1784,7 @@ function Attachments({ message, cid }) {
 function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) {
   const webEngines = ["chrome", "google_web"];
   const baseline = useRef(settings);
-  const [draft, setDraft] = useState({ ...settings }),
-    [collections, setCollections] = useState([]),
-    [error, setError] = useState("");
+  const [draft, setDraft] = useState({ ...settings });
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState("");
   const [checkingLogin, setCheckingLogin] = useState(false), [loginDetail, setLoginDetail] = useState("");
   const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
@@ -1945,39 +1943,10 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
           <h3>Voca</h3>
           <div className="form-grid">
             {input("voca_api_key", "Voca API key", "password")}
-            <Field label="Collection mặc định">
-              <div className="inline">
-                <input
-                  list="collections"
-                  value={draft.voca_collection_id}
-                  onChange={(e) => set("voca_collection_id", e.target.value)}
-                  placeholder="Default collection"
-                />
-                <datalist id="collections">
-                  {collections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </datalist>
-                <Button
-                  icon={RefreshCw}
-                  title="Load collections using saved key"
-                  onClick={async () => {
-                    try {
-                      const result = await api("/voca/collections");
-                      setCollections(
-                        Array.isArray(result)
-                          ? result
-                          : result.collections || [],
-                      );
-                    } catch (e) {
-                      setError(e.message);
-                    }
-                  }}
-                />
-              </div>
-            </Field>
+            <VocaCollectionPicker api={api}
+              apiKey={draft.voca_api_key === settings.voca_api_key ? settings.voca_api_key : ""}
+              collectionId={draft.voca_collection_id ?? ""} saving={saving}
+              onChange={(value) => set("voca_collection_id", value)} />
           </div>
           <h3>Caption overlay</h3>
           <div className="form-grid">
@@ -1995,7 +1964,6 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
             checked={draft.overlay_click_through}
             onChange={(v) => set("overlay_click_through", v)}
           />
-          {error && <p className="alert">{error}</p>}
         </div>
         <div className="modal-foot">
           {saveError ? <span role="alert">{saveError}</span> : <span>Cài đặt dùng chung với native app</span>}

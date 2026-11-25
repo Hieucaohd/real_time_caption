@@ -761,6 +761,15 @@ pre {
 .voca-collection .inline {
   align-items: flex-end;
 }
+.form-grid .voca-collection {
+  min-width: 0;
+}
+.form-grid .voca-collection .field {
+  flex: 1;
+}
+.form-grid .voca-collection select {
+  width: 100%;
+}
 .vocab-cards {
   padding: 22px 30px;
   flex: 1;
