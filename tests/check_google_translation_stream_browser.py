@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from test_web_api import WebApiTests
-from caption.google_translate import _observe_output
+from caption.google_translate import _observe_output, _translate_page
 from caption.settings import Settings
 from caption.translation import Config
 from web_api.server import create_app
@@ -75,6 +75,40 @@ def main():
             page.unroute(f'**/api/conversations/{fixture.cid}')
             page.reload(); page.locator('nav button').nth(4).click()
             expect(target).to_have_text('Earlier translation. Fallback result')
+            model = page.get_by_role('combobox', name='Mô hình Google Translate', exact=True)
+            model.select_option('classic')
+            expect(model).to_have_value('classic')
+            model.select_option('advanced')
+            expect(model).to_have_value('advanced')
+            page.reload(); page.locator('nav button').nth(4).click()
+            expect(model).to_have_value('advanced')
+            expect(target).to_have_text('Earlier translation. Fallback result')
+
+            google.route('https://translate.google.com/**', lambda route: route.fulfill(content_type='text/html', body='''
+              <textarea aria-label="Source text">Existing source</textarea>
+              <button aria-label="Text translation model" aria-haspopup="menu" aria-expanded="false">Classic</button>
+              <div role="menu" aria-label="Text translation models" hidden>
+                <button role="menuitemradio">Advanced <span>Improved accuracy, built with Gemini</span></button>
+              </div>
+              <span class="ryNqvb">Same target</span>
+              <script>
+                const trigger = document.querySelector('[aria-haspopup]');
+                const menu = document.querySelector('[role=menu]');
+                trigger.onclick = () => { menu.hidden = false; trigger.setAttribute('aria-expanded', 'true'); };
+                menu.querySelector('button').onclick = () => {
+                    trigger.textContent = 'Advanced'; trigger.setAttribute('aria-expanded', 'false'); menu.hidden = true;
+                };
+                document.querySelector('textarea').oninput = () => {
+                    document.querySelector('.ryNqvb').textContent = trigger.textContent + ' target';
+                };
+              </script>'''))
+            google.goto('https://translate.google.com/?sl=en&tl=vi&op=translate')
+            assert _translate_page(google, 'Existing source', 'en', 'vi', None, append=True,
+                                   model='advanced', timeout_s=4) == 'Same target'
+            expect(google.get_by_role('button', name='Text translation model')).to_have_text('Advanced')
+            expect(google.get_by_role('textbox', name='Source text')).to_have_value('Existing source')
+            assert _translate_page(google, 'Existing source and new text', 'en', 'vi', None, append=True,
+                                   model='advanced', timeout_s=4) == 'Advanced target'
             assert not errors, errors
             browser.close()
         print('DOM changes, complete rewrites, shortening, empty output, fallback, cleanup, WebSocket-only delivery and reload passed.')

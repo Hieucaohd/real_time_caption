@@ -211,6 +211,7 @@ function App() {
   const [translationFollowOverride, setTranslationFollowOverride] = useState(null);
   const [translationViewOverride, setTranslationViewOverride] = useState(null);
   const [savingTranslation, setSavingTranslation] = useState(false);
+  const [savingGoogleModel, setSavingGoogleModel] = useState(false);
   const messageInput = useRef(null);
   useLayoutEffect(() => {
     const area = messageInput.current;
@@ -426,6 +427,11 @@ function App() {
       setNotice("Đã lưu cài đặt dịch và chế độ hiển thị.");
     } catch (e) { setError(e.message); }
     finally { setSavingTranslation(false); }
+  }
+  async function saveGoogleModel(model) {
+    setSavingGoogleModel(true);
+    try { await action(() => changeSettings({ translation_google_web_model: model })); }
+    finally { setSavingGoogleModel(false); }
   }
   function create() {
     setConversationDialog({ title: "New conversation" });
@@ -1369,6 +1375,14 @@ function App() {
                     </span>
                   </div>
                   <div className="inline">
+                    {settings.translation_engine === "google_web" && <Field label="Mô hình Google Translate">
+                      <select aria-label="Mô hình Google Translate" value={settings.translation_google_web_model ?? ""}
+                        disabled={savingGoogleModel || savingTranslation} onChange={(e) => saveGoogleModel(e.target.value)}>
+                        <option value="">Theo tab Google Translate</option>
+                        <option value="classic">Classic</option>
+                        <option value="advanced">Advanced</option>
+                      </select>
+                    </Field>}
                     {settings.translation_engine !== "google_web" && <Button
                       icon={BookOpen}
                       aria-pressed={translationView === "parallel"}
@@ -1410,6 +1424,7 @@ function App() {
                       onClick={() => setSettingsOpen(true)}
                     />
                     <Button
+                      disabled={savingGoogleModel}
                       onClick={() =>
                         action(() =>
                           post("/conversations/" + cid + "/translate", { force: settings.translation_engine === "google_web" }),
@@ -1424,7 +1439,7 @@ function App() {
                     >
                       Stop
                     </Button>
-                    <Button icon={Save} disabled={savingTranslation || translationViewOverride !== null || translationFollowOverride !== null}
+                    <Button icon={Save} disabled={savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
                       onClick={saveTranslationSettings}>
                       {savingTranslation ? "Đang lưu…" : "Lưu cài đặt"}
                     </Button>

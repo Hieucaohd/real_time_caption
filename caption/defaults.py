@@ -34,8 +34,8 @@ def validate(data):
     if type(data['schema_version']) is not int or data['schema_version'] != 1:
         raise ValueError('defaults.json: schema_version must be 1')
     if isinstance(data['settings'], dict):
-        # Older release files predate the web vocabulary options.
-        data = {**data, 'settings': {'vocab_new_chat': False, 'vocab_save_voca': False, **data['settings']}}
+        data = {**data, 'settings': {'vocab_new_chat': False, 'vocab_save_voca': False,
+                                    'translation_google_web_model': '', **data['settings']}}
     if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
         # Older release files stored this checkbox under web.
         web = dict(data['web'])
@@ -68,6 +68,7 @@ def validate(data):
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)
     choice('settings', 'web_capture_source', ('windows', 'chatgpt'))
     choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'gemini', 'vinai'))
+    choice('settings', 'translation_google_web_model', ('', 'classic', 'advanced'))
     choice('settings', 'translation_view', ('history', 'parallel'))
     choice('settings', 'translation_device', ('cpu', 'cuda', 'auto'))
     for key in ('translation_source', 'translation_target'):

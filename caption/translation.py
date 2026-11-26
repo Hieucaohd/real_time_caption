@@ -45,6 +45,7 @@ class Config:
     model: str = ""
     device: str = "cpu"
     prompt: str = ""
+    google_web_model: str = ""
 
     @classmethod
     def from_settings(cls, settings):
@@ -54,11 +55,13 @@ class Config:
                    settings.translation_azure_region if engine == "azure" else "",
                    settings.translation_gemini_model if engine == "gemini" else (OFFLINE_REPO if engine == "vinai" else ("web" if engine == "google_web" else "nmt")),
                    settings.translation_device,
-                   settings.translation_gemini_prompt if engine == "gemini" else "")
+                   settings.translation_gemini_prompt if engine == "gemini" else "",
+                   settings.translation_google_web_model if engine == 'google_web' else '')
 
     @property
     def fingerprint(self):
         # Credentials are deliberately excluded from stored metadata/cache keys.
+        # Google model changes keep existing conversation translations visible.
         value = (self.engine, self.source, self.target, self.model, self.prompt)
         return hashlib.sha256(json.dumps(value).encode()).hexdigest()
 
@@ -69,6 +72,8 @@ class Config:
             raise TranslationError("Choose different source and target languages.")
         if self.engine in ("azure", "google", "gemini") and not self.key.strip():
             raise TranslationError("Enter the API key for the selected engine in Settings.")
+        if self.engine == 'google_web' and self.google_web_model not in ('', 'classic', 'advanced'):
+            raise TranslationError('Chọn mô hình Google Translate hợp lệ.')
         if self.engine == "gemini":
             if not re.fullmatch(r"[\w.-]+", self.model):
                 raise TranslationError("Enter a valid Gemini model ID.")
@@ -139,6 +144,8 @@ class Translator:
             return translate(text.strip(), config.source, config.target, cancel)
         if config.engine == "google_web":
             from .google_translate import translate
+            if config.google_web_model:
+                return translate(text.strip(), config.source, config.target, cancel, model=config.google_web_model)
             return translate(text.strip(), config.source, config.target, cancel)
         output = []
         for chunk in _chunks(text.strip()):

@@ -168,6 +168,38 @@ class GoogleSyncApiTests(unittest.TestCase):
     tearDown = api_fixtures.WebApiTests.tearDown
     post = api_fixtures.WebApiTests.post
 
+    def test_google_model_change_uses_current_stream_and_keeps_old_history(self):
+        def save(**fields):
+            return self.client.patch('/api/settings', headers=self.headers, json=fields)
+
+        response = save(translation_engine='google_web', translation_google_web_model='classic',
+                        translation_enabled=True, web_capture_source='windows')
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(save(translation_google_web_model='invalid').status_code, 400)
+        config = Config.from_settings(api_fixtures.settings.Settings.load())
+        self.service.translations.append_google(self.cid, config, 'Earlier', 'Old translation', 'previous')
+        detail = f'/api/conversations/{self.cid}'
+        self.assertEqual(self.post(detail + '/capture').status_code, 200)
+
+        def wait_for_model(model):
+            deadline = time.monotonic() + 4
+            while True:
+                segments = self.client.get(detail).json()['translation_reading']['segments']
+                if [item['text'] for item in segments] == ['Old translation', model]:
+                    return
+                self.assertLess(time.monotonic(), deadline, segments)
+                time.sleep(.02)
+
+        with patch('caption.google_translate.translate', side_effect=lambda *a, **kw: kw['model']) as run:
+            self.service.on_caption(Event('partial', 'New speech'))
+            wait_for_model('classic')
+            response = save(translation_google_web_model='advanced')
+            self.assertEqual(response.status_code, 200, response.text)
+            wait_for_model('advanced')
+            self.assertEqual([call.args[0] for call in run.call_args_list], ['New speech', 'New speech'])
+            self.assertEqual(len({call.kwargs['stream_key'] for call in run.call_args_list}), 1)
+            self.post('/api/capture/pause')
+
     def test_capture_automatically_resumes_google_after_idle_timeout(self):
         response = self.client.patch('/api/settings', headers=self.headers, json={
             'translation_engine': 'google_web', 'translation_enabled': True, 'web_capture_source': 'windows'})

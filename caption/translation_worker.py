@@ -230,7 +230,8 @@ class TranslationWorker:
                                 self.on_google_update(cid, task.config)
                     value = translate(text, task.config.source, task.config.target, task.cancel,
                                       append=True, stream_key=task.line['conversation_id'] + ':' + task.config.fingerprint + (':' + task.session_key if task.session_key else ''),
-                                      latest=latest, on_result=publish, cache=self._google_completed)
+                                      latest=latest, on_result=publish, cache=self._google_completed,
+                                      model=task.config.google_web_model)
                 else:
                     value = self.translator.translate(text, task.config, task.cancel)
             except GoogleTranslationPending as error:

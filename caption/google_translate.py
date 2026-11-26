@@ -25,6 +25,7 @@ SOURCE = 'textarea[jsname="BJE2fc"], textarea[aria-label="Source text"]'
 OUTPUT = 'span.ryNqvb'
 OUTPUT_FALLBACK = 'span[jsname="W297wb"]'
 COPY = 'button[aria-label="Copy translation"], button[aria-label="Sao chép bản dịch"]'
+MODEL_NAMES = {'classic': r'Classic|Cổ điển', 'advanced': r'Advanced|Nâng cao'}
 
 _COPY_INSTALL = """() => {
   const c = navigator.clipboard;
@@ -154,6 +155,32 @@ def _read_output(page):
     return " ".join(part.strip() for part in parts if part.strip())
 
 
+def _select_model(page, model, cancel):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    if model not in MODEL_NAMES:
+        raise TranslationError('Chọn mô hình Google Translate hợp lệ.')
+    _check_cancel(cancel)
+    label = re.compile(f"^(?:{MODEL_NAMES[model]})$", re.IGNORECASE)
+    by_name = page.get_by_role('button', name=re.compile(r'^(Text translation model|Mô hình dịch văn bản)$', re.I))
+    by_value = page.locator('button[aria-haspopup="menu"]').filter(
+        has_text=re.compile('^(?:' + '|'.join(MODEL_NAMES.values()) + ')$', re.I))
+    button = by_name.or_(by_value).filter(visible=True).first
+    try:
+        button.wait_for(state='visible', timeout=3000)
+        if label.fullmatch(button.inner_text(timeout=1500).strip()):
+            return
+        if button.get_attribute('aria-expanded', timeout=1500) != 'true':
+            button.click(timeout=2000)
+        option = page.get_by_role('menuitemradio', name=re.compile(f"^(?:{MODEL_NAMES[model]})(?:\\s|$)", re.I))
+        _check_cancel(cancel)
+        option.filter(visible=True).first.click(timeout=2000)
+        button.filter(has_text=label).wait_for(state='visible', timeout=2500)
+    except PlaywrightTimeout:
+        raise TranslationError(f'Không chọn được {model.title()} trên tab Google Translate. '
+                               'Kiểm tra menu mô hình của cặp ngôn ngữ này hoặc chọn Theo tab Google Translate.') from None
+
+
 @contextmanager
 def _observe_output(page, callback):
     """Forward target DOM changes while connected; never use the clipboard."""
@@ -232,7 +259,7 @@ def _copy_result(page, rendered, cancel):
     return rendered
 
 
-def _translate_page(page, text, source, target, cancel, timeout_s=30, append=False, latest=None, on_result=None):
+def _translate_page(page, text, source, target, cancel, timeout_s=30, append=False, latest=None, on_result=None, model=''):
     _check_cancel(cancel)
     if not _is_translate_url(page.url):
         raise TranslationError("The Google Translate tab navigated away. Open Translate again and Retry.")
@@ -247,6 +274,8 @@ def _translate_page(page, text, source, target, cancel, timeout_s=30, append=Fal
             raise TranslationError('Ngôn ngữ trong tab Google Translate đã đổi. Chọn lại ngôn ngữ trong app để tiếp tục; nội dung tab được giữ nguyên.')
         box = _visible(page, SOURCE).first
         box.wait_for(state='visible', timeout=10_000)
+        if model:
+            _select_model(page, model, cancel)
         return _append_stream(page, box, text, cancel, timeout_s, latest, on_result)
     if any(current.get(key, [""])[0] != value for key, value in params.items()):
         page.goto(clean_url, wait_until="load" if append else "domcontentloaded", timeout=10_000)
@@ -256,7 +285,7 @@ def _translate_page(page, text, source, target, cancel, timeout_s=30, append=Fal
     input_box = _visible(page, SOURCE).first
     input_box.wait_for(state="visible", timeout=10_000)
     _check_cancel(cancel)
-    return _replace_and_translate(page, input_box, text, source, target, cancel, clean_url, timeout_s)
+    return _replace_and_translate(page, input_box, text, source, target, cancel, clean_url, timeout_s, model)
 
 
 def _append_source(box, text):
@@ -339,7 +368,9 @@ def _follow_output(page, box, text, cancel, timeout_s, latest, on_result, observ
     raise GoogleTranslationPending('Google Translate chưa cập nhật bản dịch. App sẽ thử lại khi có transcript mới. Bấm Đồng bộ nếu muốn kiểm tra ngay.')
 
 
-def _replace_and_translate(page, input_box, text, source, target, cancel, clean_url, timeout_s):
+def _replace_and_translate(page, input_box, text, source, target, cancel, clean_url, timeout_s, model=''):
+    if model:
+        _select_model(page, model, cancel)
     input_box.fill("", timeout=1500)
     # Observe an empty target after clearing before submitting anything. A new
     # answer may legitimately equal the previous answer, so text inequality alone
@@ -352,6 +383,8 @@ def _replace_and_translate(page, input_box, text, source, target, cancel, clean_
             page.evaluate("name => window.name = name", TAB_NAME)
             input_box = _visible(page, SOURCE).first
             input_box.wait_for(state="visible", timeout=10_000)
+            if model:
+                _select_model(page, model, cancel)
             if _read_output(page) or input_box.input_value(timeout=1500):
                 raise TranslationError("Google Translate did not clear its previous result. Check the tab and Retry.")
             break
@@ -422,7 +455,7 @@ def _close_previous_tabs(browser, keep):
                 pass  # A tab may already be closing; cleanup must not fail translation.
 
 
-def _translate_stream(browser, text, source, target, cancel, stream_key, latest, on_result, cache):
+def _translate_stream(browser, text, source, target, cancel, stream_key, latest, on_result, cache, model=''):
     current = {'text': text, 'parts': _stream_parts(text)}
     outputs, index = [], 0
     current_page = None
@@ -458,7 +491,7 @@ def _translate_stream(browser, text, source, target, cancel, stream_key, latest,
                     on_result(' '.join(outputs + [raw]))
                     retire_previous()
             value = _translate_page(page, parts[index], source, target, cancel,
-                                    append=True, latest=next_source, on_result=publish)
+                                    append=True, latest=next_source, on_result=publish, model=model)
         outputs.append(value)
         parts = current['parts']
         if cache is not None and index < len(parts) - 1:
@@ -480,7 +513,7 @@ def _translate_stream(browser, text, source, target, cancel, stream_key, latest,
     return result
 
 
-def translate(text, source, target, cancel=None, *, append=False, stream_key='', latest=None, on_result=None, cache=None):
+def translate(text, source, target, cancel=None, *, append=False, stream_key='', latest=None, on_result=None, cache=None, model=''):
     """Serialize all chunks; keep Chrome and the current Translate tab open."""
     from playwright.sync_api import sync_playwright
 
@@ -495,11 +528,12 @@ def translate(text, source, target, cancel=None, *, append=False, stream_key='',
             except Exception:
                 raise TranslationError("Could not connect to Chrome on port 9222. Reopen the app or start launch_chrome.bat and Retry.") from None
             if append:
-                return _translate_stream(browser, text, source, target, cancel, stream_key, latest, on_result, cache)
+                return _translate_stream(browser, text, source, target, cancel, stream_key, latest, on_result, cache, model)
             else:
                 # Utility tests must not overwrite a live conversation's tab.
                 page = _choose_tab(browser, source, target, cancel)
-                result = [_translate_page(page, chunk, source, target, cancel) for chunk in _chunks(text)]
+                options = {'model': model} if model else {}
+                result = [_translate_page(page, chunk, source, target, cancel, **options) for chunk in _chunks(text)]
             if not result:
                 raise TranslationError("Enter some text to translate.")
             return " ".join(result)

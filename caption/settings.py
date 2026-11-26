@@ -64,6 +64,7 @@ class Settings:
     overlay_x: int = field(default_factory=lambda: defaults.get("settings", "overlay_x"))
     overlay_y: int = field(default_factory=lambda: defaults.get("settings", "overlay_y"))
     translation_engine: str = field(default_factory=lambda: defaults.get("settings", "translation_engine"))
+    translation_google_web_model: str = field(default_factory=lambda: defaults.get("settings", "translation_google_web_model"))
     translation_enabled: bool = field(default_factory=lambda: defaults.get("settings", "translation_enabled"))
     translation_partial: bool = field(default_factory=lambda: defaults.get("settings", "translation_partial"))
     translation_auto_scroll: bool = field(default_factory=lambda: defaults.get("settings", "translation_auto_scroll"))
