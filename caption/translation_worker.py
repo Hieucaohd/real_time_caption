@@ -67,7 +67,7 @@ class TranslationWorker:
             return False
         if len({line["conversation_id"] for line in lines}) != 1:
             raise TranslationError("Cannot batch lines from different conversations.")
-        if config.google_stream:
+        if config.engine == 'google_web':
             return self.sync_google(lines[0]['conversation_id'], config, force=force)
         with self._condition:
             if self._closed:

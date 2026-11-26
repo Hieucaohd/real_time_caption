@@ -45,28 +45,20 @@ class Config:
     model: str = ""
     device: str = "cpu"
     prompt: str = ""
-    google_web_mode: str = "stream"
 
     @classmethod
-    def from_settings(cls, settings, *, google_web_mode=None):
+    def from_settings(cls, settings):
         engine = settings.translation_engine
         return cls(engine, settings.translation_source, settings.translation_target,
                    getattr(settings, f"translation_{engine}_key", ""),
                    settings.translation_azure_region if engine == "azure" else "",
                    settings.translation_gemini_model if engine == "gemini" else (OFFLINE_REPO if engine == "vinai" else ("web" if engine == "google_web" else "nmt")),
                    settings.translation_device,
-                   settings.translation_gemini_prompt if engine == "gemini" else "",
-                   (google_web_mode or settings.translation_google_web_mode) if engine == 'google_web' else 'stream')
-
-    @property
-    def google_stream(self):
-        return self.engine == 'google_web' and self.google_web_mode == 'stream'
+                   settings.translation_gemini_prompt if engine == "gemini" else "")
 
     @property
     def fingerprint(self):
         # Credentials are deliberately excluded from stored metadata/cache keys.
-        # Google paragraphs and sentence attempts are stored separately.
-        # Keep their existing keys so older results remain readable.
         value = (self.engine, self.source, self.target, self.model, self.prompt)
         return hashlib.sha256(json.dumps(value).encode()).hexdigest()
 
