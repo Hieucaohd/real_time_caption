@@ -109,12 +109,8 @@ class Service:
             transcript.begin_segment(chatgpt_dictation.LABEL if source == 'chatgpt' else livecaptions.LABEL)
             try:
                 self.translations.sync_transcript(transcript)
-                prior = self.translations.lines(cid)
-                if self.google_timer:
-                    self.google_timer.cancel()
-                    self.google_timer = None
-                self.google_capture = GoogleCapture(cid, prior[-1]['origin'] if prior else '')
-                if settings.translation_enabled and settings.translation_engine == 'google_web':
+                self.reset_google_capture(cid if settings.translation_google_web_mode == 'stream' else None)
+                if settings.translation_enabled and Config.from_settings(settings).google_stream:
                     self.worker.resume()
                     self.translation_issue = ''
                 self.store.set_status(cid, 'recording')
@@ -190,18 +186,36 @@ class Service:
 
     def on_lines(self, captured):
         settings = Settings.load()
-        google = settings.translation_enabled and settings.translation_engine == 'google_web'
+        config = Config.from_settings(settings)
         for origin, stamp, text in captured:
             line = self.translations.line(self.capture['conversation_id'], origin, stamp, text)
-            if settings.translation_enabled and not google:
+            if settings.translation_enabled and not config.google_stream:
                 try:
-                    self.batcher.add(line, Config.from_settings(settings), settings.translation_batch_size, settings.translation_batch_timeout)
+                    if config.engine == 'google_web':
+                        self.worker.submit(line, config)
+                    else:
+                        self.batcher.add(line, config, settings.translation_batch_size, settings.translation_batch_timeout)
                 except Exception as exc:
                     self.translation_error(exc)
 
+    def reset_google_capture(self, cid=None):
+        if self.google_timer:
+            self.google_timer.cancel()
+            self.google_timer = None
+        self.google_capture = None
+        if cid:
+            lines = self.translations.lines(cid)
+            self.google_capture = GoogleCapture(cid, lines[-1]['origin'] if lines else '')
+
+    def change_google_mode(self, settings):
+        cid = self.capture['conversation_id'] if self.capture['active'] and settings.translation_google_web_mode == 'stream' else None
+        self.reset_google_capture(cid)
+        self.worker.resume()
+        self.translation_issue = ''
+
     def queue_google(self):
         settings = Settings.load()
-        if settings.translation_enabled and settings.translation_engine == 'google_web' and self.google_timer is None:
+        if settings.translation_enabled and Config.from_settings(settings).google_stream and self.google_timer is None:
             self.google_timer = self.schedule(300, self.send_google)
 
     def send_google(self, force=False):
@@ -209,11 +223,12 @@ class Service:
             self.google_timer.cancel()
             self.google_timer = None
         settings = Settings.load()
+        config = Config.from_settings(settings)
         session = self.google_capture
-        if not session or settings.translation_engine != 'google_web' or not (force or settings.translation_enabled):
+        if not session or not config.google_stream or not (force or settings.translation_enabled):
             return False
         try:
-            return self.worker.sync_google(session.conversation_id, Config.from_settings(settings), force=force,
+            return self.worker.sync_google(session.conversation_id, config, force=force,
                 text=session.snapshot(), session_key=session.key, source_anchor=session.anchor)
         except Exception as exc:
             self.translation_error(exc)
@@ -315,7 +330,7 @@ class Service:
         settings = Settings.load()
         config = Config.from_settings(settings)
         config.validate()
-        if config.engine == 'google_web':
+        if config.google_stream:
             self.worker.resume()
             self.translation_issue = ''
             if self.google_capture and self.google_capture.conversation_id == cid:
@@ -326,7 +341,7 @@ class Service:
         lines = self.translations.lines(cid) if ids else self.translations.missing(cid, config)
         if ids:
             lines = [line for line in lines if line['id'] in ids]
-        count = max(1, int(settings.translation_batch_size))
+        count = 1 if config.engine == 'google_web' else max(1, int(settings.translation_batch_size))
         self.worker.resume()
         self.translation_issue = ''
         submitted = sum(bool(self.worker.submit_batch(lines[i:i+count], config, force=force)) for i in range(0, len(lines), count))

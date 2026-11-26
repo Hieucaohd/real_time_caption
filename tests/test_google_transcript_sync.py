@@ -168,6 +168,48 @@ class GoogleSyncApiTests(unittest.TestCase):
     tearDown = api_fixtures.WebApiTests.tearDown
     post = api_fixtures.WebApiTests.post
 
+    def test_switch_to_sentence_mode_waits_for_finals_and_preserves_stream_results(self):
+        settings = '/api/settings'
+        response = self.client.patch(settings, headers=self.headers, json={
+            'translation_engine': 'google_web', 'translation_google_web_mode': 'stream',
+            'translation_enabled': True, 'translation_batch_size': 50, 'web_capture_source': 'windows'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.post(f'/api/conversations/{self.cid}/capture').status_code, 200)
+        detail = f'/api/conversations/{self.cid}'
+
+        def translated(expected):
+            deadline = time.monotonic() + 4
+            while True:
+                reading = self.client.get(detail).json()['translation_reading']
+                if [segment['text'] for segment in reading['segments']] == expected:
+                    return reading
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.02)
+
+        with patch('caption.google_translate.translate', side_effect=lambda text, *a, **kw: 'Result: ' + text) as run:
+            self.service.on_caption(Event('partial', 'Live speech'))
+            self.assertTrue(translated(['Result: Live speech'])['paragraph_sync'])
+            response = self.client.patch(settings, headers=self.headers, json={'translation_google_web_mode': 'sentence'})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(self.service.capture['active'])
+            self.service.on_caption(Event('partial', 'Wait for the final'))
+            self.assertIsNone(self.service.google_timer)
+            self.assertEqual(run.call_count, 1)
+            self.service.on_caption(Event('final', 'First complete sentence.', True))
+            self.service.on_caption(Event('final', 'Second complete sentence.', True))
+            reading = translated(['Result: First complete sentence.', 'Result: Second complete sentence.'])
+            self.assertEqual(reading['translated_lines'], 2)
+            self.assertFalse(reading['realtime'])
+            self.assertEqual([c.args[0] for c in run.call_args_list[1:]], ['First complete sentence.', 'Second complete sentence.'])
+            self.assertTrue(all(not c.kwargs.get('append') for c in run.call_args_list[1:]))
+            self.assertEqual(self.post(detail + '/translate').json()['batches'], 0)
+            response = self.client.patch(settings, headers=self.headers, json={'translation_google_web_mode': 'stream'})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.service.on_caption(Event('partial', 'New live session'))
+            self.assertTrue(translated(['Result: Live speech', 'Result: New live session'])['paragraph_sync'])
+            self.assertEqual(run.call_args.args[0], 'New live session')
+            self.post('/api/capture/pause')
+
     def test_capture_automatically_resumes_google_after_idle_timeout(self):
         response = self.client.patch('/api/settings', headers=self.headers, json={
             'translation_engine': 'google_web', 'translation_enabled': True, 'web_capture_source': 'windows'})

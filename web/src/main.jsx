@@ -211,6 +211,7 @@ function App() {
   const [translationFollowOverride, setTranslationFollowOverride] = useState(null);
   const [translationViewOverride, setTranslationViewOverride] = useState(null);
   const [savingTranslation, setSavingTranslation] = useState(false);
+  const [changingGoogleMode, setChangingGoogleMode] = useState(false);
   const messageInput = useRef(null);
   useLayoutEffect(() => {
     const area = messageInput.current;
@@ -266,8 +267,12 @@ function App() {
   );
   const messages = detail?.messages || [];
   const translationFollow = translationFollowOverride ?? settings.translation_auto_scroll ?? true;
-  const googleReading = useGoogleTranslationStream(cid, settings);
-  const translationView = settings.translation_engine === "google_web" ? "parallel" : (translationViewOverride ?? settings.translation_view ?? "history");
+  const googleTranslate = settings.translation_engine === "google_web";
+  const googleMode = settings.translation_google_web_mode ?? "stream";
+  const googleStream = googleTranslate && googleMode === "stream";
+  const googleReading = useGoogleTranslationStream(googleStream ? cid : "", settings);
+  const preferredTranslationView = translationViewOverride ?? settings.translation_view ?? "history";
+  const translationView = googleStream ? "parallel" : preferredTranslationView;
   const latestTranslationLine = detail?.lines?.findLast((line) => line.last_state?.endsWith(": done"))?.id
     || detail?.lines?.at(-1)?.id;
   const lastTranslationSource = detail?.lines?.at(-1)?.id;
@@ -422,10 +427,15 @@ function App() {
     setSavingTranslation(true);
     try {
       const values = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith("translation_")));
-      await changeSettings({ ...values, translation_view: translationView, translation_auto_scroll: translationFollow });
+      await changeSettings({ ...values, translation_view: preferredTranslationView, translation_auto_scroll: translationFollow });
       setNotice("Đã lưu cài đặt dịch và chế độ hiển thị.");
     } catch (e) { setError(e.message); }
     finally { setSavingTranslation(false); }
+  }
+  async function changeGoogleMode(mode) {
+    setChangingGoogleMode(true);
+    try { await action(() => changeSettings({ translation_google_web_mode: mode })); }
+    finally { setChangingGoogleMode(false); }
   }
   function create() {
     setConversationDialog({ title: "New conversation" });
@@ -1369,7 +1379,15 @@ function App() {
                     </span>
                   </div>
                   <div className="inline">
-                    {settings.translation_engine !== "google_web" && <Button
+                    {googleTranslate && <Field label="Chế độ dịch Google Translate">
+                      <select aria-label="Chế độ dịch Google Translate" value={googleMode}
+                        disabled={changingGoogleMode || savingTranslation}
+                        onChange={(e) => changeGoogleMode(e.target.value)}>
+                        <option value="stream">Đồng bộ trực tiếp</option>
+                        <option value="sentence">Từng câu đã chốt</option>
+                      </select>
+                    </Field>}
+                    {!googleStream && <Button
                       icon={BookOpen}
                       aria-pressed={translationView === "parallel"}
                       disabled={translationViewOverride !== null || savingTranslation}
@@ -1381,7 +1399,7 @@ function App() {
                         finally { setTranslationViewOverride(null); }
                       }}
                     >
-                      {translationView === "parallel" ? "Theo từng câu" : "Đọc song song"}
+                      {translationView === "parallel" ? (googleTranslate ? "Lịch sử từng câu" : "Theo từng câu") : "Đọc song song"}
                     </Button>}
                     <Toggle
                       label="Auto translate"
@@ -1410,13 +1428,14 @@ function App() {
                       onClick={() => setSettingsOpen(true)}
                     />
                     <Button
+                      disabled={changingGoogleMode}
                       onClick={() =>
                         action(() =>
-                          post("/conversations/" + cid + "/translate", { force: settings.translation_engine === "google_web" }),
+                          post("/conversations/" + cid + "/translate", { force: googleStream }),
                         )
                       }
                     >
-                      {settings.translation_engine === "google_web" ? "Đồng bộ bản dịch" : "Translate missing"}
+                      {googleStream ? "Đồng bộ bản dịch" : "Translate missing"}
                     </Button>
                     <Button
                       icon={Square}
@@ -1424,7 +1443,7 @@ function App() {
                     >
                       Stop
                     </Button>
-                    <Button icon={Save} disabled={savingTranslation || translationViewOverride !== null || translationFollowOverride !== null}
+                    <Button icon={Save} disabled={savingTranslation || changingGoogleMode || translationViewOverride !== null || translationFollowOverride !== null}
                       onClick={saveTranslationSettings}>
                       {savingTranslation ? "Đang lưu…" : "Lưu cài đặt"}
                     </Button>
@@ -1432,7 +1451,7 @@ function App() {
                 </div>
                 {translationView === "parallel" ? (
                   <TranslationReading cid={cid} lines={detail?.lines || []} reading={googleReading ?? detail?.translation_reading}
-                    capture={boot.capture} follow={translationFollow}
+                    capture={boot.capture} follow={translationFollow} googleStream={googleStream}
                     source={settings.translation_source} target={settings.translation_target}
                     showRealtime={settings.translation_engine === "chrome" && settings.translation_partial} />
                 ) : <div className="translation-grid">
@@ -1926,14 +1945,9 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
           {draft.translation_engine === "chrome" && <ChromeTranslatorSettings
             source={draft.translation_source} target={draft.translation_target} />}
           {draft.translation_engine === "google_web" && <p className="muted">
-            Không cần API key. App tự mở hoặc dùng lại tab Google Translate trong Chrome 9222,
-            nối chữ mới vào cuối ô nguồn và đồng bộ trực tiếp ô dịch về app. Khi Google sửa câu,
-            phần dịch đang chạy trong app cũng cập nhật theo; các phần của tab đã đầy được giữ lại.
-            Gửi cả chữ đang nói, không đợi chốt câu. Mỗi lần Start / Continue chỉ dịch nội dung mới từ lần đó,
-            không gửi lại lịch sử transcript; bản dịch cũ vẫn được lưu và hiển thị.
-            Không xóa nguồn trong tab, không thay phần dịch đã hiển thị. Nội dung được lưu vào database.
-            Khi tab đạt 5.000 ký tự, app mở tab tiếp theo. Sau khi đã lấy và lưu bản dịch,
-            app đóng các tab dịch cũ do app quản lý; nội dung vẫn còn trong app và database.
+            App tự mở hoặc dùng lại tab Google Translate trong Chrome 9222. Trong tab Translate,
+            chọn Đồng bộ trực tiếp để nối chữ đang nói vào ô nguồn và nhận bản dịch liên tục,
+            hoặc chọn Từng câu đã chốt để dịch và lưu kết quả riêng cho từng câu.
           </p>}
           {webEngines.includes(settings.translation_engine) && <div className="inline">
             <Button disabled={!canRun} onClick={() => run("translation-test")}>

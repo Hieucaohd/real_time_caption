@@ -174,7 +174,7 @@ class TranslationPanel(ttk.Frame):
     def config(self):
         self.batch_options()
         self.persist_settings()
-        config = translation.Config.from_settings(self.settings)
+        config = translation.Config.from_settings(self.settings, google_web_mode='stream')
         config.validate()
         if config.engine == "vinai":
             translation.check_offline_ready()

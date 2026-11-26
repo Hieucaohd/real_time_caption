@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 
-export default function TranslationReading({ cid, lines, reading, capture, showRealtime, follow, source, target }) {
+export default function TranslationReading({ cid, lines, reading, capture, showRealtime, follow, source, target, googleStream }) {
   const scroll = useRef(null);
   const [hovered, setHovered] = useState(null);
   const segments = reading?.segments || [];
@@ -46,7 +46,7 @@ export default function TranslationReading({ cid, lines, reading, capture, showR
       <div className="translation-reading-head">
         <header><h3>Nguyên văn <small>{source}</small></h3><span>{lines.length} câu</span></header>
         {showRealtime && <header><h3>Dịch realtime <small>{target}</small></h3><span>{realtime.length} đoạn</span></header>}
-        <header><h3>{reading?.paragraph_sync ? "Bản dịch đồng bộ" : "Dịch đã chốt"} <small>{target}</small></h3><span>{reading?.translated_lines || 0}/{lines.length} câu</span></header>
+        <header><h3>{googleStream ? "Bản dịch đồng bộ" : "Dịch đã chốt"} <small>{target}</small></h3><span>{reading?.translated_lines || 0}/{lines.length} câu</span></header>
       </div>
       <div className="translation-reading-scroll scroll" ref={scroll} tabIndex={0} aria-label="Cuộn nguyên văn và bản dịch">
         <div className="translation-reading-columns">
@@ -66,7 +66,9 @@ export default function TranslationReading({ cid, lines, reading, capture, showR
           <p lang={target}>{segments.map((segment, index) => <React.Fragment key={segment.line_id}>
             {index > 0 && " "}<span data-line-id={segment.line_id} {...sentenceProps(memberIds(segment))}>{segment.text}</span>
           </React.Fragment>)}</p>
-          {!translated && <p className="muted">Bản dịch được thêm vào đây khi câu đã chốt và dịch xong. Bật Auto translate để dịch liên tục.</p>}
+          {!translated && <p className="muted">{googleStream
+            ? "Bản dịch xuất hiện ở đây khi tab Google Translate cập nhật. Bật Auto translate để đồng bộ khi đang nói."
+            : "Bản dịch được thêm vào đây khi câu đã chốt và dịch xong. Bật Auto translate để dịch liên tục."}</p>}
         </section>
         </div>
       </div>

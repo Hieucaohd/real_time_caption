@@ -134,11 +134,12 @@ Nếu người dùng đã lưu phương thức bị ẩn, mở Settings web sẽ
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `settings.translation_engine` | `"azure"` | Một trong `azure`, `google`, `chrome`, `google_web`, `gemini`, `vinai`. `chrome` là Translator API chạy trên máy qua Chrome; `google_web` thao tác tab Google Translate. `google` là Google Cloud API, khác với `google_web`. |
+| `settings.translation_google_web_mode` | `"stream"` | Chế độ của Google Translate trên web. `stream` đồng bộ cả đoạn đang nói. `sentence` dịch riêng từng câu đã chốt và lưu kết quả theo câu. |
 | `settings.translation_enabled` | `false` | Bật tự động dịch nội dung mới. Không tự bật thu giọng; nguồn transcript vẫn cần Start. |
 | `settings.translation_partial` | `false` | Cho phép dịch khi câu chưa chốt, dành riêng cho Chrome Translator API. `google_web` có cơ chế đồng bộ chữ đang nói riêng, không phụ thuộc cờ này. |
 | `settings.translation_auto_scroll` | `true` | Tự cuộn phần Translation xuống cuối khi có nội dung mới. |
-| `settings.translation_view` | `"history"` | `history`: xem theo từng câu/lịch sử. `parallel`: đọc đoạn nguyên văn và bản dịch song song. Với engine `google_web`, giao diện luôn dùng `parallel`. |
-| `settings.translation_batch_size` | `1` | Số nguyên 1–50. Số câu đã chốt gom thành một nhóm dịch. Không dùng cho cơ chế nối chữ của `google_web`. |
+| `settings.translation_view` | `"history"` | `history`: xem theo từng câu/lịch sử. `parallel`: đọc đoạn nguyên văn và bản dịch song song. Khi Google Translate đồng bộ trực tiếp, giao diện dùng `parallel`. |
+| `settings.translation_batch_size` | `1` | Số nguyên 1–50. Số câu đã chốt gom thành một nhóm dịch. Hai chế độ của `google_web` dùng nhịp gửi riêng. |
 | `settings.translation_batch_timeout` | `5.0` | Số giây 0.1–300. Thời gian chờ tối đa để gửi nhóm chưa đủ số câu, tính từ khi bắt đầu nhóm. Không dùng cho `google_web`. |
 | `settings.translation_source` | `"en"` | Mã ngôn ngữ nguồn, theo bảng bên dưới. Độc lập với ngôn ngữ nhận giọng của Windows Live Captions. |
 | `settings.translation_target` | `"vi"` | Mã ngôn ngữ đích, phải khác nguồn. |

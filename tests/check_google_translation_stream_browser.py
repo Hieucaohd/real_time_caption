@@ -16,7 +16,8 @@ from web_api.server import create_app
 
 def main():
     fixture = WebApiTests(); fixture.setUp()
-    settings = Settings.load(); settings.translation_engine = 'google_web'; settings.save()
+    settings = Settings.load(); settings.translation_engine = 'google_web'
+    settings.translation_google_web_mode = 'stream'; settings.translation_view = 'history'; settings.save()
     config = Config.from_settings(settings)
     store = fixture.service.translations
     store.append_google(fixture.cid, config, 'Earlier source', 'Earlier translation.', 'earlier')
@@ -74,6 +75,16 @@ def main():
             assert len(updates) == count
             page.unroute(f'**/api/conversations/{fixture.cid}')
             page.reload(); page.locator('nav button').nth(4).click()
+            expect(target).to_have_text('Earlier translation. Fallback result')
+            mode = page.get_by_role('combobox', name='Chế độ dịch Google Translate', exact=True)
+            expect(mode).to_have_value('stream')
+            mode.select_option('sentence')
+            expect(page.get_by_role('button', name='Translate missing', exact=True)).to_be_visible()
+            expect(page.locator('.translation-grid')).to_be_visible()
+            page.reload(); page.locator('nav button').nth(4).click()
+            expect(mode).to_have_value('sentence')
+            mode.select_option('stream')
+            expect(page.get_by_role('button', name='Đồng bộ bản dịch', exact=True)).to_be_visible()
             expect(target).to_have_text('Earlier translation. Fallback result')
             assert not errors, errors
             browser.close()

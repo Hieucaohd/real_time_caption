@@ -311,6 +311,7 @@ def create_app(service=None):
 
     def save_settings(values, request):
         current = Settings.load()
+        old_google_mode = current.translation_google_web_mode
         if 'chatgpt_plan' in values and values['chatgpt_plan'] not in CHATGPT_PLANS:
             raise ValueError('Gói ChatGPT không hợp lệ.')
         capture_keys = {'web_capture_source'}
@@ -333,11 +334,15 @@ def create_app(service=None):
                 current.web_capture_source = 'windows'
         if current.translation_engine not in ENGINES:
             raise ValueError('Invalid translation engine.')
+        if current.translation_google_web_mode not in ('stream', 'sentence'):
+            raise ValueError('Chế độ dịch Google Translate không hợp lệ.')
         if current.translation_view not in ('history', 'parallel'):
             raise ValueError('Invalid translation view.')
         if not 8 <= current.overlay_font_size <= 96 or not 1 <= current.overlay_lines <= 10 or not .1 <= current.overlay_alpha <= 1:
             raise ValueError('Invalid overlay settings.')
         current.save()
+        if old_google_mode != current.translation_google_web_mode:
+            svc(request).change_google_mode(current)
         if 'chatgpt_login_status' in values and not current.chatgpt_allowed:
             svc(request).stop_chatgpt()
         if 'web_capture_source' in values and not svc(request).capture['active']:

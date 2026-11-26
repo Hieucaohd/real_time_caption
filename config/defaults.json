@@ -44,6 +44,7 @@
     "overlay_x": -1,
     "overlay_y": -1,
     "translation_engine": "google_web",
+    "translation_google_web_mode": "stream",
     "translation_enabled": true,
     "translation_partial": false,
     "translation_auto_scroll": true,

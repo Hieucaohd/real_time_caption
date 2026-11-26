@@ -154,7 +154,7 @@ class TranslationStore:
 
     def reading(self, conversation_id, config, lines=None):
         """Latest successful text in source order, without repeating batch answers."""
-        if config.engine == 'google_web':
+        if config.google_stream:
             lines = self.lines(conversation_id) if lines is None else lines
             with self.connect() as db:
                 rows = db.execute('SELECT * FROM realtime_translations WHERE conversation_id=? AND fingerprint=? AND passage_key LIKE ? ORDER BY id',
@@ -189,7 +189,8 @@ class TranslationStore:
                 'SELECT id, source_text FROM translation_lines WHERE conversation_id=? ORDER BY id', (conversation_id,))}
             realtime = [dict(row) for row in db.execute(
                 'SELECT id, source_text, translated_text AS text FROM realtime_translations '
-                'WHERE conversation_id=? AND fingerprint=? ORDER BY id', (conversation_id, config.fingerprint))]
+                'WHERE conversation_id=? AND fingerprint=? ORDER BY id',
+                (conversation_id, config.fingerprint))] if config.engine != 'google_web' else []
         latest, legacy_counts, group_members = {}, {}, {}
         for row in rows:
             group = row['batch_id'] or str(row['id'])
@@ -215,7 +216,7 @@ class TranslationStore:
         return {'segments': segments, 'realtime': realtime, 'translated_lines': len(latest), 'total_lines': len(sources)}
 
     def missing(self, conversation_id, config):
-        if config.engine == 'google_web':
+        if config.google_stream:
             lines = self.lines(conversation_id)
             return [] if '\n'.join(line['source_text'] for line in lines) == self.google_source(conversation_id, config) else lines
         with self.connect() as db:
