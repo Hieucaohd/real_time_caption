@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import RecopyAnswer from "./RecopyAnswer";
+import { apiProviderInfo } from "./llmProviders";
 import {
   GitBranch,
   Plus,
@@ -109,7 +110,7 @@ export default function ResearchTab({
   const rootId = selectedMeta?.root_id || roots.at(-1)?.id;
   const treeNodes = visibleNodes.filter((n) => n.root_id === rootId);
   const trail = pathTo(nodes, selected);
-  const openRouter = settings.llm_provider === "openrouter";
+  const apiProvider = apiProviderInfo(settings.llm_provider);
   const browserAllowed = settings.chatgpt_login_status === "signed_in";
   const currentTab = settings.chatgpt_selected_tab || "";
   const currentDefaults = () => ({
@@ -276,7 +277,7 @@ export default function ResearchTab({
     });
     setError("");
     try {
-      const capture = excerpt && !openRouter && settings.chatgpt_plan !== "free"
+      const capture = excerpt && !apiProvider && settings.chatgpt_plan !== "free"
         ? post(`${base}/${detail.id}/capture-answer`).then(file => ({ files: [file] }), e => ({ captureError: e.message }))
         : {};
       const [saved, attachment] = await Promise.all([api("/research/defaults"), capture]);
@@ -565,11 +566,11 @@ export default function ResearchTab({
                 </div>
                 <div className="research-reading scroll">
                   <p className="research-response-tab" title={reading.response_tab_title || ""}>
-                    {reading.config?.llm?.provider === "openrouter"
-                      ? <strong>OpenRouter · {reading.config.llm.model}</strong>
+                    {reading.config?.llm
+                      ? <strong>{apiProviderInfo(reading.config.llm.provider)?.label} · {reading.config.llm.model}</strong>
                       : <>Tab ChatGPT trả lời: <strong>{reading.response_tab_title || "Chưa có tên tab được lưu"}</strong></>}
                   </p>
-                  {reading.config?.llm?.provider !== "openrouter" && <ResponseSource key={reading.id} response={reading} chatgptAllowed={browserAllowed} onSave={!["queued", "working"].includes(reading.status) ? async (values) => {
+                  {!reading.config?.llm && <ResponseSource key={reading.id} response={reading} chatgptAllowed={browserAllowed} onSave={!["queued", "working"].includes(reading.status) ? async (values) => {
                     await api(base + "/" + reading.id + "/source", { method: "PUT", body: values });
                     await refresh();
                   } : undefined} />}
@@ -661,7 +662,7 @@ export default function ResearchTab({
                   )}
                 </div>
                 <div className="research-reader-actions">
-                  {reading.config?.llm?.provider !== "openrouter" && <RecopyAnswer key={reading.id} disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
+                  {!reading.config?.llm && <RecopyAnswer key={reading.id} disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
                     await post(base + "/" + reading.id + "/recopy");
                     await refresh();
                   }} />}
@@ -773,8 +774,8 @@ export default function ResearchTab({
         <BranchComposer
           key={draft.parent.id}
           draft={draft}
-          openRouter={openRouter}
-          attachmentsAllowed={!openRouter && settings.chatgpt_plan !== "free"}
+          apiProvider={apiProvider}
+          attachmentsAllowed={!apiProvider && settings.chatgpt_plan !== "free"}
           tabs={chromeTabs}
           scanTabs={scanTabs}
           loadingTabs={loadingTabs}

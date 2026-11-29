@@ -1,6 +1,7 @@
 """Conversation-scoped realtime chat state and history in the shared SQLite DB."""
 import json
 from datetime import datetime
+from caption.settings import API_PROVIDERS
 
 
 class RealtimeChatStore:
@@ -44,8 +45,10 @@ class RealtimeChatStore:
             return defaults, cursors
         for lane in cursors:
             saved = json.loads(row[lane + '_cursor'])
-            api_cursor = saved.pop('openrouter', {})
-            cursors[lane] = api_cursor if provider == 'openrouter' else saved
+            if provider in API_PROVIDERS:
+                cursors[lane] = saved.get(provider, {})
+            else:
+                cursors[lane] = {key: value for key, value in saved.items() if key not in API_PROVIDERS}
         return {**defaults, **json.loads(row['config'])}, cursors
 
     def tab_keys(self):
@@ -110,10 +113,14 @@ class RealtimeChatStore:
             if cursor is not None:
                 assert lane in ('actions', 'summary')
                 column = lane + '_cursor'
-                updated = (f"json_set({column},'$.openrouter',json(?))" if provider == 'openrouter'
-                           else f"json_patch(json_remove({column},'$.origin','$.offset'),json(?))")
+                if provider in API_PROVIDERS:
+                    updated = f'json_set({column}, ?, json(?))'
+                    parameters = (f'$.{provider}', json.dumps(cursor), eid)
+                else:
+                    updated = f"json_patch(json_remove({column},'$.origin','$.offset'),json(?))"
+                    parameters = (json.dumps(cursor), eid)
                 db.execute(f'UPDATE realtime_chat_settings SET {column}={updated} WHERE conversation_id=(SELECT conversation_id FROM realtime_chat_events WHERE id=?)',
-                    (json.dumps(cursor), eid))
+                    parameters)
 
     def save_response_source(self, eid, source):
         with self.conversations._connect() as db:

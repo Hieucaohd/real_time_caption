@@ -11,9 +11,12 @@ from . import paths
 
 def validate(data):
     # Imported lazily: Settings factories call us only after the class exists.
-    from .settings import CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS, DEFAULT_OPENROUTER_MODEL, Settings
+    from .settings import (API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS,
+                           DEFAULT_CLOUDFLARE_MODEL, DEFAULT_OPENROUTER_MODEL, Settings)
     schemas = {
-        'settings': {key: value for key, value in get_type_hints(Settings).items() if key != 'openrouter_api_key'},
+        'settings': {key: value for key, value in get_type_hints(Settings).items()
+                     if key not in ('openrouter_api_key', 'openrouter_setup_complete',
+                                    'cloudflare_api_key', 'cloudflare_account_id', 'cloudflare_setup_complete')},
         'realtime_chat': dict(interval=int, upload_timeout_seconds=int, auto_scroll=bool,
                              prompt=(str, type(None)), power=(int, type(None)),
                              reply_power=int, summary_power=(int, type(None)), screenshot=(bool, type(None)),
@@ -36,7 +39,8 @@ def validate(data):
     if isinstance(data['settings'], dict):
         data = {**data, 'settings': {'vocab_new_chat': False, 'vocab_save_voca': False,
                                     'translation_google_web_model': '', 'llm_provider': 'chatgpt',
-                                    'openrouter_model': DEFAULT_OPENROUTER_MODEL, **data['settings']}}
+                                    'openrouter_model': DEFAULT_OPENROUTER_MODEL,
+                                    'cloudflare_model': DEFAULT_CLOUDFLARE_MODEL, **data['settings']}}
     if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
         # Older release files stored this checkbox under web.
         web = dict(data['web'])
@@ -66,7 +70,8 @@ def validate(data):
             raise ValueError(f'defaults.json: {section}.{key} must be between {low} and {high}')
 
     choice('settings', 'chatgpt_plan', CHATGPT_PLANS)
-    choice('settings', 'llm_provider', ('chatgpt', 'openrouter'))
+    choice('settings', 'llm_provider', ('chatgpt', *API_PROVIDERS))
+    choice('settings', 'cloudflare_model', (DEFAULT_CLOUDFLARE_MODEL,))
     if not data['settings']['openrouter_model'].strip() or len(data['settings']['openrouter_model']) > 200:
         raise ValueError('defaults.json: invalid OpenRouter model ID')
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)

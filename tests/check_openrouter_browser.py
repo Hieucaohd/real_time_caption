@@ -13,7 +13,10 @@ from caption.settings import DEFAULT_OPENROUTER_MODEL, Settings
 from web_api.server import create_app
 
 
-def main():
+def check_provider(provider):
+    cloudflare = provider == 'cloudflare'
+    key_label = 'Cloudflare API key' if cloudflare else 'OpenRouter API key'
+    account = '0123456789abcdef' * 2
     fixture = WebApiTests()
     fixture.setUp()
     settings = Settings.load()
@@ -36,15 +39,28 @@ def main():
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/api/openrouter/models', lambda route: route.fulfill(json=[{'id': 'vendor/test:free', 'name': 'Test model'}]))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            page.get_by_role('button', name='Dùng OpenRouter', exact=True).click()
-            provider = page.get_by_role('combobox', name='Cách gửi câu hỏi', exact=True)
-            provider.select_option('openrouter')
-            expect(page.get_by_role('combobox', name='Mô hình OpenRouter', exact=True)).to_have_value(DEFAULT_OPENROUTER_MODEL)
-            page.get_by_role('button', name='Tải model', exact=True).click()
-            expect(page.locator('#openrouter-models option')).to_have_count(1)
-            page.get_by_label('OpenRouter API key', exact=True).fill('browser-test-only')
-            page.get_by_role('button', name='Save settings', exact=True).click()
-            expect(provider).to_have_count(0)
+            setup = page.get_by_role('dialog', name='Thiết lập hỏi đáp', exact=True)
+            setup.get_by_label('Cách gửi câu hỏi', exact=True).select_option(provider)
+            key = setup.get_by_label(key_label, exact=True)
+            save = setup.get_by_role('button', name='Lưu và tiếp tục', exact=True)
+            expect(key).to_have_attribute('required', '')
+            expect(save).to_be_disabled()
+            key.fill('browser-test-only')
+            if cloudflare:
+                expect(save).to_be_disabled()
+                setup.get_by_label('Cloudflare Account ID', exact=True).fill(account)
+            save.click()
+            expect(setup).to_have_count(0)
+            page.get_by_role('button', name='Settings', exact=True).click()
+            if cloudflare:
+                expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_value(account)
+                expect(page.get_by_text('Gemma 4 26B A4B · @cf/google/gemma-4-26b-a4b-it', exact=True)).to_be_visible()
+            else:
+                expect(page.get_by_role('combobox', name='Mô hình OpenRouter', exact=True)).to_have_value(DEFAULT_OPENROUTER_MODEL)
+                page.get_by_role('button', name='Tải model', exact=True).click()
+                expect(page.locator('#openrouter-models option')).to_have_count(1)
+            expect(page.get_by_label(key_label, exact=True)).to_have_value('')
+            page.get_by_role('button', name='Close settings', exact=True).click()
             nav = page.locator('nav')
             nav.get_by_role('button', name='Chat', exact=True).click()
             expect(page.locator('.chat-composer textarea')).to_be_enabled()
@@ -69,9 +85,36 @@ def main():
             nav.get_by_role('button', name='Chat realtime', exact=True).click()
             expect(page.get_by_role('button', name='Attach files', exact=True)).to_be_disabled()
             expect(page.get_by_label('Câu hỏi Chat realtime', exact=True)).to_be_enabled()
+
+            # Simulate a fresh profile whose bundle preselects this provider.
+            fresh = Settings.load()
+            setattr(fresh, f'{provider}_setup_complete', False)
+            setattr(fresh, f'{provider}_api_key', '')
+            if cloudflare:
+                fresh.cloudflare_account_id = ''
+            fresh.save()
+            page.reload()
+            expect(setup.get_by_label('Cách gửi câu hỏi', exact=True)).to_have_value(provider)
+            setup.get_by_role('button', name='Thiết lập sau' if cloudflare else 'Tiếp tục chưa có khóa', exact=True).click()
+            expect(setup).to_have_count(0)
+            blocked_tabs = ['Chat', 'Nghiên cứu theo nhánh', 'Summary', 'New words', 'Chat realtime']
+            for name in blocked_tabs:
+                expect(nav.get_by_role('button', name=name, exact=True)).to_be_disabled()
+            nav.get_by_role('button', name='Translation', exact=True).click()
+            expect(page.get_by_role('heading', name='Transcript translation', exact=True)).to_be_visible()
+            page.reload()
+            expect(nav.get_by_role('button', name='Chat', exact=True)).to_be_disabled()
+            expect(setup).to_have_count(0)
+            page.get_by_role('button', name='Mở Settings', exact=True).click()
+            page.get_by_label(key_label, exact=True).fill('browser-test-only')
+            if cloudflare:
+                page.get_by_label('Cloudflare Account ID', exact=True).fill(account)
+            page.get_by_role('button', name='Save settings', exact=True).click()
+            for name in blocked_tabs:
+                expect(nav.get_by_role('button', name=name, exact=True)).to_be_enabled()
             assert not errors, errors
             browser.close()
-        print('OpenRouter Settings and all five tabs verified in Chrome.')
+        print(f'{provider} Settings and all five tabs verified in Chrome.')
     finally:
         server.should_exit = True
         thread.join(10)
@@ -79,4 +122,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    check_provider('openrouter')
+    check_provider('cloudflare')

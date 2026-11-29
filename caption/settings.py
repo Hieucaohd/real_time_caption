@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass, field, fields
 
@@ -18,7 +19,9 @@ CHATGPT_LOGIN_STATUSES = ('', 'signed_in', 'signed_out')
 CHATGPT_ATTACHMENTS_DISABLED = 'App đã tắt đính kèm file, ảnh và chụp màn hình cho ChatGPT Free. Đổi gói trong Settings để bật lại.'
 CHATGPT_SIGNED_OUT = 'Các thao tác ChatGPT đang tắt. Sau khi đăng nhập trên Chrome, hãy bấm “Kiểm tra trên Chrome” trong Settings.'
 DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
-OPENROUTER_TEXT_ONLY = 'OpenRouter chỉ nhận văn bản. Hãy bỏ file và ảnh trước khi gửi.'
+DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
+API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI'}
+CLOUDFLARE_ACCOUNT_ID = re.compile(r'[0-9a-fA-F]{32}')
 
 
 @dataclass
@@ -26,6 +29,11 @@ class Settings:
     llm_provider: str = field(default_factory=lambda: defaults.get('settings', 'llm_provider'))
     openrouter_model: str = field(default_factory=lambda: defaults.get('settings', 'openrouter_model'))
     openrouter_api_key: str = field(default='', repr=False)
+    openrouter_setup_complete: bool = False
+    cloudflare_model: str = field(default_factory=lambda: defaults.get('settings', 'cloudflare_model'))
+    cloudflare_account_id: str = ''
+    cloudflare_api_key: str = field(default='', repr=False)
+    cloudflare_setup_complete: bool = False
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
     chatgpt_login_status: str = ''  # Device state, independent of build defaults.
     web_capture_source: str = field(default_factory=lambda: defaults.get("settings", "web_capture_source"))
@@ -105,26 +113,32 @@ class Settings:
 
     @property
     def llm_allowed(self) -> bool:
-        return bool(self.openrouter_api_key) if self.llm_provider == 'openrouter' else self.chatgpt_allowed
+        if self.llm_provider == 'openrouter':
+            return bool(self.openrouter_api_key.strip())
+        if self.llm_provider == 'cloudflare':
+            return bool(CLOUDFLARE_ACCOUNT_ID.fullmatch(self.cloudflare_account_id) and self.cloudflare_api_key.strip())
+        return self.chatgpt_allowed
 
     @property
     def llm_attachments_allowed(self) -> bool:
         return self.llm_provider == 'chatgpt' and self.chatgpt_attachments_allowed
 
     def llm_target(self) -> dict:
-        return {'provider': self.llm_provider, 'model': self.openrouter_model if self.llm_provider == 'openrouter' else ''}
+        model = getattr(self, f'{self.llm_provider}_model') if self.llm_provider in API_PROVIDERS else ''
+        return {'provider': self.llm_provider, 'model': model}
 
     def require_llm(self, target=None) -> None:
         if target and target['provider'] != self.llm_provider:
             raise ValueError('Đổi lại nhà cung cấp LLM của yêu cầu này trong Settings để chạy tiếp.')
         if self.llm_provider == 'chatgpt':
             self.require_chatgpt()
-        elif not self.openrouter_api_key.strip():
-            raise ValueError('Lưu OpenRouter API key trong Settings trước khi gửi.')
+        elif not self.llm_allowed:
+            credentials = 'Account ID và API key của Cloudflare Workers AI' if self.llm_provider == 'cloudflare' else 'OpenRouter API key'
+            raise ValueError(f'Lưu {credentials} trong Settings trước khi gửi.')
 
     def require_llm_attachments(self) -> None:
-        if self.llm_provider == 'openrouter':
-            raise ValueError(OPENROUTER_TEXT_ONLY)
+        if self.llm_provider in API_PROVIDERS:
+            raise ValueError(f'{API_PROVIDERS[self.llm_provider]} chỉ nhận văn bản. Hãy bỏ file và ảnh trước khi gửi.')
         self.require_chatgpt_attachments()
 
     @classmethod
@@ -150,6 +164,9 @@ class Settings:
             if legacy in data:
                 for target in targets:
                     data.setdefault(target, data[legacy])
+        provider = data.get('llm_provider')
+        if isinstance(provider, str) and provider in API_PROVIDERS:
+            data.setdefault(f'{provider}_setup_complete', True)
         known = {f.name for f in fields(cls)}
         result = cls(**{k: v for k, v in data.items() if k in known})
         result._baseline = asdict(result)

@@ -84,10 +84,11 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 
 | Cấu hình LLM | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome, `openrouter` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
+| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter` và `cloudflare` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
 | `settings.openrouter_model` | `"nvidia/nemotron-3-ultra-550b-a55b:free"` | ID mô hình khi dùng OpenRouter. Người dùng có thể đổi trong Settings. |
+| `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | ID cố định của Gemma 4 26B A4B trên Cloudflare Workers AI. |
 
-Khóa OpenRouter được người dùng lưu trong Settings trên thiết bị.
+Khóa OpenRouter, Cloudflare Account ID và Cloudflare API key được người dùng lưu trong Settings trên thiết bị.
 
 Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - default"`. `""` chọn mẫu mới nhất. Nếu tên đã chọn không tồn tại, cơ chế tìm mẫu hiện tại cũng quay về mẫu mới nhất; nếu thư mục không có mẫu thì yêu cầu không gửi được.
 

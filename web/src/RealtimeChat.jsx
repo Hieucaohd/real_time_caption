@@ -6,6 +6,7 @@ import RealtimePrompts from "./RealtimePrompts";
 import AttachmentList from "./AttachmentList";
 import ResponseSource from "./ResponseSource";
 import { FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
+import { apiProviderInfo } from "./llmProviders";
 import Md from "./MarkdownResponse";
 import "./realtime-chat.css";
 
@@ -48,9 +49,10 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const working = Object.values(lanes).some(lane => lane.status === "working");
   const active = !!state?.running || working || chat.some(e => e.status === "queued");
   const chatgptAllowed = chatgptEnabled && state?.chatgpt_allowed !== false;
-  const openRouter = (llmProvider ?? state?.llm_provider) === "openrouter";
+  const apiProvider = apiProviderInfo(llmProvider ?? state?.llm_provider);
+  const providerLabel = apiProvider?.label || "ChatGPT";
   const settingsLocked = !chatgptAllowed || busy || !!state?.settings_locked || active;
-  const attachmentsAllowed = !openRouter && chatgptAllowed && state?.attachments_allowed !== false;
+  const attachmentsAllowed = !apiProvider && chatgptAllowed && state?.attachments_allowed !== false;
   const actionsTabFull = state?.free_plan && lanes.actions?.error_code === "chatgpt_tab_limit_reached";
   function answerSource(event) {
     const source = event?.response_source;
@@ -136,15 +138,15 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         }
       })}>{active ? <Square size={16} /> : <Play size={16} />}{active ? "Stop" : "Start"}</button>
     </div>
-    {!chatgptAllowed && (openRouter
-      ? <p className="alert">Lưu OpenRouter API key trong Settings để dùng Chat realtime.</p>
+    {!chatgptAllowed && (apiProvider
+      ? <p className="alert">Lưu {apiProvider.credentials} trong Settings để dùng Chat realtime.</p>
       : <SignedOutNotice openSettings={openSettings} />)}
     {!popup && <details className="chat-settings">
-      <summary><Settings2 size={14} /><strong>Tùy chọn Chat realtime</strong><span>{openRouter
-        ? "OpenRouter · " + state.openrouter_model
+      <summary><Settings2 size={14} /><strong>Tùy chọn Chat realtime</strong><span>{apiProvider
+        ? apiProvider.label + " · " + (state.llm_model || state.openrouter_model)
         : `Gợi ý ${powerLabel(config.power)} · Hỏi đáp ${powerLabel(config.reply_power)} · Tóm tắt ${powerLabel(config.summary_power)}`} · {config.interval} giây/lượt</span></summary>
       <ChatOptions value={config} onChange={patch => setConfig(old => ({ ...old, ...patch }))}
-        openRouter={openRouter}
+        apiProvider={apiProvider}
         attachmentsAllowed={attachmentsAllowed}
         prompts={prompts} managedContext
         editPrompt={() => setEditingPrompt(true)} scope="realtime" disabled={settingsLocked}>
@@ -153,8 +155,8 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       </ChatOptions>
       <RealtimePrompts config={config} onChange={patch => setConfig(old => ({ ...old, ...patch }))}
         api={api} post={post} disabled={settingsLocked} />
-      <p className="muted rt-help">{openRouter
-        ? "OpenRouter nhận bản ghi và câu hỏi dưới dạng văn bản. Tóm tắt tiếp tục cập nhật trong khi bạn hỏi đáp."
+      <p className="muted rt-help">{apiProvider
+        ? `${apiProvider.label} nhận bản ghi và câu hỏi dưới dạng văn bản. Tóm tắt tiếp tục cập nhật trong khi bạn hỏi đáp.`
         : "Power Gợi ý áp dụng cho lượt lấy gợi ý. Power Hỏi đáp áp dụng khi bấm một gợi ý hoặc gửi câu hỏi. Tóm tắt chạy trên tab riêng và tiếp tục cập nhật khi bạn hỏi đáp."} Bấm Stop và chờ dừng xong để chỉnh cài đặt.</p>
     </details>}
     {error && <div className="rt-error" role="alert">{error}<button onClick={() => setError("")}>Đóng</button></div>}
@@ -173,15 +175,16 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
           <div className="rt-lane-status"><strong>Gợi ý hành động</strong><small>{lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện"}</small></div>
           <div className="rt-action-buttons">{state.actions.map(item => <button key={item.id} title={item.prompt} disabled={!chatgptAllowed || actionsTabFull || busy || uploading} onClick={() => send(item.id)}>{item.label}</button>)}</div>
           {state.actions.length > 0 && answerSource(lastSuggestion)}
-          {!state.actions.length && <small className="muted">Gợi ý sẽ xuất hiện khi ChatGPT nhận transcript mới.</small>}
+          {!state.actions.length && <small className="muted">Gợi ý sẽ xuất hiện khi {providerLabel} nhận transcript mới.</small>}
         </div>
         <div className="chat-scroll scroll" ref={chatScroll}>
           {!chat.length && <p className="muted rt-empty">Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.</p>}
           {chat.map(event => <React.Fragment key={event.id}>
             <article className="message user"><div className="message-meta">Bạn · {stamp(event.created_at)}</div><p className="user-text">{event.question}</p>
               <AttachmentList cid={cid} files={attachments(event.files)} /></article>
-            <article className="message bot"><div className="message-meta">ChatGPT</div>
-              {event.answer ? <Md text={event.markdown ?? event.answer} /> : <p className="muted">{event.detail || (event.status === "queued" ? "Đã xếp hàng, chờ tab hỏi đáp sẵn sàng…" : "Đang chờ ChatGPT…")}</p>}
+            <article className="message bot"><div className="message-meta">{apiProviderInfo(event.response_source?.llm?.provider)?.label ??
+              (["queued", "working"].includes(event.status) ? providerLabel : "ChatGPT")}</div>
+              {event.answer ? <Md text={event.markdown ?? event.answer} /> : <p className="muted">{event.detail || (event.status === "queued" ? "Đã xếp hàng…" : `Đang chờ ${providerLabel}…`)}</p>}
               {answerSource(event)}
               {event.status === "done" && <div className="answer-actions">
                 {onBranch && event.answer.trim() && <button disabled={busy} onClick={() => action(() => onBranch(event.id))}>
@@ -197,7 +200,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         <div className="composer chat-composer">
           {attachmentsAllowed ? <AttachmentList cid={cid} files={files} disabled={busy || uploading}
             onRemove={file => setFiles(old => old.filter(item => item.path !== file.path))} /> :
-            openRouter ? <small className="muted">OpenRouter chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
+            apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
           <textarea ref={input} rows={1} aria-label="Câu hỏi Chat realtime" placeholder="Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng"
             disabled={!chatgptAllowed}
             value={message} onChange={e => setMessage(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}

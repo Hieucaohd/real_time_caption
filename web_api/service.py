@@ -12,7 +12,7 @@ from pathlib import Path
 
 from caption import chatgpt, chatgpt_dictation, livecaptions, paths, prompt_versions, vocab
 from caption.conversations import ConversationStore, ConversationTranscript
-from caption.settings import Settings
+from caption.settings import API_PROVIDERS, Settings
 from caption.shared_access import ProcessLock, capture_lock
 from caption.translation import Config, Translator, download_offline
 from caption.translation_store import TranslationStore
@@ -416,7 +416,7 @@ class Service:
                             result = self.save_vocab(result, settings, payload['_voca_collection_id'])
                             self.store.update_message_content(cid, mid, json.dumps(result, ensure_ascii=False))
                     else:
-                        label = 'OpenRouter · ' + target['model'] if target['provider'] == 'openrouter' else 'ChatGPT'
+                        label = f"{API_PROVIDERS[target['provider']]} · {target['model']}" if target['provider'] in API_PROVIDERS else 'ChatGPT'
                         self.store.add_message(cid, 'bot', label, result, kind=kind,
                                                response_tab_title=response_tab.get('title', ''), **response_source)
                         if kind == 'summary':
@@ -509,7 +509,7 @@ class Service:
 
     def prepare_request(self, cid, kind, payload, settings):
         transcript = self.transcript_for(cid)
-        api_provider = settings.llm_provider == 'openrouter'
+        api_provider = settings.llm_provider in API_PROVIDERS
         if payload.get('files'):
             settings.require_llm_attachments()
         allow_files = settings.llm_attachments_allowed
@@ -569,13 +569,14 @@ class Service:
                         prompt += '\n\n<lich_su_chat>\n' + prior.read_text(encoding='utf-8') + '\n</lich_su_chat>'
                 elif api_provider:
                     pairs, question = [], ''
+                    prefix = API_PROVIDERS[settings.llm_provider] + ' · '
                     for item in self.store.messages(cid):
                         if item.kind != 'chat':
                             continue
                         if item.role == 'user':
                             question = item.content
                         elif item.role == 'bot':
-                            if question and item.header.startswith('OpenRouter · ') and item.content:
+                            if question and item.header.startswith(prefix) and item.content:
                                 pairs.append((question, item.content))
                             question = ''
                     history_messages = llm.recent_messages(pairs)

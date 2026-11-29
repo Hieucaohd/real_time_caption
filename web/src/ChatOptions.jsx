@@ -18,14 +18,14 @@ export default function ChatOptions({
   saving = false,
   managedContext = false,
   attachmentsAllowed = true,
-  openRouter = false,
+  apiProvider = false,
   children,
 }) {
   const set = (key, next) => onChange({ [key]: next });
   const newTab = scope === "chat" && showNewChat && !!value.new_chat;
   return (
     <fieldset className="options chat-options" disabled={disabled}>
-      {!managedContext && !openRouter && <label className="field">
+      {!managedContext && !apiProvider && <label className="field">
         <span>ChatGPT tab</span>
         <div className="inline">
           <select
@@ -80,7 +80,7 @@ export default function ChatOptions({
           </button>
         </div>
       </label>
-      {!openRouter && (managedContext ? [
+      {!apiProvider && (managedContext ? [
         ["power", "Power · Gợi ý", "Suggestions Power"],
         ["reply_power", "Power · Hỏi đáp", "Reply Power"],
         ["summary_power", "Power · Tóm tắt", "Summary Power"],
@@ -102,7 +102,7 @@ export default function ChatOptions({
         <span>Số dòng transcript (0 = tất cả)</span>
         <input
           aria-label={scope + " transcript lines"}
-          disabled={!attachmentsAllowed && !openRouter}
+          disabled={!attachmentsAllowed && !apiProvider}
           type="number"
           min="0"
           max="1000000"
@@ -115,16 +115,16 @@ export default function ChatOptions({
         ["attach_history", "Đính kèm lịch sử chat"],
         ["screenshot", "Auto screenshot"],
         ["new_chat", "New ChatGPT chat"],
-      ].filter(([key]) => managedContext ? key === "screenshot" : key !== "new_chat" || (showNewChat && !openRouter)).map(([key, label]) => (
+      ].filter(([key]) => managedContext ? key === "screenshot" : key !== "new_chat" || (showNewChat && !apiProvider)).map(([key, label]) => (
         <label className="toggle" key={key}>
           <input
             type="checkbox"
-            checked={(attachmentsAllowed || key === "new_chat" || (openRouter && key !== "screenshot")) && !!value[key]}
-            disabled={!attachmentsAllowed && key !== "new_chat" && !(openRouter && key !== "screenshot")}
+            checked={(attachmentsAllowed || key === "new_chat" || (apiProvider && key !== "screenshot")) && !!value[key]}
+            disabled={!attachmentsAllowed && key !== "new_chat" && !(apiProvider && key !== "screenshot")}
             onChange={(e) => set(key, e.target.checked)}
           />
-          {openRouter && key === "attach_transcript" ? "Gửi transcript dạng văn bản" :
-            openRouter && key === "attach_history" ? "Gửi lịch sử dạng văn bản" : label}
+          {apiProvider && key === "attach_transcript" ? "Gửi transcript dạng văn bản" :
+            apiProvider && key === "attach_history" ? "Gửi lịch sử dạng văn bản" : label}
         </label>
       ))}
       {children}

@@ -23,7 +23,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, create_model, ConfigDict
 
 from caption import paths, prompt_versions, chatgpt, defaults
-from caption.settings import CHATGPT_PLANS, Settings
+from caption.settings import API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID, Settings
 from caption.shared_access import BusyError, capture_lock
 from caption.translation import ENGINES, LANGUAGES, Config, TranslationError
 from caption.translation_batch import batch_options
@@ -44,19 +44,22 @@ ROOT = paths.BUNDLE_DIR
 DIST = ROOT / 'web' / 'dist'
 SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbid', strict=True),
     web_theme=(Literal['light', 'dark'] | None, None),
-    **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items() if name != 'chatgpt_login_status'})
+    **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
+       if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
+                       'cloudflare_setup_complete', 'cloudflare_model')})
 
 
 class ChatGPTLoginCheck(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     chatgpt_plan: str | None = None
+    select_provider: bool = False
 
 
 def public_settings(settings, store):
     values = asdict(settings)
-    values.pop('openrouter_api_key')
-    return {**values, 'openrouter_key_saved': bool(settings.openrouter_api_key),
-            'web_theme': store.web_theme()}
+    for provider in API_PROVIDERS:
+        values[f'{provider}_key_saved'] = bool(values.pop(f'{provider}_api_key').strip())
+    return {**values, 'llm_allowed': settings.llm_allowed, 'web_theme': store.web_theme()}
 
 
 class ConversationInput(BaseModel):
@@ -328,8 +331,8 @@ def create_app(service=None):
 
     def save_settings(values, request):
         current = Settings.load()
-        previous_provider = current.llm_provider
-        previous_model = current.openrouter_model
+        previous_target = current.llm_target()
+        credential_changes = set()
         previous_google_model = current.translation_google_web_model
         if 'chatgpt_plan' in values and values['chatgpt_plan'] not in CHATGPT_PLANS:
             raise ValueError('Gói ChatGPT không hợp lệ.')
@@ -337,11 +340,22 @@ def create_app(service=None):
         if svc(request).capture['active'] and any(key in values and values[key] != getattr(current, key) for key in capture_keys):
             raise ValueError('Bấm Pause và chờ chốt transcript trước khi đổi nguồn.')
         theme = values.pop('web_theme', None)
-        if 'openrouter_api_key' in values:
-            key = values['openrouter_api_key'].strip()
-            if len(key) > 512 or any(char.isspace() or not char.isascii() for char in key):
-                raise ValueError('OpenRouter API key không hợp lệ.')
-            values['openrouter_api_key'] = key
+        for provider, label in API_PROVIDERS.items():
+            field = f'{provider}_api_key'
+            if field in values:
+                key = values[field].strip()
+                if len(key) > 512 or any(not '!' <= char <= '~' for char in key):
+                    raise ValueError(f'{label} API key không hợp lệ.')
+                values[field] = key
+                if key != getattr(current, field):
+                    credential_changes.add(provider)
+        if 'cloudflare_account_id' in values:
+            account_id = values['cloudflare_account_id'].strip()
+            if account_id and not CLOUDFLARE_ACCOUNT_ID.fullmatch(account_id):
+                raise ValueError('Cloudflare Account ID phải gồm 32 ký tự thập lục phân.')
+            values['cloudflare_account_id'] = account_id
+            if account_id != current.cloudflare_account_id:
+                credential_changes.add('cloudflare')
         if 'openrouter_model' in values:
             model = values['openrouter_model'].strip()
             if not model or len(model) > 200 or not re.fullmatch(r'[\w.-]+/[\w./:+-]+', model, flags=re.ASCII):
@@ -363,7 +377,7 @@ def create_app(service=None):
                 current.web_capture_source = 'windows'
         if current.translation_engine not in ENGINES:
             raise ValueError('Invalid translation engine.')
-        if current.llm_provider not in ('chatgpt', 'openrouter'):
+        if current.llm_provider not in ('chatgpt', *API_PROVIDERS):
             raise ValueError('Nhà cung cấp LLM không hợp lệ.')
         if current.translation_google_web_model not in ('', 'classic', 'advanced'):
             raise ValueError('Chọn mô hình Google Translate hợp lệ.')
@@ -371,9 +385,10 @@ def create_app(service=None):
             raise ValueError('Invalid translation view.')
         if not 8 <= current.overlay_font_size <= 96 or not 1 <= current.overlay_lines <= 10 or not .1 <= current.overlay_alpha <= 1:
             raise ValueError('Invalid overlay settings.')
+        if values.get('llm_provider') in API_PROVIDERS:
+            setattr(current, f'{current.llm_provider}_setup_complete', True)
         current.save()
-        if previous_provider != current.llm_provider or (current.llm_provider == 'openrouter'
-                and (previous_model != current.openrouter_model or not current.llm_allowed)):
+        if previous_target != current.llm_target() or current.llm_provider in credential_changes:
             svc(request).realtime_chat.stop()
         if 'chatgpt_login_status' in values and not current.chatgpt_allowed:
             svc(request).stop_chatgpt()
@@ -401,8 +416,11 @@ def create_app(service=None):
             if s.capture['active'] and current.translation_enabled:
                 s.send_google(force=True)
         saved = Settings.load()
-        if 'openrouter_api_key' in values and saved.openrouter_api_key != current.openrouter_api_key:
-            raise ValueError('Không ghi được OpenRouter API key vào cài đặt cục bộ.')
+        checked_fields = {'llm_provider', 'openrouter_api_key', 'cloudflare_api_key', 'cloudflare_account_id'} & values.keys()
+        if 'llm_provider' in values and current.llm_provider in API_PROVIDERS:
+            checked_fields.add(f'{current.llm_provider}_setup_complete')
+        if any(getattr(saved, field) != getattr(current, field) for field in checked_fields):
+            raise ValueError('Không lưu được cấu hình hỏi đáp vào cài đặt cục bộ. Hãy thử lại.')
         return public_settings(saved, svc(request).store)
 
     @app.get('/api/openrouter/models')
@@ -429,6 +447,8 @@ def create_app(service=None):
         values = {'chatgpt_login_status': status}
         if plan is not None:
             values['chatgpt_plan'] = plan
+        if body.select_provider:
+            values['llm_provider'] = 'chatgpt'
         with svc(request).lock:
             settings = save_settings(values, request)
         return {'status': status, 'detail': detail, 'settings': settings}

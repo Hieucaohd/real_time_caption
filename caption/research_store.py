@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .shared_access import process_alive, BusyError
+from .settings import API_PROVIDERS
 from . import defaults as release_defaults
 
 log = logging.getLogger(__name__)
@@ -243,8 +244,12 @@ class ResearchStore:
         if not source or not source.content.strip() or source.header.startswith('Error'):
             raise ValueError('Choose a completed Chat answer to start a research tree.')
         question = next((m.content for m in reversed(messages) if m.id < mid and m.role == 'user' and m.kind == 'chat'), 'Explore this answer')
-        label = 'OpenRouter · '
-        config = {'llm': {'provider': 'openrouter', 'model': source.header[len(label):]}} if source.header.startswith(label) else {}
+        config = {}
+        for provider, label in API_PROVIDERS.items():
+            prefix = label + ' · '
+            if source.header.startswith(prefix):
+                config['llm'] = {'provider': provider, 'model': source.header[len(prefix):]}
+                break
         nid, stamp = uuid.uuid4().hex, now()
         with self.conversations._connect() as db:
             db.execute('''INSERT OR IGNORE INTO research_nodes
@@ -267,7 +272,11 @@ class ResearchStore:
             title = (question.strip() or 'Câu trả lời Chat realtime').splitlines()[0][:100]
             source = json.loads(event['response_source'])
             target = source.get('llm')
-            config = {'llm': target} if isinstance(target, dict) and target.get('provider') == 'openrouter' else {}
+            config = {}
+            if isinstance(target, dict):
+                provider, model = target.get('provider'), target.get('model')
+                if isinstance(provider, str) and provider in API_PROVIDERS and isinstance(model, str):
+                    config['llm'] = {'provider': provider, 'model': model}
             metadata = tuple(value if isinstance(value, str) else '' for value in
                              (source.get(key) for key in ('response_tab_title', 'response_conversation_url',
                                                           'response_turn_id', 'response_message_id')))

@@ -1,4 +1,4 @@
-"""OpenRouter routing, text contexts and local key handling."""
+"""API provider routing, text contexts and local key handling."""
 import asyncio
 import json
 import time
@@ -7,31 +7,59 @@ from unittest.mock import patch
 
 import httpx
 import test_web_api as fixtures
-from caption.settings import DEFAULT_OPENROUTER_MODEL, Settings
+from caption.settings import API_PROVIDERS, DEFAULT_CLOUDFLARE_MODEL, DEFAULT_OPENROUTER_MODEL, Settings
 from web_api import llm
 
 
-class OpenRouterTests(unittest.TestCase):
+class TextProviderCases:
     setUp = fixtures.WebApiTests.setUp
     tearDown = fixtures.WebApiTests.tearDown
     post = fixtures.WebApiTests.post
     wait_job = fixtures.WebApiTests.wait_job
 
+    def test_setup_saves_provider_without_credentials_even_when_it_is_the_release_default(self):
+        from caption import settings
+        settings.SETTINGS_PATH.write_text('{}', encoding='utf-8')
+        original_get = settings.defaults.get
+
+        def release_default(section, key=None):
+            return self.provider if (section, key) == ('settings', 'llm_provider') else original_get(section, key)
+
+        with patch.object(settings.defaults, 'get', side_effect=release_default):
+            flag = f'{self.provider}_setup_complete'
+            self.assertFalse(getattr(Settings.load(), flag))
+            response = self.client.patch('/api/settings', headers=self.headers, json={'llm_provider': self.provider})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()[flag])
+            self.assertFalse(response.json()['llm_allowed'])
+            self.assertFalse(response.json()[f'{self.provider}_key_saved'])
+            self.assertTrue(getattr(Settings.load(), flag))
+            result = self.post(f'/api/conversations/{self.cid}/jobs', {'kind': 'chat', 'message': 'Test'})
+            self.assertEqual(result.status_code, 400)
+
+            settings.SETTINGS_PATH.write_text('{}', encoding='utf-8')
+            with patch('caption.chatgpt.require_browser_login'):
+                selected = self.post('/api/chatgpt/login-status', {'chatgpt_plan': 'plus', 'select_provider': True})
+            self.assertEqual(selected.status_code, 200, selected.text)
+            self.assertEqual(selected.json()['settings']['llm_provider'], 'chatgpt')
+
     def enable(self):
+        field = f'{self.provider}_api_key'
         saved = self.client.patch('/api/settings', headers=self.headers, json={
-            'llm_provider': 'openrouter', 'openrouter_api_key': 'dummy-key',
+            'llm_provider': self.provider, field: 'dummy-key', **self.account,
         })
         self.assertEqual(saved.status_code, 200, saved.text)
-        self.assertTrue(saved.json()['openrouter_key_saved'])
-        self.assertNotIn('openrouter_api_key', saved.json())
+        self.assertTrue(saved.json()['llm_allowed'])
+        self.assertTrue(saved.json()[f'{self.provider}_key_saved'])
+        self.assertNotIn(field, saved.json())
         self.assertNotIn('dummy-key', self.client.get('/api/bootstrap').text)
         invalid = self.client.patch('/api/settings', headers=self.headers, json={
-            'llm_provider': 123, 'openrouter_api_key': 'invalid-input-secret',
+            'llm_provider': 123, field: 'invalid-input-secret',
         })
         self.assertEqual(invalid.status_code, 422)
         self.assertNotIn('invalid-input-secret', invalid.text)
         settings = Settings.load()
-        self.assertEqual(settings.openrouter_api_key, 'dummy-key')
+        self.assertEqual(getattr(settings, field), 'dummy-key')
         settings.chatgpt_login_status = 'signed_out'
         settings.save()
 
@@ -41,7 +69,17 @@ class OpenRouterTests(unittest.TestCase):
             if result := get():
                 return result
             time.sleep(.02)
-        self.fail('OpenRouter worker did not finish')
+        self.fail('API provider worker did not finish')
+
+    def fake_inference(self, complete):
+        if self.provider == 'openrouter':
+            return patch('web_api.llm._completion', side_effect=complete)
+
+        async def cloudflare(account_id, key, model, messages, partial):
+            self.assertEqual(account_id, self.account['cloudflare_account_id'])
+            return await complete(key, model, messages, partial)
+
+        return patch('web_api.llm._cloudflare_completion', side_effect=cloudflare)
 
     def test_three_jobs_and_research_use_only_text_and_save_answers(self):
         self.enable()
@@ -51,7 +89,7 @@ class OpenRouterTests(unittest.TestCase):
         received = []
 
         async def complete(key, model, messages, partial):
-            self.assertEqual((key, model), ('dummy-key', DEFAULT_OPENROUTER_MODEL))
+            self.assertEqual((key, model), ('dummy-key', self.model))
             self.assertTrue(all(isinstance(item['content'], str) for item in messages))
             prompt = messages[-1]['content']
             received.append(prompt)
@@ -59,8 +97,8 @@ class OpenRouterTests(unittest.TestCase):
                 return '[{"word":"ecosystem","translation":"hệ sinh thái"}]'
             return '**Text answer**'
 
-        with patch('web_api.llm._completion', side_effect=complete), patch(
-                'caption.chatgpt.ask', side_effect=AssertionError('OpenRouter must not use Chrome')):
+        with self.fake_inference(complete), patch(
+                'caption.chatgpt.ask', side_effect=AssertionError('API provider must not use Chrome')):
             for kind, message in [('chat', 'Question'), ('summary', ''), ('vocab', 'ecosystem')]:
                 job = self.post(base + '/jobs', {'kind': kind, 'message': message, 'screenshot': True, 'new_chat': True})
                 self.assertEqual(job.status_code, 200, job.text)
@@ -68,7 +106,7 @@ class OpenRouterTests(unittest.TestCase):
                 self.assertEqual(result['status'], 'done', result['error'])
             self.assertIn('A text-only transcript', received[1])
             chat = next(m for m in self.service.store.messages(self.cid) if m.kind == 'chat' and m.role == 'bot')
-            self.assertEqual(chat.header, 'OpenRouter · ' + DEFAULT_OPENROUTER_MODEL)
+            self.assertEqual(chat.header, f'{API_PROVIDERS[self.provider]} · {self.model}')
             self.assertFalse(chat.response_conversation_url)
             root = self.service.research.store.import_answer(self.cid, chat.id)
             parent = base + '/research/' + root['id']
@@ -80,7 +118,7 @@ class OpenRouterTests(unittest.TestCase):
             nid = result.json()[0]['id']
             self.until(lambda: self.service.research.store.get(self.cid, nid)['status'] == 'done')
             node = self.service.research.store.get(self.cid, nid, private=True)
-            self.assertEqual(node['config']['llm']['model'], DEFAULT_OPENROUTER_MODEL)
+            self.assertEqual(node['config']['llm']['model'], self.model)
             self.assertFalse(node['request']['attachments'])
             self.assertIn('Đoạn được chọn', received[-1])
             self.assertIn('Text answer', received[-1])
@@ -94,7 +132,7 @@ class OpenRouterTests(unittest.TestCase):
                                         files={'file': ('lesson.zip', exported.content)})
             self.assertEqual(restored.status_code, 200, restored.text)
             imported = self.service.research.store.list(restored.json()['id'])
-            self.assertTrue(all(item['config']['llm']['provider'] == 'openrouter' for item in imported))
+            self.assertTrue(all(item['config']['llm']['provider'] == self.provider for item in imported))
 
     def test_realtime_uses_two_text_lanes_without_opening_chrome(self):
         self.enable()
@@ -110,7 +148,7 @@ class OpenRouterTests(unittest.TestCase):
                 return '{"actions":[{"label":"Explain","prompt":"Explain this"}]}'
             return 'Realtime answer'
 
-        with patch('web_api.llm._completion', side_effect=complete), patch(
+        with self.fake_inference(complete), patch(
                 'caption.chatgpt.list_chrome_chatgpt_tabs', side_effect=AssertionError('Unexpected Chrome scan')):
             started = self.post(base + '/start')
             self.assertEqual(started.status_code, 200, started.text)
@@ -122,7 +160,37 @@ class OpenRouterTests(unittest.TestCase):
             self.until(lambda: any(e['kind'] == 'chat' and e['status'] == 'done' for e in rt.store.history(self.cid)))
             self.post(base + '/stop')
         self.assertFalse(rt.store.settings(self.cid, rt.defaults())[1]['actions'])
-        self.assertTrue(rt.store.settings(self.cid, rt.defaults(), provider='openrouter')[1]['actions'])
+        for provider in API_PROVIDERS:
+            self.assertEqual(bool(rt.store.settings(self.cid, rt.defaults(), provider=provider)[1]['actions']),
+                             provider == self.provider)
+
+
+class OpenRouterTests(TextProviderCases, unittest.TestCase):
+    provider = 'openrouter'
+    model = DEFAULT_OPENROUTER_MODEL
+    account = {}
+
+
+class CloudflareTests(TextProviderCases, unittest.TestCase):
+    provider = 'cloudflare'
+    model = DEFAULT_CLOUDFLARE_MODEL
+    account = {'cloudflare_account_id': '0123456789abcdef' * 2}
+
+    def test_cloudflare_requires_both_credentials_and_disallows_invalid_account(self):
+        def save(values):
+            return self.client.patch('/api/settings', headers=self.headers, json=values)
+
+        first = save({'llm_provider': 'cloudflare', **self.account})
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertFalse(first.json()['llm_allowed'])
+        rejected = save({'cloudflare_account_id': 'bad-account', 'cloudflare_api_key': 'never-echo-this'})
+        self.assertEqual(rejected.status_code, 400)
+        self.assertNotIn('never-echo-this', rejected.text)
+        self.assertFalse(Settings.load().cloudflare_api_key)
+        ready = save({'cloudflare_api_key': 'dummy-key'})
+        self.assertEqual(ready.status_code, 200, ready.text)
+        self.assertTrue(ready.json()['llm_allowed'])
+        self.assertFalse(save({'cloudflare_account_id': ''}).json()['llm_allowed'])
 
 
 class OpenRouterTransportTests(unittest.TestCase):
@@ -142,3 +210,24 @@ class OpenRouterTransportTests(unittest.TestCase):
             answer = asyncio.run(llm._completion('dummy-key', DEFAULT_OPENROUTER_MODEL,
                 [{'role': 'user', 'content': 'Plain text'}], None))
         self.assertEqual(answer, 'Answer')
+
+    def test_cloudflare_streaming_sends_gemma_with_local_credentials(self):
+        account = CloudflareTests.account['cloudflare_account_id']
+        partials = []
+
+        def respond(request):
+            self.assertEqual(str(request.url), f'{llm.CLOUDFLARE_URL}/{account}/ai/v1/chat/completions')
+            self.assertEqual(request.headers['authorization'], 'Bearer dummy-key')
+            self.assertEqual(json.loads(request.content), {
+                'model': DEFAULT_CLOUDFLARE_MODEL, 'stream': True,
+                'messages': [{'role': 'user', 'content': 'Plain text'}],
+            })
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Answer"}}]}\n\ndata: [DONE]\n\n')
+
+        client = httpx.AsyncClient
+        settings = Settings(llm_provider='cloudflare', cloudflare_api_key='dummy-key', cloudflare_account_id=account)
+        with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
+                   client(transport=httpx.MockTransport(respond), **options)):
+            answer = llm.ask(settings, settings.llm_target(), 'Plain text', [], lambda _: None, on_partial=partials.append)
+        self.assertEqual(answer, 'Answer')
+        self.assertEqual(partials, ['Answer'])

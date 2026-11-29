@@ -4,7 +4,8 @@ import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
 import AttachmentList from "./AttachmentList";
-import ChatGPTProfileDialog, { ChatGPTPlanField, FreeAttachmentNotice, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
+import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
+import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -98,7 +99,7 @@ async function api(path, options = {}, raw = false) {
   return raw ? response : response.json();
 }
 const post = (path, body = {}) => api(path, { method: "POST", body });
-const chatgptTabs = new Set(["chat", "summary", "research", "vocab"]);
+const llmTabs = new Set(["chat", "summary", "research", "vocab", "realtime"]);
 const tabs = [
   ["transcript", FileText, "Transcript"],
   ["chat", MessageSquare, "Chat"],
@@ -158,16 +159,22 @@ const stamp = (text) =>
 function App() {
   const [boot, setBoot] = useState(null),
     [detail, setDetail] = useState(null);
+  const settings = boot?.settings || {};
+  const apiProvider = apiProviderInfo(settings.llm_provider);
+  const apiProviderLocked = apiProvider && !(settings.llm_allowed ?? settings.openrouter_key_saved);
+  const apiModel = settings[`${settings.llm_provider}_model`];
+  const settingsRevision = useRef(0);
   const [cid, setCid] = useState(
     localStorage.getItem("rtc-conversation") || "",
   );
   const cidRef = useRef(cid);
   const uiInitialized = useRef(false);
   cidRef.current = cid;
-  const [tab, setTab] = useState("transcript"),
+  const [selectedTab, setTab] = useState("transcript"),
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const tab = apiProviderLocked && llmTabs.has(selectedTab) ? "transcript" : selectedTab;
   const [settingsOpen, setSettingsOpen] = useState(false),
     [promptKind, setPromptKind] = useState(null);
   const [conversationDialog, setConversationDialog] = useState(null);
@@ -224,14 +231,15 @@ function App() {
   const captureError = boot?.capture?.error || (boot?.translation_error ? `Dịch: ${boot.translation_error} Transcript vẫn được thu bình thường khi đang ghi.` : "");
   useEffect(() => { setDismissedCaptureError(""); }, [captureError, boot?.capture?.conversation_id]);
   const visibleError = error || (captureError !== dismissedCaptureError ? captureError : "");
-  const settings = boot?.settings || {},
-    active = boot?.capture?.active;
+  const active = boot?.capture?.active;
   const needsChatGPTProfile = !settings.chatgpt_plan || !settings.chatgpt_login_status;
+  const needsLLMSetup = apiProvider
+    ? settings[`${settings.llm_provider}_setup_complete`] === false
+    : needsChatGPTProfile;
   const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
-  const openRouter = settings.llm_provider === "openrouter";
-  const llmAllowed = openRouter ? !!settings.openrouter_key_saved : chatgptAllowed;
-  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed && !openRouter;
-  const attachmentsAllowed = !openRouter && chatgptAllowed && settings.chatgpt_plan !== "free";
+  const llmAllowed = apiProvider ? !apiProviderLocked : chatgptAllowed;
+  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed && !apiProvider;
+  const attachmentsAllowed = !apiProvider && chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
   const chatConfig = chatDraft || chatPreferences(settings);
@@ -300,6 +308,7 @@ function App() {
     setResearchFocus(null);
   }
   async function refresh() {
+    const revision = settingsRevision.current;
     const data = await api("/bootstrap");
     if (!uiInitialized.current && data.ui_defaults) {
       uiInitialized.current = true;
@@ -308,7 +317,7 @@ function App() {
       setReadingFocus(data.ui_defaults.reading_focus);
       setFollow(data.ui_defaults.transcript_auto_scroll);
     }
-    setBoot(data);
+    setBoot((old) => old && revision !== settingsRevision.current ? { ...data, settings: old.settings } : data);
     let selected = cidRef.current;
     if (!data.conversations.some((c) => c.id === selected)) {
       selected = data.conversations[0]?.id || "";
@@ -405,11 +414,15 @@ function App() {
   }
   async function changeSettings(values) {
     const updated = await api("/settings", { method: "PATCH", body: values });
+    settingsRevision.current += 1;
     setBoot((old) => ({ ...old, settings: updated }));
     return updated;
   }
-  async function scanChatGPTLogin(plan) {
-    const result = await post("/chatgpt/login-status", plan ? { chatgpt_plan: plan } : {});
+  async function scanChatGPTLogin(plan, selectProvider = false) {
+    const values = plan ? { chatgpt_plan: plan } : {};
+    if (selectProvider) values.select_provider = true;
+    const result = await post("/chatgpt/login-status", values);
+    settingsRevision.current += 1;
     setBoot((old) => ({ ...old, settings: result.settings }));
     return result;
   }
@@ -472,7 +485,7 @@ function App() {
     finally { transferRef.current = false; setTransferring(""); }
   }
   async function scanTabs({ ensure = false, beforeOpen } = {}) {
-    if (openRouter) return [];
+    if (apiProvider) return [];
     if (!chatgptAllowed) return "Đăng nhập ChatGPT rồi cập nhật Settings.";
     tabLoads.current += 1;
     setLoadingTabs(true);
@@ -620,8 +633,8 @@ function App() {
   }
   async function submit(kind) {
     if (!llmAllowed) return;
-    if (!openRouter && kind === "chat" && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab)) return;
-    if (!openRouter && kind === "summary" && !summaryConfig.selected_tab) {
+    if (!apiProvider && kind === "chat" && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab)) return;
+    if (!apiProvider && kind === "summary" && !summaryConfig.selected_tab) {
       setError("Chọn tab ChatGPT trước khi tóm tắt.");
       return;
     }
@@ -658,7 +671,7 @@ function App() {
   function answerActions(m) {
     return (
       <div className="answer-actions">
-        {m.kind === "chat" && !m.header?.startsWith("OpenRouter · ") && <RecopyAnswer key={m.id} disabled={!chatgptAllowed} onCopy={async () => {
+        {m.kind === "chat" && !isApiAnswer(m.header) && <RecopyAnswer key={m.id} disabled={!chatgptAllowed} onCopy={async () => {
           await post(`/conversations/${cid}/answers/${m.id}/recopy`);
           await refresh();
         }} />}
@@ -694,7 +707,7 @@ function App() {
     if (kind === "chat")
       return (
         <ChatOptions
-          openRouter={openRouter}
+          apiProvider={apiProvider}
           attachmentsAllowed={attachmentsAllowed}
           value={chatConfig}
           onChange={(patch) => {
@@ -723,7 +736,7 @@ function App() {
       );
     return (
       <fieldset className="options chat-options" disabled={savingSummary}>
-        {!openRouter && <Field label="ChatGPT tab">
+        {!apiProvider && <Field label="ChatGPT tab">
           <div className="inline">
             <select
               aria-label={kind + " ChatGPT tab"}
@@ -771,7 +784,7 @@ function App() {
             />
           </div>
         </Field>
-        {!openRouter && <Field label="Power">
+        {!apiProvider && <Field label="Power">
           <select
             aria-label="summary Power"
             value={summaryConfig.power}
@@ -800,7 +813,7 @@ function App() {
             checked={summaryConfig.attach_transcript}
             onChange={(v) => setSummaryOption("attach_transcript", v)}
           />
-          {!openRouter && <Toggle
+          {!apiProvider && <Toggle
             label="New ChatGPT chat"
             checked={summaryConfig.new_chat}
             onChange={(v) => setSummaryOption("new_chat", v)}
@@ -1004,6 +1017,7 @@ function App() {
             <button
               key={key}
               className={key === tab ? "active" : ""}
+              disabled={apiProviderLocked && llmTabs.has(key)}
               onClick={() => {
                 if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
                 else setTab(key);
@@ -1014,16 +1028,19 @@ function App() {
             </button>
           ))}
         </nav>
-        {tab === "chat" && !openRouter && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
+        {tab === "chat" && !apiProvider && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
           <div role="status" className="alert">
             {chatTabWarning}
             <button onClick={() => setChatTabWarning("")} aria-label="Đóng thông báo tab ChatGPT"><X size={16} /></button>
           </div>
         )}
-        {!llmAllowed && chatgptTabs.has(tab) && (openRouter
-          ? <p className="alert">Lưu OpenRouter API key trong <button onClick={() => setSettingsOpen(true)}>Settings</button> để gửi câu hỏi.</p>
-          : <SignedOutNotice openSettings={() => setSettingsOpen(true)} />)}
-        {busyJob?.kind === "research" && tab !== "research" && (
+        {apiProviderLocked && !needsLLMSetup && <div className="alert" role="status">
+          Các tab hỏi đáp đang khóa. Lưu {apiProvider.credentials} để mở lại.
+          <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
+        </div>}
+        {!apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" &&
+          <SignedOutNotice openSettings={() => setSettingsOpen(true)} />}
+        {!apiProviderLocked && busyJob?.kind === "research" && tab !== "research" && (
           <div className="research-notice">
             Đang trả lời một nhánh nghiên cứu.{" "}
             <button
@@ -1163,7 +1180,7 @@ function App() {
                         )?.title
                       }
                     >
-                      {openRouter ? "OpenRouter · " + settings.openrouter_model : chatConfig.new_chat ? "Mở tab ChatGPT mới khi gửi" : chromeTabs.find(
+                      {apiProvider ? apiProvider.label + " · " + apiModel : chatConfig.new_chat ? "Mở tab ChatGPT mới khi gửi" : chromeTabs.find(
                         (t) => t.key === chatSelectedTab,
                       )?.title || chatConfig.selected_tab_title ||
                         (preparingChatTab
@@ -1175,7 +1192,7 @@ function App() {
                     >
                       {chatConfig.prompt || boot.prompts.chat?.at(-1)}
                     </span>
-                    {!openRouter && chatConfig.new_chat && <b className="new-chat-indicator">Chat mới</b>}
+                    {!apiProvider && chatConfig.new_chat && <b className="new-chat-indicator">Chat mới</b>}
                     <ChevronRight size={14} className="settings-chevron" />
                   </summary>
                   {options("chat")}
@@ -1185,7 +1202,7 @@ function App() {
                     <Empty
                       icon={MessageSquare}
                       title="Hỏi sâu hơn về nội dung"
-                      text={openRouter ? "Gửi câu hỏi và transcript dạng văn bản tới OpenRouter." : "Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh."}
+                      text={apiProvider ? `Gửi câu hỏi và transcript dạng văn bản tới ${apiProvider.label}.` : "Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh."}
                     />
                   )}
                   {messages
@@ -1202,7 +1219,7 @@ function App() {
                           <p className="user-text">{m.content}</p>
                         )}
                         <Attachments message={m} cid={cid} />
-                        {m.role === "bot" && !m.header?.startsWith("OpenRouter · ") && <ResponseSource response={m} chatgptAllowed={chatgptAllowed} onSave={async (values) => {
+                        {m.role === "bot" && !isApiAnswer(m.header) && <ResponseSource response={m} chatgptAllowed={chatgptAllowed} onSave={async (values) => {
                           await api(`/conversations/${cid}/answers/${m.id}/source`, { method: "PUT", body: values });
                           await refresh();
                         }} />}
@@ -1226,7 +1243,7 @@ function App() {
                 <div className="composer chat-composer">
                   {attachmentsAllowed ? <AttachmentList files={files} cid={cid}
                     onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
-                    : openRouter ? <small className="muted">OpenRouter chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
+                    : apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
                   <textarea
                     ref={messageInput}
                     rows={1}
@@ -1294,7 +1311,7 @@ function App() {
                     <Button
                       className="primary"
                       icon={Send}
-                      disabled={!llmAllowed || !message.trim() || !!busyJob || uploading || (!openRouter && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab))}
+                      disabled={!llmAllowed || !message.trim() || !!busyJob || uploading || (!apiProvider && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab))}
                       onClick={() => submit("chat")}
                     >
                       {uploading ? "Uploading…" : "Send"}
@@ -1578,13 +1595,13 @@ function App() {
                     onChange={(e) => setWords(e.target.value)}
                   />
                   <div className="inline">
-                    {!openRouter && <Toggle
+                    {!apiProvider && <Toggle
                       label="New ChatGPT chat"
                       checked={vocabConfig.new_chat}
                       onChange={(value) => setVocabOption("new_chat", value)}
                       disabled={savingVocab}
                     />}
-                    {!openRouter && <Field label="Power">
+                    {!apiProvider && <Field label="Power">
                       <select
                         aria-label="vocab Power"
                         value={vocabConfig.power}
@@ -1750,11 +1767,13 @@ function App() {
           }
           refresh().catch((e) => setError(e.message));
         }} />}
-      {needsChatGPTProfile && !openRouter && !settingsOpen && <ChatGPTProfileDialog settings={settings} openSettings={() => setSettingsOpen(true)} setup={async plan => {
-        const result = await scanChatGPTLogin(plan);
-        if (result.status === "unknown") setError(result.detail);
-        else setNotice(`${loginStatusLabel(result.status)} ChatGPT trên Chrome.`);
-      }} />}
+      {needsLLMSetup && !settingsOpen && <LLMSetupDialog settings={settings}
+        setupChatGPT={async plan => {
+          const result = await scanChatGPTLogin(plan, !!apiProvider);
+          if (result.status === "unknown") setError(result.detail);
+          else setNotice(`${loginStatusLabel(result.status)} ChatGPT trên Chrome.`);
+        }}
+        setupApiProvider={changeSettings} />}
       {settingsOpen && (
         <SettingsModal
           settings={settings}
@@ -1808,6 +1827,8 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
   const [draft, setDraft] = useState({ ...settings });
   const [routerKey, setRouterKey] = useState("");
   const [removeRouterKey, setRemoveRouterKey] = useState(false);
+  const [cloudflareKey, setCloudflareKey] = useState("");
+  const [removeCloudflareKey, setRemoveCloudflareKey] = useState(false);
   const [routerModels, setRouterModels] = useState([]);
   const [loadingModels, setLoadingModels] = useState(false), [modelsError, setModelsError] = useState("");
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState("");
@@ -1843,8 +1864,9 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
     setSaveError("");
     try {
       const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
-        key !== "openrouter_key_saved" && value !== baseline.current[key] && (key !== "web_capture_source" || chatgptAllowed)));
+        !key.endsWith("_key_saved") && value !== baseline.current[key] && (key !== "web_capture_source" || chatgptAllowed)));
       if (routerKey.trim() || removeRouterKey) changes.openrouter_api_key = removeRouterKey ? "" : routerKey.trim();
+      if (cloudflareKey.trim() || removeCloudflareKey) changes.cloudflare_api_key = removeCloudflareKey ? "" : cloudflareKey.trim();
       await save(changes);
     } catch (err) {
       setSaveError(err.message);
@@ -1875,13 +1897,8 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
         </div>
         <div className="modal-body">
           <h3>Nhà cung cấp LLM</h3>
-          <Field label="Cách gửi câu hỏi">
-            <select aria-label="Cách gửi câu hỏi" value={draft.llm_provider || "chatgpt"}
-              disabled={saving} onChange={(e) => set("llm_provider", e.target.value)}>
-              <option value="chatgpt">Tab ChatGPT trên Chrome</option>
-              <option value="openrouter">OpenRouter API</option>
-            </select>
-          </Field>
+          <LLMProviderField provider={draft.llm_provider || "chatgpt"} disabled={saving}
+            setProvider={(value) => set("llm_provider", value)} />
           {draft.llm_provider === "openrouter" && <>
             <div className="form-grid">
               <Field label="OpenRouter API key">
@@ -1908,6 +1925,25 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
               disabled={saving} onChange={(remove) => { setRemoveRouterKey(remove); if (remove) setRouterKey(""); }} />}
             <p className="muted">OpenRouter chỉ nhận văn bản. File, ảnh và chụp màn hình bị tắt khi dùng API.</p>
             {modelsError && <p role="status">{modelsError}</p>}
+          </>}
+          {draft.llm_provider === "cloudflare" && <>
+            <p className="muted">Gemma 4 26B A4B · {settings.cloudflare_model}</p>
+            <div className="form-grid">
+              <Field label="Cloudflare Account ID">
+                <input aria-label="Cloudflare Account ID" autoComplete="off" spellCheck={false} maxLength={32}
+                  value={draft.cloudflare_account_id ?? ""} disabled={saving}
+                  onChange={e => set("cloudflare_account_id", e.target.value)} />
+              </Field>
+              <Field label="Cloudflare API key">
+                <input aria-label="Cloudflare API key" type="password" autoComplete="new-password" maxLength={512}
+                  value={cloudflareKey} disabled={saving}
+                  placeholder={settings.cloudflare_key_saved ? "Đã lưu khóa · nhập để thay" : "Nhập API key"}
+                  onChange={e => { setCloudflareKey(e.target.value); setRemoveCloudflareKey(false); }} />
+              </Field>
+            </div>
+            {settings.cloudflare_key_saved && <Toggle label="Xóa Cloudflare API key đã lưu" checked={removeCloudflareKey}
+              disabled={saving} onChange={remove => { setRemoveCloudflareKey(remove); if (remove) setCloudflareKey(""); }} />}
+            <p className="muted">Cloudflare Workers AI chỉ nhận văn bản trong app. Lưu cả Account ID và API key để sử dụng các tab hỏi đáp.</p>
           </>}
           <h3>Tài khoản ChatGPT</h3>
           <div className="form-grid">

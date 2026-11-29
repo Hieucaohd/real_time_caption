@@ -9,7 +9,7 @@ import uuid
 from collections import deque
 
 from caption import chatgpt, prompt_versions, defaults
-from caption.settings import Settings
+from caption.settings import API_PROVIDERS, Settings
 from caption.shared_access import BusyError
 from .realtime_chat_store import RealtimeChatStore, transcript_delta
 from . import llm
@@ -146,7 +146,8 @@ class RealtimeChat:
         with self.lock:
             return dict(config=config, auto_scroll=config['auto_scroll'], running=self.active == cid, preparing=self.preparing,
                 settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.llm_allowed,
-                llm_provider=settings.llm_provider, openrouter_model=settings.openrouter_model,
+                llm_provider=settings.llm_provider, llm_model=settings.llm_target()['model'],
+                openrouter_model=settings.openrouter_model,
                 attachments_allowed=settings.llm_attachments_allowed,
                 free_plan=settings.llm_provider == 'chatgpt' and settings.chatgpt_plan == 'free',
                 lanes={lane: dict(self.runtime.get((cid, lane), {})) for lane in self.busy},
@@ -252,7 +253,7 @@ class RealtimeChat:
             Settings.load().require_llm(target)
             if self.preparing or sum(task['cid'] != cid for task in self.manual) >= 20:
                 raise BusyError('Đang chuẩn bị tab hoặc hàng đợi đã đầy.')
-            if target['provider'] == 'openrouter':
+            if target['provider'] in API_PROVIDERS:
                 self.store.save(cid, config)
             eid = self.store.create(cid, 'chat', message.strip(), files)
             # User requests supersede work on the shared suggestions/reply tab.
@@ -310,8 +311,8 @@ class RealtimeChat:
             settings = Settings.load()
             target = task.get('target') or settings.llm_target()
             settings.require_llm(target)
-            api_provider = target['provider'] == 'openrouter'
-            provider_label = 'OpenRouter' if api_provider else 'ChatGPT'
+            api_provider = target['provider'] in API_PROVIDERS
+            provider_label = API_PROVIDERS.get(target['provider'], 'ChatGPT')
             if api_provider:
                 response_source['llm'] = target
             transcript = self.service.transcript_for(cid)
@@ -346,7 +347,7 @@ class RealtimeChat:
                 if api_provider:
                     history = llm.recent_messages([(event['question'], event['answer']) for event in self.store.history(cid)
                         if event['kind'] == 'chat' and event['status'] == 'done'
-                        and event['response_source'].get('llm', {}).get('provider') == 'openrouter'])
+                        and event['response_source'].get('llm', {}).get('provider') == target['provider']])
             else:
                 prompt = config.get(lane + '_prompt') or defaults.get('realtime_chat', lane + '_prompt')
                 eid = self.store.create(cid, task['kind'])

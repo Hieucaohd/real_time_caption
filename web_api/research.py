@@ -35,7 +35,7 @@ class Research:
             settings = Settings.load()
             settings.require_llm()
             target = settings.llm_target()
-            api_provider = target['provider'] == 'openrouter'
+            api_provider = target['provider'] != 'chatgpt'
             if payload.get('files'):
                 settings.require_llm_attachments()
             config = dict(selected_tab=settings.chatgpt_selected_tab,

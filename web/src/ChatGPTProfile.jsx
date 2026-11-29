@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { apiProviderInfo } from "./llmProviders";
 
 const plans = [
   ["free", "Free"], ["go", "Go"], ["plus", "Plus"], ["pro", "Pro"],
@@ -33,37 +34,86 @@ export function ChatGPTPlanField({ plan, setPlan, disabled }) {
   </label>;
 }
 
-export default function ChatGPTProfileDialog({ settings, setup, openSettings }) {
+export function LLMProviderField({ provider, setProvider, disabled }) {
+  return <label className="field">
+    <span>Cách gửi câu hỏi</span>
+    <select aria-label="Cách gửi câu hỏi" value={provider} onChange={e => setProvider(e.target.value)} disabled={disabled}>
+      <option value="chatgpt">Tab ChatGPT trên Chrome</option>
+      <option value="openrouter">OpenRouter API</option>
+      <option value="cloudflare">Cloudflare Workers AI</option>
+    </select>
+  </label>;
+}
+
+export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvider }) {
   const dialog = useRef(null);
+  const [provider, setProvider] = useState(settings.llm_provider || "chatgpt");
   const [plan, setPlan] = useState(settings.chatgpt_plan || "");
+  const [apiKey, setApiKey] = useState("");
+  const [accountId, setAccountId] = useState(settings.cloudflare_account_id || "");
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
+  const apiProvider = apiProviderInfo(provider);
+  const cloudflare = provider === "cloudflare";
+  const hasKey = !!settings[`${provider}_key_saved`];
+  const credentialsSaved = hasKey && (!cloudflare || !!settings.cloudflare_account_id);
+  const canSave = apiProvider ? (hasKey || !!apiKey.trim()) && (!cloudflare || !!accountId.trim()) : !!plan;
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
     return () => element.close();
   }, []);
-  async function submit(e) {
-    e.preventDefault();
-    if (saving || !plan) return;
+  async function finish(skip = false) {
+    if (saving || (!canSave && !skip)) return;
     setSaving(true);
     setError("");
-    try { await setup(plan); }
+    try {
+      if (apiProvider) {
+        const values = { llm_provider: provider };
+        if (!skip) {
+          if (apiKey.trim()) values[`${provider}_api_key`] = apiKey.trim();
+          if (cloudflare) values.cloudflare_account_id = accountId.trim();
+        }
+        await setupApiProvider(values);
+      }
+      else await setupChatGPT(plan);
+    }
     catch (err) { setError(err.message); }
     finally { setSaving(false); }
   }
   return <dialog ref={dialog} className="modal chatgpt-profile-dialog" aria-labelledby="chatgpt-profile-title" onCancel={e => e.preventDefault()}>
-    <form onSubmit={submit}>
-      <div className="modal-head"><h2 id="chatgpt-profile-title">Thiết lập ChatGPT</h2></div>
+    <form onSubmit={e => { e.preventDefault(); finish(); }}>
+      <div className="modal-head"><h2 id="chatgpt-profile-title">Thiết lập hỏi đáp</h2></div>
       <div className="modal-body">
-        <ChatGPTPlanField plan={plan} setPlan={setPlan} disabled={saving} />
-        <p className="muted">App sẽ kiểm tra trạng thái đăng nhập trên tab ChatGPT trong Chrome khi bạn bấm lưu.</p>
-        {plan === "free" && <FreeAttachmentNotice setup />}
+        <LLMProviderField provider={provider} setProvider={(value) => { setProvider(value); setApiKey(""); setError(""); }} disabled={saving} />
+        {apiProvider ? <>
+          {cloudflare && <>
+            <p className="muted">Gemma 4 26B A4B</p>
+            <label className="field">
+              <span>Cloudflare Account ID</span>
+              <input autoComplete="off" spellCheck={false} required maxLength={32}
+                value={accountId} disabled={saving} onChange={e => setAccountId(e.target.value)} />
+            </label>
+          </>}
+          <label className="field">
+            <span>{cloudflare ? "Cloudflare API key" : "OpenRouter API key"}</span>
+            <input type="password" autoComplete="new-password" required={!hasKey} maxLength={512}
+              value={apiKey} disabled={saving} onChange={e => setApiKey(e.target.value)}
+              placeholder={hasKey ? "Đã lưu khóa · nhập để thay" : "Nhập API key"} />
+          </label>
+          {!credentialsSaved && <p className="muted">Bạn vẫn có thể dùng Transcript và Translation. Các tab hỏi đáp sẽ mở khi bạn lưu {apiProvider.credentials}.</p>}
+        </> : <>
+          <ChatGPTPlanField plan={plan} setPlan={setPlan} disabled={saving} />
+          <p className="muted">App kiểm tra trạng thái đăng nhập ChatGPT trên Chrome khi bạn bấm lưu.</p>
+          {plan === "free" && <FreeAttachmentNotice setup />}
+        </>}
         {error && <p role="alert">{error}</p>}
       </div>
       <div className="modal-foot">
-        <span role="status">{saving ? "Đang kiểm tra đăng nhập trên Chrome…" : "Có thể kiểm tra lại trong Settings."}</span>
-        <button type="button" onClick={openSettings} disabled={saving}>Dùng OpenRouter</button>
-        <button type="submit" className="primary" disabled={saving || !plan}>
+        <span role="status">{saving ? (apiProvider ? "Đang lưu cài đặt…" : "Đang kiểm tra đăng nhập trên Chrome…") : ""}</span>
+        {apiProvider && !credentialsSaved && <button type="button" onClick={() => finish(true)} disabled={saving}>
+          {cloudflare ? "Thiết lập sau" : "Tiếp tục chưa có khóa"}
+        </button>}
+        <button type="submit" className="primary" disabled={saving || !canSave}>
           Lưu và tiếp tục
         </button>
       </div>
