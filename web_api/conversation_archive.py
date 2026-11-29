@@ -15,7 +15,7 @@ import zipfile
 
 from caption import conversations
 from caption.shared_access import capture_lock, ProcessLock
-from .research_routes import BranchConfig, GraphLayoutPatch, ReadingMark
+from .research_routes import StoredBranchConfig, GraphLayoutPatch, ReadingMark
 from .realtime_chat_routes import RealtimeConfig
 
 FORMAT = 'real-time-caption-conversation'
@@ -310,7 +310,7 @@ def _restore(store, data, stage, final, publication):
                 raise ValueError('Thiếu file nghiên cứu trong gói.')
             assets[item['node_id']].append(item)
         for node in ordered:
-            config = BranchConfig.model_validate(json_object(node['config'])).model_dump(exclude_none=True)
+            config = StoredBranchConfig.model_validate(json_object(node['config'])).model_dump(exclude_none=True)
             config['selected_tab'] = ''  # Chrome tab IDs belong to the source device.
             request = json_object(node['request'])
             links = sorted(assets[node['id']], key=lambda item: item['position'])

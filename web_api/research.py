@@ -11,6 +11,8 @@ from caption import chatgpt, paths, prompt_versions
 from caption.research_store import ResearchStore
 from caption.settings import Settings
 from caption.shared_access import BusyError, ProcessLock
+from caption.transcript_export import last_lines
+from . import llm
 
 log = logging.getLogger(__name__)
 
@@ -31,9 +33,11 @@ class Research:
             if parent['status'] != 'done':
                 raise ValueError('Wait for the parent answer before creating its children.')
             settings = Settings.load()
-            settings.require_chatgpt()
+            settings.require_llm()
+            target = settings.llm_target()
+            api_provider = target['provider'] == 'openrouter'
             if payload.get('files'):
-                settings.require_chatgpt_attachments()
+                settings.require_llm_attachments()
             config = dict(selected_tab=settings.chatgpt_selected_tab,
                           power=settings.chat_chatgpt_power, attach_transcript=False,
                           max_lines=settings.chat_max_lines, screenshot=settings.chat_screenshot,
@@ -41,9 +45,11 @@ class Research:
                           new_chat=False, ancestor_depth=0)
             config.update(self.store.defaults())
             config.update(payload.get('config', {}))
-            if not settings.chatgpt_attachments_allowed:
+            if api_provider:
+                config.update(llm=target, selected_tab='', new_chat=False, screenshot=False, tab_mode='existing')
+            elif not settings.llm_attachments_allowed:
                 config.update(attach_transcript=False, attach_history=False, screenshot=False)
-            if not config['selected_tab']:
+            if not api_provider and not config['selected_tab']:
                 raise ValueError('Chọn tab ChatGPT cho nghiên cứu trước khi xếp hàng.')
             version = prompt_versions.resolve(config['prompt'], prompt_versions.CHAT_DIR)
             if not version:
@@ -64,9 +70,9 @@ class Research:
             attachments = []
             for index, name in enumerate(payload.get('files', [])):
                 original = self.service.file_path(cid, name)
-                target = folder / f'{index}_{original.name}'
-                shutil.copy2(original, target)
-                attachments.append(str(target))
+                archived_file = folder / f'{index}_{original.name}'
+                shutil.copy2(original, archived_file)
+                attachments.append(str(archived_file))
             if config['screenshot'] and not any(
                 self.service.file_path(cid, name).suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp')
                 for name in payload.get('files', [])
@@ -74,33 +80,42 @@ class Research:
                 from .screen import capture
                 attachments.append(str(capture(folder)))
             upload = None
-            if config['attach_transcript']:
+            inline_context = ''
+            if config['attach_transcript'] and (transcript.has_text or not api_provider):
                 if not transcript.has_text:
                     raise ValueError('Cuộc hội thoại chưa có transcript. Tắt đính kèm transcript hoặc ghi nội dung trước.')
-                original = transcript.snapshot(config['max_lines'])
-                target = folder / original.name
-                shutil.copy2(original, target)
-                attachments.append(str(target))
-                upload = target
+                if api_provider:
+                    inline_context += '\n\n<transcript>\n' + last_lines(transcript.read_text(), config['max_lines']) + '\n</transcript>'
+                else:
+                    original = transcript.snapshot(config['max_lines'])
+                    upload = folder / original.name
+                    shutil.copy2(original, upload)
+                    attachments.append(str(upload))
             if config['attach_history']:
-                history = self.service.store.chat_context_snapshot(cid)
-                if history:
-                    target = folder / history.name
-                    shutil.copy2(history, target)
-                    attachments.append(str(target))
-            inline_context = ''
+                if api_provider:
+                    history = self.service.store.chat_context_path(cid)
+                    if history and history.is_file():
+                        inline_context += '\n\n<lich_su_chat>\n' + history.read_text(encoding='utf-8') + '\n</lich_su_chat>'
+                else:
+                    history = self.service.store.chat_context_snapshot(cid)
+                    if history:
+                        archived_history = folder / history.name
+                        shutil.copy2(history, archived_history)
+                        attachments.append(str(archived_history))
+            if api_provider and payload.get('excerpt'):
+                inline_context += '\n\nĐoạn được chọn từ câu trả lời của node cha:\n' + payload['excerpt']
             if ancestors:
                 sections = ['# Ngữ cảnh nghiên cứu theo nhánh',
                             'Các cặp câu hỏi và câu trả lời được chọn, theo thứ tự từ cũ nhất đến node cha.']
                 for index, ancestor in enumerate(ancestors, 1):
                     sections.append(f"## {index}. {ancestor['title']}\n\n### Câu hỏi\n\n{ancestor['question']}\n\n### Câu trả lời\n\n{ancestor['answer']}")
                 context = '\n\n---\n\n'.join(sections) + '\n'
-                if settings.chatgpt_attachments_allowed:
+                if settings.llm_attachments_allowed:
                     context_file = folder / 'research-ancestors.md'
                     context_file.write_text(context, encoding='utf-8')
                     attachments.append(str(context_file))
                 else:
-                    inline_context = '\n\n' + context
+                    inline_context += '\n\n' + context
             prepared = []
             titles = payload.get('titles', [])
             for index, question in enumerate(payload['questions']):
@@ -151,14 +166,15 @@ class Research:
 
     def retry(self, cid, nid, selected_tab=None):
         with self.service.lock:
-            Settings.load().require_chatgpt()
             if nid in self.active:
                 raise BusyError('Đang dừng yêu cầu cũ của node. Thử lại sau giây lát.')
             node = self.store.get(cid, nid, private=True)
             if node['status'] not in ('error', 'cancelled', 'interrupted'):
                 raise ValueError('Only failed, cancelled or interrupted branches can be retried.')
             config = node['config']
-            if selected_tab:
+            target = config.get('llm', {'provider': 'chatgpt', 'model': ''})
+            Settings.load().require_llm(target)
+            if selected_tab and target['provider'] == 'chatgpt':
                 config['selected_tab'] = selected_tab
             return self.store.update(cid, nid, status='queued', detail='', partial='', config=config)
 
@@ -182,9 +198,12 @@ class Research:
                     if self.service.busy or self.service.closed or self.stop.is_set() or len(self.active) >= 20:
                         continue
                     self.retry_after = {tab: until for tab, until in self.retry_after.items() if until > time.monotonic()}
-                    excluded = {tab for tab, _ in self.active.values()} | self.retry_after.keys()
-                    node = self.store.next_queued(excluded)
-                    if not node or not Settings.load().chatgpt_allowed or not self.store.claim(node['conversation_id'], node['id']):
+                    settings = Settings.load()
+                    if not settings.llm_allowed:
+                        continue
+                    excluded = {tab for tab, _ in self.active.values() if tab} | self.retry_after.keys()
+                    node = self.store.next_queued(excluded, provider=settings.llm_provider)
+                    if not node or not self.store.claim(node['conversation_id'], node['id']):
                         continue
                     job = dict(id='research-' + node['id'], node_id=node['id'], conversation_id=node['conversation_id'],
                                kind='research', status='working', detail='Preparing…', partial='', error='', result=None)
@@ -216,13 +235,15 @@ class Research:
         try:
             if cancel.is_set() or self.stop.is_set():
                 raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
-            Settings.load().require_chatgpt()
+            settings = Settings.load()
+            target = config.get('llm', {'provider': 'chatgpt', 'model': ''})
+            settings.require_llm(target)
             attachments = self.store.restore_attachments(cid, nid, paths.CACHE_DIR / 'research-uploads' / nid)
             if attachments:
-                Settings.load().require_chatgpt_attachments()
+                settings.require_llm_attachments()
             response_tab = {}
             response_source = {}
-            result = chatgpt.ask(request['prompt'], attachments,
+            result = llm.ask(settings, target, request['prompt'], attachments,
                 lambda text: progress(detail=text),
                 new_chat=config.get('new_chat', False), selected_tab=config['selected_tab'], tab_name='rtc-research',
                 power=None if config['power'] < 0 else config['power'], cancel_event=cancel,

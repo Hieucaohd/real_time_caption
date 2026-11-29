@@ -17,10 +17,15 @@ CHATGPT_PLANS = ('', 'free', 'go', 'plus', 'pro', 'business', 'enterprise', 'edu
 CHATGPT_LOGIN_STATUSES = ('', 'signed_in', 'signed_out')
 CHATGPT_ATTACHMENTS_DISABLED = 'App đã tắt đính kèm file, ảnh và chụp màn hình cho ChatGPT Free. Đổi gói trong Settings để bật lại.'
 CHATGPT_SIGNED_OUT = 'Các thao tác ChatGPT đang tắt. Sau khi đăng nhập trên Chrome, hãy bấm “Kiểm tra trên Chrome” trong Settings.'
+DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
+OPENROUTER_TEXT_ONLY = 'OpenRouter chỉ nhận văn bản. Hãy bỏ file và ảnh trước khi gửi.'
 
 
 @dataclass
 class Settings:
+    llm_provider: str = field(default_factory=lambda: defaults.get('settings', 'llm_provider'))
+    openrouter_model: str = field(default_factory=lambda: defaults.get('settings', 'openrouter_model'))
+    openrouter_api_key: str = field(default='', repr=False)
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
     chatgpt_login_status: str = ''  # Device state, independent of build defaults.
     web_capture_source: str = field(default_factory=lambda: defaults.get("settings", "web_capture_source"))
@@ -97,6 +102,30 @@ class Settings:
         self.require_chatgpt()
         if not self.chatgpt_attachments_allowed:
             raise ValueError(CHATGPT_ATTACHMENTS_DISABLED)
+
+    @property
+    def llm_allowed(self) -> bool:
+        return bool(self.openrouter_api_key) if self.llm_provider == 'openrouter' else self.chatgpt_allowed
+
+    @property
+    def llm_attachments_allowed(self) -> bool:
+        return self.llm_provider == 'chatgpt' and self.chatgpt_attachments_allowed
+
+    def llm_target(self) -> dict:
+        return {'provider': self.llm_provider, 'model': self.openrouter_model if self.llm_provider == 'openrouter' else ''}
+
+    def require_llm(self, target=None) -> None:
+        if target and target['provider'] != self.llm_provider:
+            raise ValueError('Đổi lại nhà cung cấp LLM của yêu cầu này trong Settings để chạy tiếp.')
+        if self.llm_provider == 'chatgpt':
+            self.require_chatgpt()
+        elif not self.openrouter_api_key.strip():
+            raise ValueError('Lưu OpenRouter API key trong Settings trước khi gửi.')
+
+    def require_llm_attachments(self) -> None:
+        if self.llm_provider == 'openrouter':
+            raise ValueError(OPENROUTER_TEXT_ONLY)
+        self.require_chatgpt_attachments()
 
     @classmethod
     def load(cls) -> "Settings":

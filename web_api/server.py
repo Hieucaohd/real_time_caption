@@ -15,6 +15,8 @@ from typing import Literal, get_type_hints
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
@@ -28,6 +30,7 @@ from caption.translation_batch import batch_options
 from caption.transcript_export import last_lines
 from . import API_VERSION
 from .service import Service
+from .llm import model_catalog
 from .server_math import browser_markdown
 from .research_routes import router as research_router, preferences_router
 from .response_source import ResponseSourceInput
@@ -47,6 +50,13 @@ SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbi
 class ChatGPTLoginCheck(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     chatgpt_plan: str | None = None
+
+
+def public_settings(settings, store):
+    values = asdict(settings)
+    values.pop('openrouter_api_key')
+    return {**values, 'openrouter_key_saved': bool(settings.openrouter_api_key),
+            'web_theme': store.web_theme()}
 
 
 class ConversationInput(BaseModel):
@@ -128,6 +138,13 @@ def create_app(service=None):
     async def invalid(_, exc):
         return JSONResponse({'detail': str(exc)}, status_code=400)
 
+    @app.exception_handler(RequestValidationError)
+    async def validation(request, exc):
+        if request.url.path == '/api/settings':
+            # A rejected Settings payload can contain the user's API key.
+            return JSONResponse({'detail': 'Dữ liệu cài đặt không hợp lệ.'}, status_code=422)
+        return await request_validation_exception_handler(request, exc)
+
     @app.exception_handler(chatgpt.ChatGPTLoginRequired)
     async def login_required(request, exc):
         svc(request).mark_chatgpt_signed_out()
@@ -164,7 +181,7 @@ def create_app(service=None):
         state = s.state()
         state['jobs'] = [{k: v for k, v in job.items() if not k.startswith('_')} for job in state['jobs']]
         return {**state, 'ui_defaults': defaults.get('web'), 'conversations': [asdict(c) for c in s.store.list()],
-                'settings': {**asdict(Settings.load()), 'web_theme': s.store.web_theme()}, 'engines': ENGINES, 'languages': LANGUAGES,
+                'settings': public_settings(Settings.load(), s.store), 'engines': ENGINES, 'languages': LANGUAGES,
                 'prompts': {kind: prompt_versions.list_versions(folder) for kind, folder in
                             [('chat', prompt_versions.CHAT_DIR), ('summary', prompt_versions.SUMMARY_DIR)]}}
 
@@ -273,7 +290,7 @@ def create_app(service=None):
     @app.post('/api/conversations/{cid}/files')
     async def upload(cid: str, request: Request, file: UploadFile):
         try:
-            Settings.load().require_chatgpt_attachments()
+            Settings.load().require_llm_attachments()
         except ValueError:
             await file.close()
             raise
@@ -298,7 +315,7 @@ def create_app(service=None):
 
     @app.post('/api/conversations/{cid}/screenshot')
     def screenshot(cid: str, request: Request):
-        Settings.load().require_chatgpt_attachments()
+        Settings.load().require_llm_attachments()
         from PIL import ImageGrab
         from caption.screenshot import save
         path = save(ImageGrab.grab(), svc(request).conversation(cid).screenshots_dir)
@@ -311,6 +328,8 @@ def create_app(service=None):
 
     def save_settings(values, request):
         current = Settings.load()
+        previous_provider = current.llm_provider
+        previous_model = current.openrouter_model
         previous_google_model = current.translation_google_web_model
         if 'chatgpt_plan' in values and values['chatgpt_plan'] not in CHATGPT_PLANS:
             raise ValueError('Gói ChatGPT không hợp lệ.')
@@ -318,6 +337,16 @@ def create_app(service=None):
         if svc(request).capture['active'] and any(key in values and values[key] != getattr(current, key) for key in capture_keys):
             raise ValueError('Bấm Pause và chờ chốt transcript trước khi đổi nguồn.')
         theme = values.pop('web_theme', None)
+        if 'openrouter_api_key' in values:
+            key = values['openrouter_api_key'].strip()
+            if len(key) > 512 or any(char.isspace() or not char.isascii() for char in key):
+                raise ValueError('OpenRouter API key không hợp lệ.')
+            values['openrouter_api_key'] = key
+        if 'openrouter_model' in values:
+            model = values['openrouter_model'].strip()
+            if not model or len(model) > 200 or not re.fullmatch(r'[\w.-]+/[\w./:+-]+', model, flags=re.ASCII):
+                raise ValueError('Nhập ID mô hình OpenRouter hợp lệ.')
+            values['openrouter_model'] = model
         for key, value in values.items():
             if key.endswith('_max_lines') and not 0 <= value <= 1_000_000:
                 raise ValueError('Line count must be between 0 and 1000000.')
@@ -334,6 +363,8 @@ def create_app(service=None):
                 current.web_capture_source = 'windows'
         if current.translation_engine not in ENGINES:
             raise ValueError('Invalid translation engine.')
+        if current.llm_provider not in ('chatgpt', 'openrouter'):
+            raise ValueError('Nhà cung cấp LLM không hợp lệ.')
         if current.translation_google_web_model not in ('', 'classic', 'advanced'):
             raise ValueError('Chọn mô hình Google Translate hợp lệ.')
         if current.translation_view not in ('history', 'parallel'):
@@ -341,6 +372,9 @@ def create_app(service=None):
         if not 8 <= current.overlay_font_size <= 96 or not 1 <= current.overlay_lines <= 10 or not .1 <= current.overlay_alpha <= 1:
             raise ValueError('Invalid overlay settings.')
         current.save()
+        if previous_provider != current.llm_provider or (current.llm_provider == 'openrouter'
+                and (previous_model != current.openrouter_model or not current.llm_allowed)):
+            svc(request).realtime_chat.stop()
         if 'chatgpt_login_status' in values and not current.chatgpt_allowed:
             svc(request).stop_chatgpt()
         if 'web_capture_source' in values and not svc(request).capture['active']:
@@ -366,7 +400,14 @@ def create_app(service=None):
             s.translation_issue = ''
             if s.capture['active'] and current.translation_enabled:
                 s.send_google(force=True)
-        return {**asdict(Settings.load()), 'web_theme': svc(request).store.web_theme()}
+        saved = Settings.load()
+        if 'openrouter_api_key' in values and saved.openrouter_api_key != current.openrouter_api_key:
+            raise ValueError('Không ghi được OpenRouter API key vào cài đặt cục bộ.')
+        return public_settings(saved, svc(request).store)
+
+    @app.get('/api/openrouter/models')
+    def openrouter_models():
+        return model_catalog()
 
     @app.get('/api/chrome-tabs')
     def tabs(request: Request):

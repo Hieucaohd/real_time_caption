@@ -228,8 +228,10 @@ function App() {
     active = boot?.capture?.active;
   const needsChatGPTProfile = !settings.chatgpt_plan || !settings.chatgpt_login_status;
   const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
-  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed;
-  const attachmentsAllowed = chatgptAllowed && settings.chatgpt_plan !== "free";
+  const openRouter = settings.llm_provider === "openrouter";
+  const llmAllowed = openRouter ? !!settings.openrouter_key_saved : chatgptAllowed;
+  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed && !openRouter;
+  const attachmentsAllowed = !openRouter && chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
   const chatConfig = chatDraft || chatPreferences(settings);
@@ -470,6 +472,7 @@ function App() {
     finally { transferRef.current = false; setTransferring(""); }
   }
   async function scanTabs({ ensure = false, beforeOpen } = {}) {
+    if (openRouter) return [];
     if (!chatgptAllowed) return "Đăng nhập ChatGPT rồi cập nhật Settings.";
     tabLoads.current += 1;
     setLoadingTabs(true);
@@ -616,9 +619,9 @@ function App() {
     }
   }
   async function submit(kind) {
-    if (!chatgptAllowed) return;
-    if (kind === "chat" && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab)) return;
-    if (kind === "summary" && !summaryConfig.selected_tab) {
+    if (!llmAllowed) return;
+    if (!openRouter && kind === "chat" && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab)) return;
+    if (!openRouter && kind === "summary" && !summaryConfig.selected_tab) {
       setError("Chọn tab ChatGPT trước khi tóm tắt.");
       return;
     }
@@ -655,7 +658,7 @@ function App() {
   function answerActions(m) {
     return (
       <div className="answer-actions">
-        {m.kind === "chat" && <RecopyAnswer key={m.id} disabled={!chatgptAllowed} onCopy={async () => {
+        {m.kind === "chat" && !m.header?.startsWith("OpenRouter · ") && <RecopyAnswer key={m.id} disabled={!chatgptAllowed} onCopy={async () => {
           await post(`/conversations/${cid}/answers/${m.id}/recopy`);
           await refresh();
         }} />}
@@ -687,10 +690,11 @@ function App() {
     );
   }
   function options(kind) {
-    if (!chatgptAllowed) return null;
+    if (!llmAllowed) return null;
     if (kind === "chat")
       return (
         <ChatOptions
+          openRouter={openRouter}
           attachmentsAllowed={attachmentsAllowed}
           value={chatConfig}
           onChange={(patch) => {
@@ -719,7 +723,7 @@ function App() {
       );
     return (
       <fieldset className="options chat-options" disabled={savingSummary}>
-        <Field label="ChatGPT tab">
+        {!openRouter && <Field label="ChatGPT tab">
           <div className="inline">
             <select
               aria-label={kind + " ChatGPT tab"}
@@ -746,7 +750,7 @@ function App() {
               disabled={loadingTabs}
             />
           </div>
-        </Field>
+        </Field>}
         <Field label="Prompt">
           <div className="inline">
             <select
@@ -767,7 +771,7 @@ function App() {
             />
           </div>
         </Field>
-        <Field label="Power">
+        {!openRouter && <Field label="Power">
           <select
             aria-label="summary Power"
             value={summaryConfig.power}
@@ -779,7 +783,7 @@ function App() {
               </option>
             ))}
           </select>
-        </Field>
+        </Field>}
         <Field label="Số dòng transcript (0 = tất cả)">
           <input
             aria-label="summary transcript lines"
@@ -796,11 +800,11 @@ function App() {
             checked={summaryConfig.attach_transcript}
             onChange={(v) => setSummaryOption("attach_transcript", v)}
           />
-          <Toggle
+          {!openRouter && <Toggle
             label="New ChatGPT chat"
             checked={summaryConfig.new_chat}
             onChange={(v) => setSummaryOption("new_chat", v)}
-          />
+          />}
         </>
         <Button type="button" icon={Save} disabled={savingSummary || loadingTabs} onClick={saveSummarySettings}>
           {savingSummary ? "Đang lưu…" : "Lưu cài đặt Summary"}
@@ -1010,13 +1014,15 @@ function App() {
             </button>
           ))}
         </nav>
-        {tab === "chat" && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
+        {tab === "chat" && !openRouter && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
           <div role="status" className="alert">
             {chatTabWarning}
             <button onClick={() => setChatTabWarning("")} aria-label="Đóng thông báo tab ChatGPT"><X size={16} /></button>
           </div>
         )}
-        {!chatgptAllowed && chatgptTabs.has(tab) && <SignedOutNotice openSettings={() => setSettingsOpen(true)} />}
+        {!llmAllowed && chatgptTabs.has(tab) && (openRouter
+          ? <p className="alert">Lưu OpenRouter API key trong <button onClick={() => setSettingsOpen(true)}>Settings</button> để gửi câu hỏi.</p>
+          : <SignedOutNotice openSettings={() => setSettingsOpen(true)} />)}
         {busyJob?.kind === "research" && tab !== "research" && (
           <div className="research-notice">
             Đang trả lời một nhánh nghiên cứu.{" "}
@@ -1061,7 +1067,7 @@ function App() {
                 post={post}
                 Md={Md}
                 settings={settings}
-                chatgptAllowed={chatgptAllowed}
+                chatgptAllowed={llmAllowed}
                 prompts={boot.prompts.chat || []}
                 refreshPrompts={refresh}
                 chatAttach={chatConfig.attach_transcript}
@@ -1139,7 +1145,7 @@ function App() {
               </>
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
-              chatgptEnabled={chatgptAllowed} openSettings={() => setSettingsOpen(true)}
+              chatgptEnabled={llmAllowed} llmProvider={settings.llm_provider} openSettings={() => setSettingsOpen(true)}
               onBranch={async eventId => {
                 const node = await post(`/conversations/${cid}/research/import-realtime/${eventId}`);
                 openResearchNode(node.id);
@@ -1157,7 +1163,7 @@ function App() {
                         )?.title
                       }
                     >
-                      {chatConfig.new_chat ? "Mở tab ChatGPT mới khi gửi" : chromeTabs.find(
+                      {openRouter ? "OpenRouter · " + settings.openrouter_model : chatConfig.new_chat ? "Mở tab ChatGPT mới khi gửi" : chromeTabs.find(
                         (t) => t.key === chatSelectedTab,
                       )?.title || chatConfig.selected_tab_title ||
                         (preparingChatTab
@@ -1169,7 +1175,7 @@ function App() {
                     >
                       {chatConfig.prompt || boot.prompts.chat?.at(-1)}
                     </span>
-                    {chatConfig.new_chat && <b className="new-chat-indicator">Chat mới</b>}
+                    {!openRouter && chatConfig.new_chat && <b className="new-chat-indicator">Chat mới</b>}
                     <ChevronRight size={14} className="settings-chevron" />
                   </summary>
                   {options("chat")}
@@ -1179,7 +1185,7 @@ function App() {
                     <Empty
                       icon={MessageSquare}
                       title="Hỏi sâu hơn về nội dung"
-                      text="Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh."
+                      text={openRouter ? "Gửi câu hỏi và transcript dạng văn bản tới OpenRouter." : "Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh."}
                     />
                   )}
                   {messages
@@ -1187,7 +1193,7 @@ function App() {
                     .map((m) => (
                       <article className={"message " + m.role} key={m.id}>
                         <div className="message-meta">
-                          {m.role === "bot" ? "ChatGPT" : "Bạn"}{" "}
+                          {m.role === "bot" ? m.header : "Bạn"}{" "}
                           <time>{stamp(m.created_at)}</time>
                         </div>
                         {m.role === "bot" ? (
@@ -1196,7 +1202,7 @@ function App() {
                           <p className="user-text">{m.content}</p>
                         )}
                         <Attachments message={m} cid={cid} />
-                        {m.role === "bot" && <ResponseSource response={m} chatgptAllowed={chatgptAllowed} onSave={async (values) => {
+                        {m.role === "bot" && !m.header?.startsWith("OpenRouter · ") && <ResponseSource response={m} chatgptAllowed={chatgptAllowed} onSave={async (values) => {
                           await api(`/conversations/${cid}/answers/${m.id}/source`, { method: "PUT", body: values });
                           await refresh();
                         }} />}
@@ -1220,12 +1226,12 @@ function App() {
                 <div className="composer chat-composer">
                   {attachmentsAllowed ? <AttachmentList files={files} cid={cid}
                     onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
-                    : chatgptAllowed && <FreeAttachmentNotice />}
+                    : openRouter ? <small className="muted">OpenRouter chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
                   <textarea
                     ref={messageInput}
                     rows={1}
                     aria-label="Câu hỏi Chat"
-                    disabled={!chatgptAllowed}
+                    disabled={!llmAllowed}
                     placeholder="Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng"
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
@@ -1288,7 +1294,7 @@ function App() {
                     <Button
                       className="primary"
                       icon={Send}
-                      disabled={!chatgptAllowed || !message.trim() || !!busyJob || uploading || (!chatConfig.new_chat && (preparingChatTab || !chatSelectedTab))}
+                      disabled={!llmAllowed || !message.trim() || !!busyJob || uploading || (!openRouter && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab))}
                       onClick={() => submit("chat")}
                     >
                       {uploading ? "Uploading…" : "Send"}
@@ -1328,7 +1334,7 @@ function App() {
                     className="primary"
                     icon={BookOpen}
                     onClick={() => submit("summary")}
-                    disabled={!chatgptAllowed || !!busyJob || savingSummary}
+                    disabled={!llmAllowed || !!busyJob || savingSummary}
                   >
                     Summarize
                   </Button>
@@ -1567,18 +1573,18 @@ function App() {
                 <div className="vocab-input">
                   <textarea
                     placeholder="Mỗi từ/cụm từ một dòng, hoặc ngăn cách bằng dấu phẩy…"
-                    disabled={!chatgptAllowed}
+                    disabled={!llmAllowed}
                     value={words}
                     onChange={(e) => setWords(e.target.value)}
                   />
                   <div className="inline">
-                    <Toggle
+                    {!openRouter && <Toggle
                       label="New ChatGPT chat"
                       checked={vocabConfig.new_chat}
                       onChange={(value) => setVocabOption("new_chat", value)}
                       disabled={savingVocab}
-                    />
-                    <Field label="Power">
+                    />}
+                    {!openRouter && <Field label="Power">
                       <select
                         aria-label="vocab Power"
                         value={vocabConfig.power}
@@ -1593,7 +1599,7 @@ function App() {
                           ),
                         )}
                       </select>
-                    </Field>
+                    </Field>}
                     <VocaCollectionPicker perConversation api={api} apiKey={settings.voca_api_key}
                       globalId={settings.voca_collection_id} collectionId={current?.voca_collection_id ?? null}
                       saving={savingVocaCollection} onChange={saveVocaCollection} />
@@ -1601,7 +1607,7 @@ function App() {
                       className="primary"
                       icon={Languages}
                       onClick={() => submit("vocab")}
-                      disabled={!chatgptAllowed || !words.trim() || !!busyJob || (vocabConfig.save_voca && savingVocaCollection)}
+                      disabled={!llmAllowed || !words.trim() || !!busyJob || (vocabConfig.save_voca && savingVocaCollection)}
                     >
                       Translate words
                     </Button>
@@ -1698,7 +1704,7 @@ function App() {
                       </Button>
                     ) : ["error", "cancelled"].includes(j.status) ? (
                       <Button
-                        disabled={!!busyJob || (!chatgptAllowed && ["chat", "summary", "vocab", "research"].includes(j.kind)) || (j.error_code === "chatgpt_tab_closed" && !chatSelectedTab)}
+                        disabled={!!busyJob || (!llmAllowed && ["chat", "summary", "vocab", "research"].includes(j.kind)) || (j.error_code === "chatgpt_tab_closed" && !chatSelectedTab)}
                         onClick={() =>
                           action(() => post("/jobs/" + j.id + "/retry",
                             j.error_code === "chatgpt_tab_closed" ? { selected_tab: chatConfigRef.current.selected_tab } : undefined))
@@ -1744,7 +1750,7 @@ function App() {
           }
           refresh().catch((e) => setError(e.message));
         }} />}
-      {needsChatGPTProfile && <ChatGPTProfileDialog settings={settings} setup={async plan => {
+      {needsChatGPTProfile && !openRouter && !settingsOpen && <ChatGPTProfileDialog settings={settings} openSettings={() => setSettingsOpen(true)} setup={async plan => {
         const result = await scanChatGPTLogin(plan);
         if (result.status === "unknown") setError(result.detail);
         else setNotice(`${loginStatusLabel(result.status)} ChatGPT trên Chrome.`);
@@ -1800,10 +1806,21 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
   const webEngines = ["chrome", "google_web"];
   const baseline = useRef(settings);
   const [draft, setDraft] = useState({ ...settings });
+  const [routerKey, setRouterKey] = useState("");
+  const [removeRouterKey, setRemoveRouterKey] = useState(false);
+  const [routerModels, setRouterModels] = useState([]);
+  const [loadingModels, setLoadingModels] = useState(false), [modelsError, setModelsError] = useState("");
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState("");
   const [checkingLogin, setCheckingLogin] = useState(false), [loginDetail, setLoginDetail] = useState("");
   const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
   const set = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
+  async function loadModels() {
+    setLoadingModels(true);
+    setModelsError("");
+    try { setRouterModels(await api("/openrouter/models")); }
+    catch (err) { setModelsError(err.message); }
+    finally { setLoadingModels(false); }
+  }
   async function checkLogin() {
     setCheckingLogin(true);
     setLoginDetail("");
@@ -1825,8 +1842,10 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
     setSaving(true);
     setSaveError("");
     try {
-      await save(Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
-        value !== baseline.current[key] && (key !== "web_capture_source" || chatgptAllowed))));
+      const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
+        key !== "openrouter_key_saved" && value !== baseline.current[key] && (key !== "web_capture_source" || chatgptAllowed)));
+      if (routerKey.trim() || removeRouterKey) changes.openrouter_api_key = removeRouterKey ? "" : routerKey.trim();
+      await save(changes);
     } catch (err) {
       setSaveError(err.message);
     } finally {
@@ -1855,6 +1874,41 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
           <Button icon={X} onClick={close} disabled={saving || checkingLogin} aria-label="Close settings" />
         </div>
         <div className="modal-body">
+          <h3>Nhà cung cấp LLM</h3>
+          <Field label="Cách gửi câu hỏi">
+            <select aria-label="Cách gửi câu hỏi" value={draft.llm_provider || "chatgpt"}
+              disabled={saving} onChange={(e) => set("llm_provider", e.target.value)}>
+              <option value="chatgpt">Tab ChatGPT trên Chrome</option>
+              <option value="openrouter">OpenRouter API</option>
+            </select>
+          </Field>
+          {draft.llm_provider === "openrouter" && <>
+            <div className="form-grid">
+              <Field label="OpenRouter API key">
+                <input aria-label="OpenRouter API key" type="password" autoComplete="new-password"
+                  value={routerKey} disabled={saving}
+                  placeholder={settings.openrouter_key_saved ? "Đã lưu khóa · nhập để thay" : "Nhập API key"}
+                  onChange={(e) => { setRouterKey(e.target.value); setRemoveRouterKey(false); }} />
+              </Field>
+              <Field label="Mô hình OpenRouter">
+                <div className="inline">
+                  <input aria-label="Mô hình OpenRouter" list="openrouter-models" spellCheck={false}
+                    value={draft.openrouter_model ?? ""} disabled={saving}
+                    onChange={(e) => set("openrouter_model", e.target.value)} />
+                  <datalist id="openrouter-models">
+                    {routerModels.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </datalist>
+                  <Button type="button" icon={RefreshCw} disabled={saving || loadingModels} onClick={loadModels}>
+                    {loadingModels ? "Đang tải…" : "Tải model"}
+                  </Button>
+                </div>
+              </Field>
+            </div>
+            {settings.openrouter_key_saved && <Toggle label="Xóa API key đã lưu" checked={removeRouterKey}
+              disabled={saving} onChange={(remove) => { setRemoveRouterKey(remove); if (remove) setRouterKey(""); }} />}
+            <p className="muted">OpenRouter chỉ nhận văn bản. File, ảnh và chụp màn hình bị tắt khi dùng API.</p>
+            {modelsError && <p role="status">{modelsError}</p>}
+          </>}
           <h3>Tài khoản ChatGPT</h3>
           <div className="form-grid">
             <ChatGPTPlanField plan={draft.chatgpt_plan} setPlan={plan => set("chatgpt_plan", plan)} disabled={saving} />

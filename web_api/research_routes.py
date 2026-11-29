@@ -33,6 +33,16 @@ class BranchConfig(BaseModel):
     tab_mode: Literal['existing', 'new', 'branch'] | None = None
 
 
+class StoredOpenRouterTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    provider: Literal['openrouter']
+    model: str = Field(min_length=3, max_length=200, pattern=r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_./:+-]+$')
+
+
+class StoredBranchConfig(BranchConfig):
+    llm: StoredOpenRouterTarget | None = None
+
+
 @preferences_router.get('/defaults')
 def defaults(request: Request):
     return request.app.state.service.research.store.defaults()
@@ -165,7 +175,7 @@ def node(cid: str, nid: str, request: Request):
 def capture_answer(cid: str, nid: str, request: Request):
     from .screen import capture_research_answer
 
-    Settings.load().require_chatgpt_attachments()
+    Settings.load().require_llm_attachments()
     manager = research(request, cid)
     node = manager.store.get(cid, nid)
     if node['status'] != 'done' or not node['answer'].strip():

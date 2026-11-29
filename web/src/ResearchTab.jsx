@@ -109,6 +109,8 @@ export default function ResearchTab({
   const rootId = selectedMeta?.root_id || roots.at(-1)?.id;
   const treeNodes = visibleNodes.filter((n) => n.root_id === rootId);
   const trail = pathTo(nodes, selected);
+  const openRouter = settings.llm_provider === "openrouter";
+  const browserAllowed = settings.chatgpt_login_status === "signed_in";
   const currentTab = settings.chatgpt_selected_tab || "";
   const currentDefaults = () => ({
     selected_tab: currentTab,
@@ -274,7 +276,7 @@ export default function ResearchTab({
     });
     setError("");
     try {
-      const capture = excerpt && settings.chatgpt_plan !== "free"
+      const capture = excerpt && !openRouter && settings.chatgpt_plan !== "free"
         ? post(`${base}/${detail.id}/capture-answer`).then(file => ({ files: [file] }), e => ({ captureError: e.message }))
         : {};
       const [saved, attachment] = await Promise.all([api("/research/defaults"), capture]);
@@ -492,7 +494,7 @@ export default function ResearchTab({
                 setGraphExpanded(false);
               }}
               statusOf={statusOf}
-              onOpenChatGPT={chatgptAllowed ? openChatGPT : undefined}
+              onOpenChatGPT={browserAllowed ? openChatGPT : undefined}
               openingNode={openingNode}
               api={api}
               base={base}
@@ -519,7 +521,7 @@ export default function ResearchTab({
                   </span>
                   <div className="inline">
                     <button onClick={() => openChatGPT(reading)}
-                      disabled={!chatgptAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
+                      disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
                       title={reading.response_conversation_url && reading.response_position
                         ? `Mở tab mới và cuộn tới câu trả lời thứ ${reading.response_position}`
                         : "Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT"}>
@@ -563,12 +565,14 @@ export default function ResearchTab({
                 </div>
                 <div className="research-reading scroll">
                   <p className="research-response-tab" title={reading.response_tab_title || ""}>
-                    Tab ChatGPT trả lời: <strong>{reading.response_tab_title || "Chưa có tên tab được lưu"}</strong>
+                    {reading.config?.llm?.provider === "openrouter"
+                      ? <strong>OpenRouter · {reading.config.llm.model}</strong>
+                      : <>Tab ChatGPT trả lời: <strong>{reading.response_tab_title || "Chưa có tên tab được lưu"}</strong></>}
                   </p>
-                  <ResponseSource key={reading.id} response={reading} chatgptAllowed={chatgptAllowed} onSave={!["queued", "working"].includes(reading.status) ? async (values) => {
+                  {reading.config?.llm?.provider !== "openrouter" && <ResponseSource key={reading.id} response={reading} chatgptAllowed={browserAllowed} onSave={!["queued", "working"].includes(reading.status) ? async (values) => {
                     await api(base + "/" + reading.id + "/source", { method: "PUT", body: values });
                     await refresh();
-                  } : undefined} />
+                  } : undefined} />}
                   <div className="research-question">
                     <small>CÂU HỎI</small>
                     <h3>{reading.question}</h3>
@@ -657,10 +661,10 @@ export default function ResearchTab({
                   )}
                 </div>
                 <div className="research-reader-actions">
-                  <RecopyAnswer key={reading.id} disabled={!chatgptAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
+                  {reading.config?.llm?.provider !== "openrouter" && <RecopyAnswer key={reading.id} disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
                     await post(base + "/" + reading.id + "/recopy");
                     await refresh();
-                  }} />
+                  }} />}
                   {reading.status === "done" ? (
                     <>
                       <button className="primary" disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()}>
@@ -769,7 +773,8 @@ export default function ResearchTab({
         <BranchComposer
           key={draft.parent.id}
           draft={draft}
-          attachmentsAllowed={settings.chatgpt_plan !== "free"}
+          openRouter={openRouter}
+          attachmentsAllowed={!openRouter && settings.chatgpt_plan !== "free"}
           tabs={chromeTabs}
           scanTabs={scanTabs}
           loadingTabs={loadingTabs}

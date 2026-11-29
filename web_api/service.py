@@ -21,6 +21,8 @@ from caption.translation_batch import SentenceBatcher
 from caption.realtime_translation import RealtimePassage
 from caption.google_capture import GoogleCapture
 from caption.voca_client import VocaClient
+from caption.transcript_export import last_lines
+from . import llm
 
 log = logging.getLogger(__name__)
 CHATGPT_JOB_KINDS = {'chat', 'summary', 'vocab', 'research'}
@@ -335,7 +337,12 @@ class Service:
     def create_job(self, cid, kind, payload):
         with self.lock:
             if kind in CHATGPT_JOB_KINDS:
-                Settings.load().require_chatgpt()
+                settings = Settings.load()
+                target = payload.get('_llm') or settings.llm_target()
+                settings.require_llm(target)
+                if payload.get('files'):
+                    settings.require_llm_attachments()
+                payload = {**payload, '_llm': target}
             if self.busy:
                 raise ValueError('Wait for the current ChatGPT request, or cancel it first.')
             conversation = self.conversation(cid)
@@ -373,11 +380,12 @@ class Service:
                     result = self.save_vocab(payload['words'], settings, payload['_voca_collection_id'])
                     self.store.add_message(cid, 'bot', 'Vocabulary · saved to Voca', json.dumps(result, ensure_ascii=False), kind='vocab')
                 else:
-                    settings.require_chatgpt()
+                    target = payload['_llm']
+                    settings.require_llm(target)
                     prepared = payload.get('_prepared') or self.prepare_request(cid, kind, payload, settings)
                     payload['_prepared'] = prepared
                     if prepared['attachments']:
-                        settings.require_chatgpt_attachments()
+                        settings.require_llm_attachments()
                     if cancel.is_set():
                         raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
                     if prepared.get('create_new_tab'):
@@ -390,8 +398,9 @@ class Service:
                             raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
                     response_tab = {}
                     response_source = {}
-                    result = chatgpt.ask(prepared['prompt'], [Path(x) for x in prepared['attachments']],
+                    result = llm.ask(settings, target, prepared['prompt'], [Path(x) for x in prepared['attachments']],
                         lambda text: self.update_job(job, detail=text),
+                        history=prepared.get('history', ()),
                         new_chat=prepared['new_chat'], tab_name=prepared['tab_name'],
                         selected_tab=prepared['selected_tab'], power=prepared['power'], cancel_event=cancel,
                         on_partial=lambda text: self.update_job(job, partial=text),
@@ -407,11 +416,12 @@ class Service:
                             result = self.save_vocab(result, settings, payload['_voca_collection_id'])
                             self.store.update_message_content(cid, mid, json.dumps(result, ensure_ascii=False))
                     else:
-                        self.store.add_message(cid, 'bot', 'ChatGPT', result, kind=kind,
+                        label = 'OpenRouter · ' + target['model'] if target['provider'] == 'openrouter' else 'ChatGPT'
+                        self.store.add_message(cid, 'bot', label, result, kind=kind,
                                                response_tab_title=response_tab.get('title', ''), **response_source)
                         if kind == 'summary':
                             with (self.conversation(cid).folder / 'summaries.md').open('a', encoding='utf-8') as stream:
-                                stream.write(f'<!-- ChatGPT summary, {datetime.now():%Y-%m-%d %H:%M:%S} -->\n\n{result}\n\n---\n\n')
+                                stream.write(f'<!-- {label} summary, {datetime.now():%Y-%m-%d %H:%M:%S} -->\n\n{result}\n\n---\n\n')
                 self.update_job(job, status='done', partial='', result=result, detail='Completed')
         except Exception as exc:
             log.exception('Web job failed')
@@ -445,9 +455,12 @@ class Service:
 
     def stop_chatgpt(self):
         with self.lock:
-            self.realtime_chat.stop()
+            browser_provider = Settings.load().llm_provider == 'chatgpt'
+            if browser_provider:
+                self.realtime_chat.stop()
             for jid, job in self.jobs.items():
-                if job['kind'] in CHATGPT_JOB_KINDS and job['status'] in ('working', 'queued'):
+                if (browser_provider and job['kind'] in CHATGPT_JOB_KINDS
+                        and job['status'] in ('working', 'queued')):
                     self.job_cancel[jid].set()
             if self.capture['active'] and self.capture.get('source') == 'chatgpt':
                 self.pause()
@@ -496,13 +509,15 @@ class Service:
 
     def prepare_request(self, cid, kind, payload, settings):
         transcript = self.transcript_for(cid)
+        api_provider = settings.llm_provider == 'openrouter'
         if payload.get('files'):
-            settings.require_chatgpt_attachments()
-        allow_files = settings.chatgpt_attachments_allowed
+            settings.require_llm_attachments()
+        allow_files = settings.llm_attachments_allowed
         attachments = []
         words = []
+        history_messages = []
         selected_tab = payload.get('selected_tab') or (settings.summary_chatgpt_selected_tab if kind == 'summary' else settings.chatgpt_selected_tab)
-        new_tab_mode = kind == 'chat' and payload.get('new_chat', settings.chat_new_chat)
+        new_tab_mode = not api_provider and kind == 'chat' and payload.get('new_chat', settings.chat_new_chat)
         if new_tab_mode:
             selected_tab = None
         if kind == 'vocab':
@@ -515,7 +530,7 @@ class Service:
             selected_tab = None
             power = settings.vocab_chatgpt_power
         else:
-            if not selected_tab and not new_tab_mode:
+            if not api_provider and not selected_tab and not new_tab_mode:
                 raise ValueError('Choose a ChatGPT Chrome tab first.')
             prompt_dir = prompt_versions.SUMMARY_DIR if kind == 'summary' else prompt_versions.CHAT_DIR
             version = prompt_versions.resolve(payload.get('prompt') or getattr(settings, f'{kind}_prompt'), prompt_dir)
@@ -523,7 +538,12 @@ class Service:
                 raise ValueError('No prompt version found.')
             upload = None
             attach = payload.get('attach_transcript', settings.summary_attach_transcript if kind == 'summary' else False)
-            if attach and (allow_files or kind == 'summary'):
+            inline_transcript = ''
+            if attach and api_provider:
+                inline_transcript = last_lines(transcript.read_text(), int(payload.get('max_lines', getattr(settings, f'{kind}_max_lines'))))
+                if kind == 'summary' and not inline_transcript:
+                    raise ValueError('This conversation has no saved captions yet.')
+            elif attach and (allow_files or kind == 'summary'):
                 if not transcript.has_text:
                     raise ValueError('This conversation has no saved captions yet.')
                 original = transcript.snapshot(int(payload.get('max_lines', getattr(settings, f'{kind}_max_lines'))))
@@ -539,10 +559,30 @@ class Service:
                 prompt_versions.path_for(version, prompt_dir), payload.get('message', '') if kind == 'chat' else '')
             if upload and not allow_files:
                 prompt += '\n\nDùng transcript dưới đây thay cho file transcript được nhắc đến trong prompt.\n\n' + upload.read_text(encoding='utf-8')
-            if allow_files and kind == 'chat' and payload.get('attach_history', settings.chat_attach_history):
-                history = self.store.chat_context_snapshot(cid)
-                if history:
-                    attachments.append(history)
+            if inline_transcript:
+                prompt += '\n\nDùng transcript văn bản dưới đây.\n\n<transcript>\n' + inline_transcript + '\n</transcript>'
+            if kind == 'chat':
+                attach_history = payload.get('attach_history', settings.chat_attach_history)
+                if api_provider and attach_history:
+                    prior = self.store.chat_context_path(cid)
+                    if prior and prior.is_file():
+                        prompt += '\n\n<lich_su_chat>\n' + prior.read_text(encoding='utf-8') + '\n</lich_su_chat>'
+                elif api_provider:
+                    pairs, question = [], ''
+                    for item in self.store.messages(cid):
+                        if item.kind != 'chat':
+                            continue
+                        if item.role == 'user':
+                            question = item.content
+                        elif item.role == 'bot':
+                            if question and item.header.startswith('OpenRouter · ') and item.content:
+                                pairs.append((question, item.content))
+                            question = ''
+                    history_messages = llm.recent_messages(pairs)
+                elif allow_files and attach_history:
+                    history = self.store.chat_context_snapshot(cid)
+                    if history:
+                        attachments.append(history)
             for name in payload.get('files', []):
                 attachments.append(self.file_path(cid, name))
             if allow_files and kind == 'chat' and payload.get('screenshot', settings.chat_screenshot) and not any(p.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp') for p in attachments):
@@ -557,7 +597,7 @@ class Service:
             raise ValueError('Invalid ChatGPT power.')
         self.store.add_message(cid, 'user', 'You', payload.get('message') or 'Summarize this conversation',
             kind=kind, files=tuple(self.file_path(cid, name) for name in payload.get('files', [])))
-        return dict(prompt=prompt, attachments=[str(p) for p in attachments], words=[asdict(w) for w in words],
+        return dict(prompt=prompt, attachments=[str(p) for p in attachments], words=[asdict(w) for w in words], history=history_messages,
                     selected_tab=selected_tab, power=None if power < 0 else power,
                     tab_name=chatgpt.VOCAB_TAB if kind == 'vocab' else f'{chatgpt.APP_TAB}-{cid}',
                     create_new_tab=bool(new_tab_mode), new_tab_mode=bool(new_tab_mode),

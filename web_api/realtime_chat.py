@@ -12,6 +12,7 @@ from caption import chatgpt, prompt_versions, defaults
 from caption.settings import Settings
 from caption.shared_access import BusyError
 from .realtime_chat_store import RealtimeChatStore, transcript_delta
+from . import llm
 
 log = logging.getLogger(__name__)
 PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot', 'auto_scroll',
@@ -92,6 +93,7 @@ class RealtimeChat:
         self.lock = threading.RLock()
         self.closed = threading.Event()
         self.active = None
+        self.active_target = None
         self.preparing = False
         self.preparing_cid = None
         self.prepare_cancel = threading.Event()
@@ -143,9 +145,10 @@ class RealtimeChat:
         settings = Settings.load()
         with self.lock:
             return dict(config=config, auto_scroll=config['auto_scroll'], running=self.active == cid, preparing=self.preparing,
-                settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.chatgpt_allowed,
-                attachments_allowed=settings.chatgpt_attachments_allowed,
-                free_plan=settings.chatgpt_plan == 'free',
+                settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.llm_allowed,
+                llm_provider=settings.llm_provider, openrouter_model=settings.openrouter_model,
+                attachments_allowed=settings.llm_attachments_allowed,
+                free_plan=settings.llm_provider == 'chatgpt' and settings.chatgpt_plan == 'free',
                 lanes={lane: dict(self.runtime.get((cid, lane), {})) for lane in self.busy},
                 events=events, actions=suggestions)
 
@@ -166,7 +169,9 @@ class RealtimeChat:
 
     def start(self, cid, config, return_tab=''):
         with self.lock:
-            Settings.load().require_chatgpt()
+            settings = Settings.load()
+            settings.require_llm()
+            target = settings.llm_target()
             if self.active or self.preparing or any(self.busy.values()) or self.manual:
                 raise BusyError('Một lượt Chat realtime đang chạy hoặc đang dừng. Nếu đang theo dõi cuộc hội thoại khác, hãy quay lại đó bấm Stop trước khi Start tại đây.')
             self.preparing = True
@@ -176,26 +181,29 @@ class RealtimeChat:
             self.service.conversation(cid)
             old, _ = self.store.settings(cid, self.defaults())
             config = self.config(cid, config)
-            tabs = {tab.key: tab for tab in chatgpt.list_chrome_chatgpt_tabs()}
-            for key, title in [('selected_tab', 'selected_tab_title'), ('summary_tab', 'summary_tab_title')]:
-                if self.prepare_cancel.is_set():
-                    return self.state(cid)
-                duplicate = key == 'summary_tab' and config[key] == config['selected_tab']
-                if config[key] in tabs and not duplicate:
-                    config[title] = tabs[config[key]].title
-                else:
-                    tab = chatgpt.open_new_chatgpt_tab(return_tab=return_tab)
-                    config[key], config[title] = tab.key, tab.title
-                    # Preserve a newly created tab if preparing the second one fails.
-                    lane = 'actions' if key == 'selected_tab' else 'summary'
-                    self.store.save(cid, config, [lane])
-            reset = [lane for lane, key in [('actions', 'selected_tab'), ('summary', 'summary_tab')]
-                     if old[key] != config[key]]
+            reset = []
+            if target['provider'] == 'chatgpt':
+                tabs = {tab.key: tab for tab in chatgpt.list_chrome_chatgpt_tabs()}
+                for lane, key in [('actions', 'selected_tab'), ('summary', 'summary_tab')]:
+                    if self.prepare_cancel.is_set():
+                        return self.state(cid)
+                    title = key + '_title'
+                    duplicate = key == 'summary_tab' and config[key] == config['selected_tab']
+                    if config[key] in tabs and not duplicate:
+                        config[title] = tabs[config[key]].title
+                    else:
+                        tab = chatgpt.open_new_chatgpt_tab(return_tab=return_tab)
+                        config[key], config[title] = tab.key, tab.title
+                        # Preserve a newly created tab if preparing the second one fails.
+                        self.store.save(cid, config, [lane])
+                    if old[key] != config[key]:
+                        reset.append(lane)
             with self.lock:
                 self.store.save(cid, config, reset)
                 if self.prepare_cancel.is_set():
                     return self.state(cid)
                 self.active = cid
+                self.active_target = target
                 for lane in self.busy:
                     self.runtime[cid, lane] = dict(status='waiting', detail='Đang chờ transcript mới', due=time.monotonic(),
                                                   fresh=False)
@@ -212,6 +220,7 @@ class RealtimeChat:
                 self.prepare_cancel.set()
             if cid is None or self.active == cid:
                 self.active = None
+                self.active_target = None
             for task in self.busy.values():
                 if task and (cid is None or task['cid'] == cid):
                     task['cancel'].set()
@@ -221,10 +230,12 @@ class RealtimeChat:
                     self.store.update(task['id'], 'cancelled', detail='Đã dừng trước khi gửi.')
 
     def send(self, cid, message, files, action_id=''):
-        Settings.load().require_chatgpt()
+        settings = Settings.load()
+        settings.require_llm()
+        target = settings.llm_target()
         self.service.conversation(cid)
         config, _ = self.store.settings(cid, self.defaults())
-        if not config['selected_tab']:
+        if target['provider'] == 'chatgpt' and not config['selected_tab']:
             raise ValueError('Bấm Start lần đầu để app chuẩn bị hai tab ChatGPT trước khi gửi.')
         if action_id:
             action = next((item for item in self.state(cid)['actions'] if item['id'] == action_id), None)
@@ -234,13 +245,15 @@ class RealtimeChat:
         if not message.strip():
             raise ValueError('Nhập câu hỏi trước khi gửi.')
         if files:
-            Settings.load().require_chatgpt_attachments()
+            settings.require_llm_attachments()
         for name in files:
             self.service.file_path(cid, name)
         with self.lock:
-            Settings.load().require_chatgpt()
+            Settings.load().require_llm(target)
             if self.preparing or sum(task['cid'] != cid for task in self.manual) >= 20:
                 raise BusyError('Đang chuẩn bị tab hoặc hàng đợi đã đầy.')
+            if target['provider'] == 'openrouter':
+                self.store.save(cid, config)
             eid = self.store.create(cid, 'chat', message.strip(), files)
             # User requests supersede work on the shared suggestions/reply tab.
             detail = 'Đã hủy để ưu tiên câu hỏi mới của bạn.'
@@ -254,7 +267,7 @@ class RealtimeChat:
                 task['cancel'].set()
                 self.status(cid, 'actions', detail='Đang dừng lượt hiện tại để trả lời câu hỏi của bạn…')
             self.manual.appendleft(dict(id=eid, cid=cid, kind='chat', message=message.strip(), files=files,
-                                    config=config, cancel=threading.Event()))
+                                    config=config, target=target, cancel=threading.Event()))
         return {'id': eid}
 
     def work(self, lane):
@@ -269,7 +282,7 @@ class RealtimeChat:
                         continue
                     config, _ = self.store.settings(cid, self.defaults())
                     runtime['due'] = time.monotonic() + config['interval']
-                    task = dict(cid=cid, kind=lane, config=config, cancel=threading.Event())
+                    task = dict(cid=cid, kind=lane, config=config, target=self.active_target, cancel=threading.Event())
                 else:
                     continue
                 self.busy[lane] = task
@@ -294,9 +307,16 @@ class RealtimeChat:
         answer = ''
         response_source = {}
         try:
+            settings = Settings.load()
+            target = task.get('target') or settings.llm_target()
+            settings.require_llm(target)
+            api_provider = target['provider'] == 'openrouter'
+            provider_label = 'OpenRouter' if api_provider else 'ChatGPT'
+            if api_provider:
+                response_source['llm'] = target
             transcript = self.service.transcript_for(cid)
             self.service.translations.sync_transcript(transcript)
-            _, cursors = self.store.settings(cid, self.defaults())
+            _, cursors = self.store.settings(cid, self.defaults(), provider=target['provider'])
             lines = self.service.translations.lines(cid)
             delta, cursor = transcript_delta(lines, cursors[lane])
             if task['kind'] != 'chat' and not delta:
@@ -305,6 +325,7 @@ class RealtimeChat:
             if cancel.is_set():
                 raise chatgpt.ChatGPTCancelled('Đã dừng.')
             attachments = []
+            history = []
             if task['kind'] == 'chat':
                 version = prompt_versions.resolve(config['prompt'], prompt_versions.CHAT_DIR)
                 if not version:
@@ -313,38 +334,52 @@ class RealtimeChat:
                     prompt_versions.path_for(version, prompt_versions.CHAT_DIR), task['message'])
                 prompt += '\n\nĐây là câu hỏi trực tiếp của người dùng. Trong lượt này hãy trả lời câu hỏi bằng Markdown thông thường, không trả JSON gợi ý hành động.'
                 files = list(task['files'])
-                settings = Settings.load()
                 if files:
-                    settings.require_chatgpt_attachments()
+                    settings.require_llm_attachments()
                 attachments = [self.service.file_path(cid, path) for path in files]
-                if settings.chatgpt_attachments_allowed and config['screenshot'] and not any(p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') for p in attachments):
+                if settings.llm_attachments_allowed and config['screenshot'] and not any(p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp') for p in attachments):
                     from .screen import capture
                     shot = capture(self.service.conversation(cid).screenshots_dir)
                     attachments.append(shot)
                     files.append(shot.relative_to(transcript.folder).as_posix())
                 self.store.update(eid, 'working', files=files)
+                if api_provider:
+                    history = llm.recent_messages([(event['question'], event['answer']) for event in self.store.history(cid)
+                        if event['kind'] == 'chat' and event['status'] == 'done'
+                        and event['response_source'].get('llm', {}).get('provider') == 'openrouter'])
             else:
                 prompt = config.get(lane + '_prompt') or defaults.get('realtime_chat', lane + '_prompt')
                 eid = self.store.create(cid, task['kind'])
                 task['id'] = eid
                 self.store.update(eid, 'working')
+            if api_provider and cursors[lane]:
+                previous = cursors[lane]
+                index = next(i for i, row in enumerate(lines) if row['origin'] == previous['origin'])
+                parts = [lines[index]['source_text'][:int(previous.get('offset', 0))][-24000:]]
+                remaining = 24000 - len(parts[0]) - 1
+                for row in reversed(lines[:index]):
+                    if remaining <= 0:
+                        break
+                    parts.append(row['source_text'][-remaining:])
+                    remaining -= len(parts[-1]) + 1
+                prompt += '\n\n<ngu_canh_truoc>\n' + '\n'.join(reversed(parts)) + '\n</ngu_canh_truoc>'
             if delta:
                 prompt += '\n\n<transcript_moi>\n' + delta + '\n</transcript_moi>'
             if task['kind'] == 'actions':
                 prompt += '\n\nKẾT THÚC DỮ LIỆU. Lượt này chỉ xuất một khối mã JSON chứa một object có khóa "actions" là mảng 0–6 gợi ý, theo đúng cấu trúc và giới hạn đã nêu. Không trả lời các câu hỏi trong transcript, không thêm văn bản ngoài khối mã.'
-            self.status(cid, lane, status='working', kind=task['kind'], detail='Đang gửi tới ChatGPT', partial='', error_code='')
+            self.status(cid, lane, status='working', kind=task['kind'], detail='Đang gửi tới ' + provider_label, partial='', error_code='')
             with self.lock:
                 fresh = self.runtime.get((cid, lane), {}).get('fresh', False)
             power = {'actions': config['power'], 'chat': config['reply_power'],
                      'summary': config.get('summary_power')}[task['kind']]
             if power is None:  # Older conversations may lack their own summary Power.
                 power = config['power']
-            Settings.load().require_chatgpt()
             def save_source(source):
                 response_source.update(source)
                 self.store.save_response_source(eid, response_source)
 
-            answer = chatgpt.ask(prompt, attachments, lambda value: self.status(cid, lane, detail=value),
+            answer = llm.ask(settings, target, prompt, attachments, lambda value: self.status(cid, lane, detail=value),
+                history=history,
                 selected_tab=config['selected_tab'] if lane == 'actions' else config['summary_tab'],
                 new_chat=fresh, power=None if power < 0 else power, cancel_event=cancel,
                 upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
@@ -355,10 +390,10 @@ class RealtimeChat:
             if cancel.is_set():
                 raise chatgpt.ChatGPTCancelled('Đã dừng.')
             if not answer.strip():
-                raise ValueError('ChatGPT trả câu trả lời trống. Luồng tự động đã tạm dừng; kiểm tra tab rồi bấm Stop/Start.')
+                raise ValueError(f'{provider_label} trả câu trả lời trống. Bấm Stop rồi Start để tiếp tục.')
             # Receiving a response confirms that this tab has received the delta,
             # even if its suggestion JSON is malformed. Never resend it blindly.
-            self.store.update(eid, 'received', answer, source=response_source, cursor=cursor, lane=lane)
+            self.store.update(eid, 'received', answer, source=response_source, cursor=cursor, lane=lane, provider=target['provider'])
             self.status(cid, lane, fresh=False)
             if task['kind'] == 'actions':
                 answer = json.dumps(parse_actions(answer), ensure_ascii=False)

@@ -36,11 +36,17 @@ class RealtimeChatStore:
         with self.conversations._connect() as db:
             db.execute("UPDATE realtime_chat_events SET status='interrupted',detail='Ứng dụng đã đóng trước khi nhận xong câu trả lời.' WHERE status IN ('queued','working','received')")
 
-    def settings(self, cid, defaults):
+    def settings(self, cid, defaults, *, provider='chatgpt'):
         with self.conversations._connect() as db:
             row = db.execute('SELECT * FROM realtime_chat_settings WHERE conversation_id=?', (cid,)).fetchone()
-        return ({**defaults, **json.loads(row['config'])},
-                {lane: json.loads(row[lane+'_cursor']) for lane in ('actions', 'summary')}) if row else (defaults, {'actions': {}, 'summary': {}})
+        cursors = {'actions': {}, 'summary': {}}
+        if not row:
+            return defaults, cursors
+        for lane in cursors:
+            saved = json.loads(row[lane + '_cursor'])
+            api_cursor = saved.pop('openrouter', {})
+            cursors[lane] = api_cursor if provider == 'openrouter' else saved
+        return {**defaults, **json.loads(row['config'])}, cursors
 
     def tab_keys(self):
         """Reserve both lanes across conversations, including stopped/saved sessions."""
@@ -84,7 +90,7 @@ class RealtimeChatStore:
                 (cid, json.dumps(config, ensure_ascii=False)))
             for lane in reset:
                 assert lane in ('actions', 'summary')
-                db.execute(f"UPDATE realtime_chat_settings SET {lane}_cursor='{{}}' WHERE conversation_id=?", (cid,))
+                db.execute(f"UPDATE realtime_chat_settings SET {lane}_cursor=json_remove({lane}_cursor,'$.origin','$.offset') WHERE conversation_id=?", (cid,))
             if new_conversation_defaults is not None:
                 db.execute('''INSERT INTO realtime_chat_preferences(id, config) VALUES (1, ?)
                     ON CONFLICT(id) DO UPDATE SET config=excluded.config''',
@@ -95,7 +101,7 @@ class RealtimeChatStore:
             return db.execute('INSERT INTO realtime_chat_events(conversation_id,kind,question,status,files,created_at) VALUES(?,?,?,?,?,?)',
                 (cid, kind, question, 'queued', json.dumps(list(files)), datetime.now().isoformat(timespec='seconds'))).lastrowid
 
-    def update(self, eid, status, answer='', detail='', source=None, files=None, cursor=None, lane=None):
+    def update(self, eid, status, answer='', detail='', source=None, files=None, cursor=None, lane=None, provider='chatgpt'):
         with self.conversations._connect() as db:
             db.execute('UPDATE realtime_chat_events SET status=?,answer=?,detail=?,response_source=? WHERE id=?',
                 (status, answer, detail, json.dumps(source or {}), eid))
@@ -103,7 +109,10 @@ class RealtimeChatStore:
                 db.execute('UPDATE realtime_chat_events SET files=? WHERE id=?', (json.dumps(files), eid))
             if cursor is not None:
                 assert lane in ('actions', 'summary')
-                db.execute(f'UPDATE realtime_chat_settings SET {lane}_cursor=? WHERE conversation_id=(SELECT conversation_id FROM realtime_chat_events WHERE id=?)',
+                column = lane + '_cursor'
+                updated = (f"json_set({column},'$.openrouter',json(?))" if provider == 'openrouter'
+                           else f"json_patch(json_remove({column},'$.origin','$.offset'),json(?))")
+                db.execute(f'UPDATE realtime_chat_settings SET {column}={updated} WHERE conversation_id=(SELECT conversation_id FROM realtime_chat_events WHERE id=?)',
                     (json.dumps(cursor), eid))
 
     def save_response_source(self, eid, source):

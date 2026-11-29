@@ -243,14 +243,16 @@ class ResearchStore:
         if not source or not source.content.strip() or source.header.startswith('Error'):
             raise ValueError('Choose a completed Chat answer to start a research tree.')
         question = next((m.content for m in reversed(messages) if m.id < mid and m.role == 'user' and m.kind == 'chat'), 'Explore this answer')
+        label = 'OpenRouter · '
+        config = {'llm': {'provider': 'openrouter', 'model': source.header[len(label):]}} if source.header.startswith(label) else {}
         nid, stamp = uuid.uuid4().hex, now()
         with self.conversations._connect() as db:
             db.execute('''INSERT OR IGNORE INTO research_nodes
                 (id, conversation_id, root_id, source_message_id, title, question, answer, status, created_at, updated_at, response_tab_title,
-                 response_conversation_url, response_turn_id, response_message_id, response_position)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?)''',
+                 response_conversation_url, response_turn_id, response_message_id, response_position, config)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?)''',
                 (nid, cid, nid, mid, question.strip().splitlines()[0][:100], question, source.content, stamp, stamp, source.response_tab_title,
-                 source.response_conversation_url, source.response_turn_id, source.response_message_id, source.response_position))
+                 source.response_conversation_url, source.response_turn_id, source.response_message_id, source.response_position, json.dumps(config)))
             return self.row(db.execute('SELECT * FROM research_nodes WHERE source_message_id=?', (mid,)).fetchone())
 
     def import_realtime_answer(self, cid, event_id):
@@ -264,6 +266,8 @@ class ResearchStore:
             question, answer = event['question'], event['answer']
             title = (question.strip() or 'Câu trả lời Chat realtime').splitlines()[0][:100]
             source = json.loads(event['response_source'])
+            target = source.get('llm')
+            config = {'llm': target} if isinstance(target, dict) and target.get('provider') == 'openrouter' else {}
             metadata = tuple(value if isinstance(value, str) else '' for value in
                              (source.get(key) for key in ('response_tab_title', 'response_conversation_url',
                                                           'response_turn_id', 'response_message_id')))
@@ -272,10 +276,10 @@ class ResearchStore:
                 position = None
             db.execute('''INSERT INTO research_nodes
                 (id, conversation_id, root_id, source_realtime_event_id, title, question, answer, status, created_at, updated_at,
-                 response_tab_title, response_conversation_url, response_turn_id, response_message_id, response_position)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?)
+                 response_tab_title, response_conversation_url, response_turn_id, response_message_id, response_position, config)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(source_realtime_event_id) DO NOTHING''',
-                (nid, cid, nid, event_id, title, question, answer, stamp, stamp, *metadata, position))
+                (nid, cid, nid, event_id, title, question, answer, stamp, stamp, *metadata, position, json.dumps(config)))
             return self.row(db.execute('SELECT * FROM research_nodes WHERE conversation_id=? AND source_realtime_event_id=?',
                                        (cid, event_id)).fetchone())
 
@@ -404,10 +408,12 @@ class ResearchStore:
                        + " WHERE id=? AND conversation_id=? AND status='working'",
                        (*values.values(), nid, cid))
 
-    def next_queued(self, excluded_tabs=()):
+    def next_queued(self, excluded_tabs=(), provider=None):
         with self.conversations._connect() as db:
             for row in db.execute("SELECT * FROM research_nodes WHERE status='queued' ORDER BY created_at, rowid"):
                 node = self.row(row, private=True)
+                if provider and node['config'].get('llm', {}).get('provider', 'chatgpt') != provider:
+                    continue
                 if node['config'].get('selected_tab') not in excluded_tabs:
                     return node
         return None

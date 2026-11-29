@@ -33,7 +33,7 @@ export function ChatGPTPlanField({ plan, setPlan, disabled }) {
   </label>;
 }
 
-export default function ChatGPTProfileDialog({ settings, setup }) {
+export default function ChatGPTProfileDialog({ settings, setup, openSettings }) {
   const dialog = useRef(null);
   const [plan, setPlan] = useState(settings.chatgpt_plan || "");
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
@@ -62,6 +62,7 @@ export default function ChatGPTProfileDialog({ settings, setup }) {
       </div>
       <div className="modal-foot">
         <span role="status">{saving ? "Đang kiểm tra đăng nhập trên Chrome…" : "Có thể kiểm tra lại trong Settings."}</span>
+        <button type="button" onClick={openSettings} disabled={saving}>Dùng OpenRouter</button>
         <button type="submit" className="primary" disabled={saving || !plan}>
           Lưu và tiếp tục
         </button>

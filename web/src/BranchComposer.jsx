@@ -8,6 +8,7 @@ import { FreeAttachmentNotice } from "./ChatGPTProfile";
 export default function BranchComposer({
   draft,
   attachmentsAllowed = true,
+  openRouter = false,
   tabs,
   scanTabs,
   loadingTabs,
@@ -63,9 +64,8 @@ export default function BranchComposer({
   const canSend =
     questions.length > 0 &&
     questions.length <= 20 &&
-    !!config.selected_tab &&
-    !!preparedMode &&
-    (!automaticTab || (preparedMode === tabMode && (tabMode !== "branch" || hasSource))) &&
+    (openRouter || (!!config.selected_tab && !!preparedMode &&
+      (!automaticTab || (preparedMode === tabMode && (tabMode !== "branch" || hasSource))))) &&
     !sending &&
     !saving &&
     !branching &&
@@ -75,13 +75,14 @@ export default function BranchComposer({
   }, []);
 
   useEffect(() => {
+    if (openRouter) return;
     setPreparedMode("");
     setTabNotice("");
     if (automaticTab) {
       openChatGPTTab(tabMode, true);
     } else refreshExistingTabs();
     return () => { tabResolution.current += 1; };
-  }, [tabMode]);
+  }, [tabMode, openRouter]);
 
   async function refreshExistingTabs() {
     const revision = ++tabResolution.current;
@@ -249,7 +250,7 @@ export default function BranchComposer({
           </div>
           <div className="modal-body">
             <p className="muted">Node cha: {draft.parent.title}</p>
-            <div className="branch-ancestor-options">
+            {!openRouter && <div className="branch-ancestor-options">
               {[
                 ["new", "Tạo cuộc hội thoại ChatGPT mới"],
                 ["branch", "Tạo nhánh từ cuộc hội thoại của node cha"],
@@ -265,8 +266,8 @@ export default function BranchComposer({
                 app tự mở và chọn tab mới. Bỏ cả hai để tự chọn tab ChatGPT đầu tiên; nếu chưa có, app mở một tab mới.</p>
               {automaticTab && preparedMode !== tabMode && !branching && (tabMode !== "branch" || hasSource) &&
                 <button type="button" disabled={sending || saving} onClick={() => openChatGPTTab(tabMode, true)}>Thử tạo tab lại</button>}
-            </div>
-            <div className="branch-save-settings">
+            </div>}
+            {!openRouter && <div className="branch-save-settings">
               <button type="button" onClick={() => openChatGPTTab("new")} disabled={automaticTab || sending || saving || branching}>
                 <Plus size={15} />{tabAction === "new" ? "Đang mở tab ChatGPT…" : "Mở tab ChatGPT mới"}
               </button>
@@ -279,8 +280,9 @@ export default function BranchComposer({
                   : branching ? `Đang mở nhánh từ câu trả lời thứ ${draft.parent.response_position}…`
                   : `Tạo nhánh ChatGPT để giữ ngữ cảnh đến câu trả lời thứ ${draft.parent.response_position} của node cha.`)}
               </span>
-            </div>
+            </div>}
             <ChatOptions
+              openRouter={openRouter}
               attachmentsAllowed={attachmentsAllowed}
               value={config}
               onChange={(patch) => setConfig((old) => ({ ...old, ...patch }))}
@@ -363,7 +365,7 @@ export default function BranchComposer({
             <div className="composer">
               {attachmentsAllowed ? <AttachmentList files={files} cid={cid} disabled={sending}
                 onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
-                : <FreeAttachmentNotice />}
+                : openRouter ? <small className="muted">OpenRouter chỉ nhận văn bản.</small> : <FreeAttachmentNotice />}
               {attachmentsAllowed && draft.captureError && <p className="muted" role="status">Chưa đính kèm được ảnh node cha. {draft.captureError}</p>}
               <textarea
                 ref={area}
@@ -441,11 +443,10 @@ export default function BranchComposer({
               Tạo nhiều nhánh: mỗi dòng là một câu hỏi
             </label>
             <p className="branch-explanation">
-              {automaticTab
+              {openRouter ? "Gửi câu hỏi và ngữ cảnh đã chọn dưới dạng văn bản tới OpenRouter." : automaticTab
                 ? "Gửi vào tab mới do chế độ đã chọn tạo ra. Nếu tạo nhiều nhánh cùng lúc, các câu hỏi dùng chung tab này."
                 : "Gửi vào cuộc hội thoại đang mở trong tab ChatGPT đã chọn."}{" "}
-              Dùng mẫu prompt của Chat. Các node dùng tab ChatGPT khác nhau chạy song song;
-              cùng một tab thì gửi lần lượt. Ngữ cảnh
+              Dùng mẫu prompt của Chat. Ngữ cảnh
               tổ tiên {ancestorDepth !== 0 ? `được đính kèm từ ${selectedAncestors.length} cặp câu hỏi – câu trả lời đã chọn.` : "chưa được đính kèm."}
             </p>
             {error && (

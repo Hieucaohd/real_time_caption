@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
   "settings": {
+    "llm_provider": "chatgpt",
+    "openrouter_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "chatgpt_plan": "",
     "chatgpt_login_status": "",
     "web_capture_source": "chatgpt",
