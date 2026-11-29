@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from caption.settings import DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, Settings
+from caption.settings import Settings
 from .server_math import browser_markdown
 from .response_source import ResponseSourceInput
 
@@ -42,13 +42,13 @@ class StoredOpenRouterTarget(BaseModel):
 class StoredCloudflareTarget(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     provider: Literal['cloudflare']
-    model: Literal[DEFAULT_CLOUDFLARE_MODEL]
+    model: str = Field(max_length=200, pattern=r'^@cf/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
 
 
 class StoredGroqTarget(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     provider: Literal['groq']
-    model: Literal[DEFAULT_GROQ_MODEL]
+    model: str = Field(max_length=200, pattern=r'^(?:[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+$')
 
 
 class StoredBranchConfig(BranchConfig):

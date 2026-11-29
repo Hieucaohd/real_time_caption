@@ -22,6 +22,20 @@ DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
 DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
 API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI', 'groq': 'Groq Cloud'}
+# Models with documented text Chat Completions and streaming support.
+API_MODEL_CHOICES = {
+    'cloudflare': {
+        DEFAULT_CLOUDFLARE_MODEL: 'Gemma 4 26B A4B',
+        '@cf/openai/gpt-oss-20b': 'GPT-OSS 20B',
+        '@cf/openai/gpt-oss-120b': 'GPT-OSS 120B',
+        '@cf/qwen/qwen3.8-27b': 'Qwen 3.8 27B',
+    },
+    'groq': {
+        DEFAULT_GROQ_MODEL: 'GPT-OSS 20B',
+        'openai/gpt-oss-120b': 'GPT-OSS 120B',
+        'qwen/qwen3.8-27b': 'Qwen 3.8 27B (Preview)',
+    },
+}
 CLOUDFLARE_ACCOUNT_ID = re.compile(r'[0-9a-fA-F]{32}')
 
 

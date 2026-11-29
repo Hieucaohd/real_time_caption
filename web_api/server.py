@@ -23,7 +23,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, create_model, ConfigDict
 
 from caption import paths, prompt_versions, chatgpt, defaults
-from caption.settings import API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID, Settings
+from caption.settings import API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID, Settings
 from caption.shared_access import BusyError, capture_lock
 from caption.translation import ENGINES, LANGUAGES, TranslationError
 from caption.translation_batch import batch_options
@@ -46,7 +46,7 @@ SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbi
     web_theme=(Literal['light', 'dark'] | None, None),
     **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
        if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
-                       'cloudflare_setup_complete', 'cloudflare_model', 'groq_setup_complete', 'groq_model')})
+                       'cloudflare_setup_complete', 'groq_setup_complete')})
 
 
 class ChatGPTLoginCheck(BaseModel):
@@ -59,7 +59,8 @@ def public_settings(settings, store):
     values = asdict(settings)
     for provider in API_PROVIDERS:
         values[f'{provider}_key_saved'] = bool(values.pop(f'{provider}_api_key').strip())
-    return {**values, 'llm_allowed': settings.llm_allowed, 'web_theme': store.web_theme()}
+    return {**values, 'llm_allowed': settings.llm_allowed, 'web_theme': store.web_theme(),
+            'api_model_choices': API_MODEL_CHOICES}
 
 
 class ConversationInput(BaseModel):
@@ -382,6 +383,13 @@ def create_app(service=None):
             if not model or len(model) > 200 or not re.fullmatch(r'[\w.-]+/[\w./:+-]+', model, flags=re.ASCII):
                 raise ValueError('Nhập ID mô hình OpenRouter hợp lệ.')
             values['openrouter_model'] = model
+        for provider, models in API_MODEL_CHOICES.items():
+            field = f'{provider}_model'
+            if field in values:
+                model = values[field].strip()
+                if model not in models:
+                    raise ValueError(f'Chọn một mô hình {API_PROVIDERS[provider]} trong danh sách.')
+                values[field] = model
         for key, value in values.items():
             if key.endswith('_max_lines') and not 0 <= value <= 1_000_000:
                 raise ValueError('Line count must be between 0 and 1000000.')
@@ -437,7 +445,8 @@ def create_app(service=None):
             if s.capture['active'] and current.translation_enabled:
                 s.send_google(force=True)
         saved = Settings.load()
-        checked_fields = {'llm_provider', 'cloudflare_account_id', *(f'{provider}_api_key' for provider in API_PROVIDERS)} & values.keys()
+        checked_fields = {'llm_provider', 'cloudflare_account_id',
+                          *(f'{provider}_{field}' for provider in API_PROVIDERS for field in ('api_key', 'model'))} & values.keys()
         if 'llm_provider' in values and current.llm_provider in API_PROVIDERS:
             checked_fields.add(f'{current.llm_provider}_setup_complete')
         if any(getattr(saved, field) != getattr(current, field) for field in checked_fields):

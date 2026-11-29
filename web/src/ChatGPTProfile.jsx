@@ -46,14 +46,28 @@ export function LLMProviderField({ provider, setProvider, disabled }) {
   </label>;
 }
 
+export function LLMModelField({ provider, options, model, setModel, disabled }) {
+  if (!options) return null;
+  return <label className="field">
+    <span>Mô hình {apiProviderInfo(provider)?.label}</span>
+    <select value={model || ""} onChange={e => setModel(e.target.value)} disabled={disabled} title={model}>
+      {!Object.hasOwn(options, model) && <option value={model || ""} disabled>{model || "Chọn mô hình…"}</option>}
+      {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  </label>;
+}
+
 export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvider }) {
   const dialog = useRef(null);
   const [provider, setProvider] = useState(settings.llm_provider || "chatgpt");
   const [plan, setPlan] = useState(settings.chatgpt_plan || "");
   const [apiKey, setApiKey] = useState("");
   const [accountId, setAccountId] = useState(settings.cloudflare_account_id || "");
+  const [selectedModels, setSelectedModels] = useState({});
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
   const apiProvider = apiProviderInfo(provider);
+  const modelOptions = settings.api_model_choices?.[provider];
+  const model = selectedModels[provider] ?? settings[`${provider}_model`];
   const cloudflare = provider === "cloudflare";
   const hasKey = !!settings[`${provider}_key_saved`];
   const credentialsSaved = hasKey && (!cloudflare || !!settings.cloudflare_account_id);
@@ -70,6 +84,7 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
     try {
       if (apiProvider) {
         const values = { llm_provider: provider };
+        if (modelOptions && Object.hasOwn(modelOptions, model)) values[`${provider}_model`] = model;
         if (!skip) {
           if (apiKey.trim()) values[`${provider}_api_key`] = apiKey.trim();
           if (cloudflare) values.cloudflare_account_id = accountId.trim();
@@ -87,7 +102,8 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
       <div className="modal-body">
         <LLMProviderField provider={provider} setProvider={(value) => { setProvider(value); setApiKey(""); setError(""); }} disabled={saving} />
         {apiProvider ? <>
-          {apiProvider.modelLabel && <p className="muted">{apiProvider.modelLabel}</p>}
+          <LLMModelField provider={provider} options={modelOptions} model={model} disabled={saving}
+            setModel={value => setSelectedModels(old => ({ ...old, [provider]: value }))} />
           {cloudflare && <label className="field">
             <span>Cloudflare Account ID</span>
             <input autoComplete="off" spellCheck={false} required maxLength={32}

@@ -11,7 +11,7 @@ from . import paths
 
 def validate(data):
     # Imported lazily: Settings factories call us only after the class exists.
-    from .settings import (API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS,
+    from .settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS,
                            DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, DEFAULT_OPENROUTER_MODEL, Settings)
     schemas = {
         'settings': {key: value for key, value in get_type_hints(Settings).items()
@@ -74,8 +74,8 @@ def validate(data):
 
     choice('settings', 'chatgpt_plan', CHATGPT_PLANS)
     choice('settings', 'llm_provider', ('chatgpt', *API_PROVIDERS))
-    choice('settings', 'cloudflare_model', (DEFAULT_CLOUDFLARE_MODEL,))
-    choice('settings', 'groq_model', (DEFAULT_GROQ_MODEL,))
+    for provider, models in API_MODEL_CHOICES.items():
+        choice('settings', f'{provider}_model', tuple(models))
     if not data['settings']['openrouter_model'].strip() or len(data['settings']['openrouter_model']) > 200:
         raise ValueError('defaults.json: invalid OpenRouter model ID')
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)

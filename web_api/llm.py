@@ -8,7 +8,7 @@ import time
 import httpx
 
 from caption import chatgpt
-from caption.settings import API_PROVIDERS, DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL
+from caption.settings import API_MODEL_CHOICES, API_PROVIDERS
 
 API_URL = 'https://openrouter.ai/api/v1'
 CLOUDFLARE_URL = 'https://api.cloudflare.com/client/v4/accounts'
@@ -65,14 +65,14 @@ async def _completion(key, model, messages, on_partial):
 
 
 async def _cloudflare_completion(account_id, key, model, messages, on_partial):
-    if model != DEFAULT_CLOUDFLARE_MODEL:
+    if model not in API_MODEL_CHOICES['cloudflare']:
         raise ValueError('Mô hình Cloudflare Workers AI không hợp lệ.')
     return await _stream_completion(f'{CLOUDFLARE_URL}/{account_id}/ai/v1/chat/completions',
                                     key, model, messages, on_partial, API_PROVIDERS['cloudflare'], CLOUDFLARE_ERRORS)
 
 
 async def _groq_completion(key, model, messages, on_partial):
-    if model != DEFAULT_GROQ_MODEL:
+    if model not in API_MODEL_CHOICES['groq']:
         raise ValueError('Mô hình Groq Cloud không hợp lệ.')
     return await _stream_completion(GROQ_URL, key, model, messages, on_partial, API_PROVIDERS['groq'], GROQ_ERRORS)
 

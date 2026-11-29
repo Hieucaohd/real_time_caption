@@ -4,7 +4,7 @@ import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
 import AttachmentList from "./AttachmentList";
-import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
+import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
@@ -1946,7 +1946,6 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
           <h3>Nhà cung cấp LLM</h3>
           <LLMProviderField provider={provider} disabled={saving}
             setProvider={(value) => set("llm_provider", value)} />
-          {apiProvider?.modelLabel && <p className="muted">{apiProvider.modelLabel} · {settings[`${provider}_model`]}</p>}
           {provider === "openrouter" && <>
             <div className="form-grid">
               {apiKeyField}
@@ -1966,17 +1965,18 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
             </div>
             {modelsError && <p role="status">{modelsError}</p>}
           </>}
-          {provider === "cloudflare" && (
+          {(provider === "cloudflare" || provider === "groq") && (
             <div className="form-grid">
-              <Field label="Cloudflare Account ID">
+              {provider === "cloudflare" && <Field label="Cloudflare Account ID">
                 <input aria-label="Cloudflare Account ID" autoComplete="off" spellCheck={false} maxLength={32}
                   value={draft.cloudflare_account_id ?? ""} disabled={saving}
                   onChange={e => set("cloudflare_account_id", e.target.value)} />
-              </Field>
+              </Field>}
               {apiKeyField}
+              <LLMModelField provider={provider} options={settings.api_model_choices?.[provider]}
+                model={draft[`${provider}_model`]} setModel={value => set(`${provider}_model`, value)} disabled={saving} />
             </div>
           )}
-          {provider === "groq" && apiKeyField}
           {apiProvider && <>
             {savedApiKey && <Toggle label={provider === "openrouter" ? "Xóa API key đã lưu" : `Xóa ${apiProvider.keyLabel} đã lưu`}
               checked={removeApiKey} disabled={saving} onChange={remove => editApiKey("", remove)} />}

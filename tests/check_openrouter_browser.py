@@ -9,17 +9,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from test_web_api import WebApiTests
-from caption.settings import DEFAULT_OPENROUTER_MODEL, Settings
+from caption.settings import API_PROVIDERS, DEFAULT_OPENROUTER_MODEL, Settings
 from web_api.server import create_app
 
 
 def check_provider(provider):
     cloudflare = provider == 'cloudflare'
     key_label = {'cloudflare': 'Cloudflare API key', 'openrouter': 'OpenRouter API key', 'groq': 'Groq API key'}[provider]
+    alternate = {'cloudflare': '@cf/openai/gpt-oss-120b', 'groq': 'openai/gpt-oss-120b'}.get(provider)
+    model_label = f'Mô hình {API_PROVIDERS[provider]}'
     account = '0123456789abcdef' * 2
     fixture = WebApiTests()
     fixture.setUp()
     settings = Settings.load()
+    default_model = getattr(settings, f'{provider}_model')
     settings.chatgpt_plan = settings.chatgpt_login_status = ''
     settings.save()
     mid = fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'A parent answer.')
@@ -51,21 +54,31 @@ def check_provider(provider):
                 setup.get_by_label('Cloudflare Account ID', exact=True).fill(account)
             elif provider == 'groq':
                 expect(setup.get_by_label('Cloudflare Account ID', exact=True)).to_have_count(0)
-                expect(setup.get_by_text('GPT-OSS 20B', exact=True)).to_be_visible()
+            if alternate:
+                model = setup.get_by_role('combobox', name=model_label, exact=True)
+                expect(model).to_have_value(default_model)
+                model.select_option(alternate)
             save.click()
             expect(setup).to_have_count(0)
             page.get_by_role('button', name='Settings', exact=True).click()
             if cloudflare:
                 expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_value(account)
-                expect(page.get_by_text('Gemma 4 26B A4B · @cf/google/gemma-4-26b-a4b-it', exact=True)).to_be_visible()
             elif provider == 'groq':
                 expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_count(0)
-                expect(page.get_by_text('GPT-OSS 20B · openai/gpt-oss-20b', exact=True)).to_be_visible()
             else:
                 expect(page.get_by_role('combobox', name='Mô hình OpenRouter', exact=True)).to_have_value(DEFAULT_OPENROUTER_MODEL)
                 page.get_by_role('button', name='Tải model', exact=True).click()
                 expect(page.locator('#openrouter-models option')).to_have_count(1)
             expect(page.get_by_label(key_label, exact=True)).to_have_value('')
+            if alternate:
+                model = page.get_by_role('combobox', name=model_label, exact=True)
+                expect(model).to_have_value(alternate)
+                model.select_option(default_model)
+                page.get_by_role('button', name='Save settings', exact=True).click()
+                expect(model).to_have_count(0)
+                page.reload()
+                page.get_by_role('button', name='Settings', exact=True).click()
+                expect(model).to_have_value(default_model)
             page.get_by_role('button', name='Close settings', exact=True).click()
             nav = page.locator('nav')
             nav.get_by_role('button', name='Chat', exact=True).click()

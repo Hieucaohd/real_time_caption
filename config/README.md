@@ -87,8 +87,8 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 | --- | --- | --- |
 | `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare` và `groq` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
 | `settings.openrouter_model` | `"nvidia/nemotron-3-ultra-550b-a55b:free"` | ID mô hình khi dùng OpenRouter. Người dùng có thể đổi trong Settings. |
-| `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | ID cố định của Gemma 4 26B A4B trên Cloudflare Workers AI. |
-| `settings.groq_model` | `"openai/gpt-oss-20b"` | ID cố định của GPT-OSS 20B trên Groq Cloud. |
+| `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | Model Cloudflare Workers AI mặc định. Người dùng có thể chọn model khác trong Settings. |
+| `settings.groq_model` | `"openai/gpt-oss-20b"` | Model Groq Cloud mặc định. Người dùng có thể chọn model khác trong Settings. |
 
 Khóa OpenRouter, thông tin Cloudflare và khóa Groq được người dùng lưu trong Settings trên thiết bị.
 
