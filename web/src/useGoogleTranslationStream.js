@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 
-export default function useGoogleTranslationStream(cid, settings) {
+export default function useGoogleTranslationStream(cid, engine, source, target) {
   const [snapshot, setSnapshot] = useState(null);
-  const engine = settings.translation_engine;
-  const source = settings.translation_source;
-  const target = settings.translation_target;
   const key = JSON.stringify([cid, engine, source, target]);
   useEffect(() => {
     setSnapshot(null);
-    if (!cid || engine !== "google_web") return;
+    if (!cid || !source || !target || engine !== "google_web") return;
     let live = true, socket, retry;
     function connect() {
       socket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/conversations/${encodeURIComponent(cid)}/translation-stream`);

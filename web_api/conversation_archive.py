@@ -15,6 +15,7 @@ import zipfile
 
 from caption import conversations
 from caption.shared_access import capture_lock, ProcessLock
+from caption.translation import LANGUAGES
 from .research_routes import StoredBranchConfig, GraphLayoutPatch, ReadingMark
 from .realtime_chat_routes import RealtimeConfig
 
@@ -25,7 +26,7 @@ MAX_MANIFEST = 32 * 1024 * 1024
 MAX_FILES = 10000
 TABLES = ('chat_messages', 'chat_attachments', 'research_nodes', 'research_node_assets',
           'research_graph_layouts', 'translation_lines', 'line_translations', 'realtime_translations',
-          'realtime_chat_settings', 'realtime_chat_events')
+          'realtime_chat_settings', 'realtime_chat_events', 'translation_languages')
 
 
 def safe_name(name):
@@ -75,6 +76,8 @@ def export_conversation(service, cid, destination):
             'realtime_chat_events': rows('SELECT * FROM realtime_chat_events WHERE conversation_id=? ORDER BY id') if 'realtime_chat_events' in tables else [],
             'line_translations': rows('SELECT t.* FROM line_translations t JOIN translation_lines l ON l.id=t.line_id WHERE l.conversation_id=? ORDER BY t.id'),
             'files': {}}
+        if 'translation_languages' in tables and (languages := rows('SELECT * FROM translation_languages WHERE conversation_id=?')):
+            data['translation_languages'] = languages
         total = 0
         with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
             def write(name, source):
@@ -187,6 +190,7 @@ def _unpack(archive, stage):
     data.setdefault('realtime_translations', [])
     data.setdefault('realtime_chat_settings', [])
     data.setdefault('realtime_chat_events', [])
+    data.setdefault('translation_languages', [])
     if set(data) != {'format', 'version', 'conversation', 'files', *TABLES}:
         raise ValueError('Cấu trúc gói hội thoại không hợp lệ.')
     if not isinstance(data['files'], dict) or set(data['files']) != set(infos) - {'manifest.json'}:
@@ -250,6 +254,12 @@ def _restore(store, data, stage, final, publication):
     with store._connect() as db:
         db.execute('BEGIN IMMEDIATE')
         _insert(db, 'conversations', conv)
+        for item in data['translation_languages']:
+            source, target = item.get('source'), item.get('target')
+            if (not isinstance(source, str) or not isinstance(target, str)
+                    or source not in LANGUAGES or target not in LANGUAGES or source == target):
+                raise ValueError('Cặp ngôn ngữ dịch trong gói không hợp lệ.')
+            _insert(db, 'translation_languages', {**item, 'conversation_id': cid})
         message_ids, node_ids, line_ids = {}, {}, {}
         for message in data['chat_messages']:
             old_id = message['id']

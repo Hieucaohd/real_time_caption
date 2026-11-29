@@ -28,15 +28,15 @@ export default function ChromeTranslatorSettings({ source, target }) {
   return <section className="card" aria-label="Chrome Translator API">
     <p>Dịch ngay trên máy, không cần API key và không tính phí theo ký tự.
       Giữ tab ứng dụng mở trong Chrome được chạy bằng launch_chrome.bat.</p>
-    <p>Chọn ngôn ngữ nguồn/đích rồi khởi tạo. Lần đầu có thể cần tải gói ngôn ngữ qua Internet.</p>
+    <p>Lần đầu dùng một cặp ngôn ngữ có thể cần tải gói qua Internet.</p>
     <button type="button" disabled={busy || !!current.error || current.value === "unavailable" || state.status === "ready"}
       onClick={() => chromeTranslator.prepare(source, target).catch(() => {})}>
       {busy ? "Đang khởi tạo…" : state.status === "ready" ? "Đã sẵn sàng" : "Tải / khởi tạo gói ngôn ngữ"}
     </button>
-    <p role="status">{state.status === "ready" ? `Sẵn sàng dịch ${source} → ${target}. Bấm Save để lưu lựa chọn engine.`
+    <p role="status">{state.status === "ready" ? `Sẵn sàng dịch ${source} → ${target}.`
       : busy ? `Đang chuẩn bị ${source} → ${target}: ${state.progress}%`
       : current.value === "available" ? "Gói ngôn ngữ đã có trên máy; có thể khởi tạo ngay."
-      : "Sau khi khởi tạo, bấm Save rồi bật Auto translate trong tab Translation."}</p>
+      : "Sau khi khởi tạo, bấm Lưu cài đặt và bật Auto translate để dịch tự động."}</p>
     {busy && <progress max="100" value={state.progress} aria-label="Tiến trình tải gói ngôn ngữ" />}
     {error && <p role="alert" className="alert">{errors[error] || errors.prepare}</p>}
     <small>Để cập nhật nhanh: đặt Số câu mỗi nhóm = 1; bật Dịch ngay khi đang nói để dịch trước khi hết câu. Bản dịch tạm có thể thay đổi khi có thêm từ.</small>

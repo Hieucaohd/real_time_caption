@@ -88,6 +88,7 @@ class ConversationArchiveTests(unittest.TestCase):
 
     def test_roundtrip_to_second_device_preserves_all_conversation_data(self):
         self.store.set_voca_collection(self.cid, 'lesson-collection')
+        self.service.translations.save_languages(self.cid, 'zh', 'vi')
         google_config = Config(engine='google_web')
         self.service.translations.append_google(self.cid, google_config, 'Second part', 'Live translation',
                                                'capture-session', self.lines[0]['origin'])
@@ -112,6 +113,7 @@ class ConversationArchiveTests(unittest.TestCase):
             self.assertEqual(imported.status, 'paused')
             self.assertEqual(imported.created_at, self.conv.created_at)
             self.assertEqual(imported.voca_collection_id, 'lesson-collection')
+            self.assertEqual(translations.language_pair(imported.id), ('zh', 'vi'))
             for name in ('transcript.txt','transcript-0002.txt','summaries.md','attachments/ảnh.png'):
                 self.assertEqual((imported.folder / name).read_bytes(), (self.folder / self.conv.folder_name / name).read_bytes())
             messages = target.messages(imported.id)

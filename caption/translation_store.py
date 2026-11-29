@@ -14,6 +14,10 @@ from .shared_access import process_alive
 _CAPTION = re.compile(r"^\[([^\]]+)\]\s*(.*)$")
 
 
+def _google_passage_key(config, session_key):
+    return 'google-sync:' + config.fingerprint + (':' + session_key if session_key else '')
+
+
 class TranslationStore:
     UPSERT_LINE = (
         "INSERT INTO translation_lines(conversation_id,origin,stamp,source_text) VALUES(?,?,?,?) "
@@ -26,6 +30,16 @@ class TranslationStore:
         self._synced_files = {}
         with self.connect() as db:
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS translation_languages (
+                    conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+                    source TEXT NOT NULL,
+                    target TEXT NOT NULL CHECK (target <> source)
+                );
+                CREATE TABLE IF NOT EXISTS translation_language_defaults (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    source TEXT NOT NULL,
+                    target TEXT NOT NULL CHECK (target <> source)
+                );
                 CREATE TABLE IF NOT EXISTS translation_lines (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -76,6 +90,27 @@ class TranslationStore:
         finally:
             db.close()
 
+    def language_pair(self, conversation_id):
+        with self.connect() as db:
+            row = db.execute('SELECT source, target FROM translation_languages WHERE conversation_id=?',
+                             (conversation_id,)).fetchone()
+        return (row['source'], row['target']) if row else None
+
+    def seed_languages(self, db, conversation_id, fallback):
+        row = db.execute('SELECT source, target FROM translation_language_defaults WHERE id=1').fetchone()
+        pair = (row['source'], row['target']) if row else fallback
+        db.execute('INSERT INTO translation_languages(conversation_id,source,target) VALUES (?,?,?)',
+                   (conversation_id, *pair))
+
+    def save_languages(self, conversation_id, source, target):
+        with self.connect() as db:
+            db.execute('''INSERT INTO translation_languages(conversation_id,source,target) VALUES (?,?,?)
+                ON CONFLICT(conversation_id) DO UPDATE SET source=excluded.source, target=excluded.target''',
+                (conversation_id, source, target))
+            db.execute('''INSERT INTO translation_language_defaults(id,source,target) VALUES (1,?,?)
+                ON CONFLICT(id) DO UPDATE SET source=excluded.source, target=excluded.target''',
+                (source, target))
+
     def line(self, conversation_id, origin, stamp, text):
         with self.connect() as db:
             db.execute(self.UPSERT_LINE, (conversation_id, origin, stamp, text.strip()))
@@ -113,11 +148,14 @@ class TranslationStore:
             if len(self._synced_files) > 128:
                 del self._synced_files[next(iter(self._synced_files))]
 
-    def lines(self, conversation_id):
+    def lines(self, conversation_id, config=None):
+        match = " AND t.fingerprint=? AND t.source_text=l.source_text" if config else ""
+        args = (config.fingerprint, conversation_id) if config else (conversation_id,)
         with self.connect() as db:
             return [dict(r) for r in db.execute(
-                "SELECT l.*, (SELECT engine||': '||status FROM line_translations t WHERE t.line_id=l.id ORDER BY t.id DESC LIMIT 1) AS last_state "
-                "FROM translation_lines l WHERE conversation_id=? ORDER BY l.id", (conversation_id,))]
+                "SELECT l.*, (SELECT engine||': '||status FROM line_translations t WHERE t.line_id=l.id"
+                f"{match} ORDER BY t.id DESC LIMIT 1) AS last_state "
+                "FROM translation_lines l WHERE conversation_id=? ORDER BY l.id", args)]
 
     def get_line(self, line_id):
         with self.connect() as db:
@@ -133,15 +171,14 @@ class TranslationStore:
                 (conversation_id, passage_key, config.fingerprint, source, text, datetime.now().isoformat()))
 
     def google_source(self, conversation_id, config, session_key=''):
-        key = 'google-sync:' + config.fingerprint + (':' + session_key if session_key else '')
         with self.connect() as db:
             row = db.execute('SELECT source_text FROM realtime_translations WHERE conversation_id=? AND passage_key=?',
-                (conversation_id, key)).fetchone()
+                (conversation_id, _google_passage_key(config, session_key))).fetchone()
             return row['source_text'] if row else ''
 
     def append_google(self, conversation_id, config, source, raw, session_key='', source_anchor=''):
         """Mirror the current session; earlier sessions remain separate rows."""
-        key = 'google-sync:' + config.fingerprint + (':' + session_key if session_key else '')
+        key = _google_passage_key(config, session_key)
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             displayed = raw
@@ -151,6 +188,23 @@ class TranslationStore:
                 source_text=excluded.source_text,translated_text=excluded.translated_text,raw_text=excluded.raw_text''',
                 (conversation_id,key,config.fingerprint,source,displayed,raw,datetime.now().isoformat(),source_anchor))
             return displayed
+
+    def popup_translation(self, conversation_id, config, session_key, source_anchor):
+        """Read only the recent output of the active caption session."""
+        with self.connect() as db:
+            if config.engine == 'google_web':
+                row = db.execute('''SELECT substr(translated_text,-1600) FROM realtime_translations
+                    WHERE conversation_id=? AND passage_key=?''',
+                    (conversation_id, _google_passage_key(config, session_key))).fetchone()
+            else:
+                row = db.execute('''SELECT substr(t.translated_text,-1600)
+                    FROM translation_lines l JOIN line_translations t ON t.line_id=l.id
+                    WHERE l.conversation_id=? AND l.id > COALESCE((
+                        SELECT id FROM translation_lines WHERE conversation_id=? AND origin=?),0)
+                    AND t.fingerprint=? AND t.status='done' AND t.source_text=l.source_text
+                    ORDER BY l.id DESC,t.id DESC LIMIT 1''',
+                    (conversation_id, conversation_id, source_anchor, config.fingerprint)).fetchone()
+        return row[0] if row else ''
 
     def reading(self, conversation_id, config, lines=None):
         """Latest successful text in source order, without repeating batch answers."""

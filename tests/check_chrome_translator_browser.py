@@ -12,7 +12,6 @@ from playwright.sync_api import sync_playwright, expect
 from test_web_api import WebApiTests
 from caption import chrome_translate
 from caption.settings import Settings
-from caption.translation import Config
 from caption.transcriber import Event
 from web_api.server import create_app
 
@@ -40,6 +39,11 @@ FAKE_API = """(() => {
 
 def main():
     fixture = WebApiTests(); fixture.setUp()
+    settings = Settings.load()
+    settings.web_capture_source = 'windows'
+    settings.translation_enabled = settings.translation_partial = False
+    settings.translation_view = 'history'
+    settings.save()
     server = uvicorn.Server(uvicorn.Config(create_app(fixture.service), host='127.0.0.1', port=0, log_level='error'))
     thread = threading.Thread(target=server.run, daemon=True); thread.start()
     deadline = time.monotonic() + 10
@@ -56,7 +60,13 @@ def main():
             errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
             page.get_by_role('button', name='Settings', exact=True).click()
-            page.get_by_role('combobox', name='Engine', exact=True).select_option('chrome')
+            page.get_by_role('combobox', name='Phương thức dịch', exact=True).select_option('chrome')
+            expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)).to_have_count(0)
+            expect(page.get_by_role('combobox', name='Ngôn ngữ đích', exact=True)).to_have_count(0)
+            page.get_by_role('button', name='Save settings', exact=True).click()
+            expect(page.locator('.modal')).to_have_count(0)
+            page.get_by_role('button', name='Translation', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Translation', exact=True).click()
             panel = page.get_by_role('region', name='Chrome Translator API')
             expect(panel).to_be_visible()
             page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True).select_option('ko')
@@ -64,10 +74,13 @@ def main():
             page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True).select_option('ja')
             panel.get_by_role('button', name='Tải / khởi tạo gói ngôn ngữ').click()
             expect(panel.get_by_role('status')).to_contain_text('Sẵn sàng dịch ja → vi')
-            page.get_by_role('button', name='Save settings', exact=True).click()
+            page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
+            expect(page.get_by_text('Đã lưu ngôn ngữ dịch cho cuộc hội thoại này.', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Cài đặt Translation', exact=True).click()
             expect(panel).not_to_be_visible()
             assert Settings.load().translation_engine == 'chrome'
-            config = Config.from_settings(Settings.load())
+            config = fixture.service.translation_config(fixture.cid)
+            assert (config.source, config.target) == ('ja', 'vi')
             line = fixture.service.translations.line(fixture.cid, 'chrome:test', 'now', 'こんにちは')
             assert fixture.service.worker.submit(line, config)
             deadline = time.monotonic() + 15
@@ -137,15 +150,26 @@ def main():
                 if time.monotonic() > deadline: raise AssertionError('Stop did not cancel active request')
                 page.wait_for_timeout(50)
             page.evaluate('window.holdTranslations = false')
-            page.get_by_role('button', name='Settings', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Translation', exact=True).click()
+            language = page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)
+            expect(language).to_have_value('ja')
+            language.select_option('en')
+            page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
+            expect(page.get_by_text('Đã lưu ngôn ngữ dịch cho cuộc hội thoại này.', exact=True)).to_be_visible()
+            page.locator('.conversation').filter(has_text='Shared lesson').click()
+            expect(language).to_have_value('ja')
             expect(panel.get_by_role('status')).to_contain_text('Sẵn sàng')
+            page.get_by_role('button', name='Cài đặt phương thức dịch', exact=True).click()
             expect(page.locator('.modal').get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)).to_be_checked()
-            page.get_by_role('combobox', name='Engine', exact=True).select_option('google_web')
+            page.get_by_role('combobox', name='Phương thức dịch', exact=True).select_option('google_web')
             expect(page.locator('.modal').get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)).to_have_count(0)
             page.get_by_role('button', name='Close settings', exact=True).click()
             page.reload()
+            page.get_by_role('button', name='Translation', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Translation', exact=True).click()
+            expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)).to_have_value('ja')
             page.get_by_role('button', name='Settings', exact=True).click()
-            expect(page.get_by_role('combobox', name='Engine', exact=True)).to_have_value('chrome')
+            expect(page.get_by_role('combobox', name='Phương thức dịch', exact=True)).to_have_value('chrome')
             # Old document models are gone; a model requiring download must be
             # prepared explicitly, never silently redownloaded by a background job.
             page.evaluate("window.__rtcChromeTranslator.start({id:'cold',text:'hello',source:'ja',target:'vi'})")

@@ -156,29 +156,43 @@ def _read_output(page):
 
 
 def _select_model(page, model, cancel):
+    """Apply a preference when the current language pair exposes model controls."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
     if model not in MODEL_NAMES:
         raise TranslationError('Chọn mô hình Google Translate hợp lệ.')
     _check_cancel(cancel)
     label = re.compile(f"^(?:{MODEL_NAMES[model]})$", re.IGNORECASE)
-    by_name = page.get_by_role('button', name=re.compile(r'^(Text translation model|Mô hình dịch văn bản)$', re.I))
-    by_value = page.locator('button[aria-haspopup="menu"]').filter(
+    name = re.compile(r'^(Text translation model|Mô hình dịch văn bản)$', re.I)
+    by_name = page.get_by_role('button', name=name).or_(page.get_by_role('combobox', name=name))
+    by_value = page.locator('[aria-haspopup="menu"], [aria-haspopup="listbox"]').filter(
         has_text=re.compile('^(?:' + '|'.join(MODEL_NAMES.values()) + ')$', re.I))
     button = by_name.or_(by_value).filter(visible=True).first
+    if not button.count():
+        return  # Some language pairs can translate without offering a model picker.
+    opened = False
     try:
-        button.wait_for(state='visible', timeout=3000)
         if label.fullmatch(button.inner_text(timeout=1500).strip()):
             return
         if button.get_attribute('aria-expanded', timeout=1500) != 'true':
             button.click(timeout=2000)
-        option = page.get_by_role('menuitemradio', name=re.compile(f"^(?:{MODEL_NAMES[model]})(?:\\s|$)", re.I))
+            opened = True
+        option_name = re.compile(f"^(?:{MODEL_NAMES[model]})(?:\\s|$)", re.I)
+        option = page.get_by_role('menuitemradio', name=option_name).or_(
+            page.get_by_role('option', name=option_name)).or_(page.get_by_role('menuitem', name=option_name))
         _check_cancel(cancel)
         option.filter(visible=True).first.click(timeout=2000)
+        opened = False
         button.filter(has_text=label).wait_for(state='visible', timeout=2500)
     except PlaywrightTimeout:
-        raise TranslationError(f'Không chọn được {model.title()} trên tab Google Translate. '
-                               'Kiểm tra menu mô hình của cặp ngôn ngữ này hoặc chọn Theo tab Google Translate.') from None
+        # The menu or the requested option may disappear when Google updates the
+        # language pair. Continue with the active mode and leave the source intact.
+        if opened and button.count():
+            try:
+                button.press('Escape', timeout=500)
+            except PlaywrightTimeout:
+                pass
+    _check_cancel(cancel)
 
 
 @contextmanager

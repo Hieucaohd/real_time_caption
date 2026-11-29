@@ -20,7 +20,8 @@ CHATGPT_ATTACHMENTS_DISABLED = 'App đã tắt đính kèm file, ảnh và chụ
 CHATGPT_SIGNED_OUT = 'Các thao tác ChatGPT đang tắt. Sau khi đăng nhập trên Chrome, hãy bấm “Kiểm tra trên Chrome” trong Settings.'
 DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
 DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
-API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI'}
+DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
+API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI', 'groq': 'Groq Cloud'}
 CLOUDFLARE_ACCOUNT_ID = re.compile(r'[0-9a-fA-F]{32}')
 
 
@@ -34,6 +35,9 @@ class Settings:
     cloudflare_account_id: str = ''
     cloudflare_api_key: str = field(default='', repr=False)
     cloudflare_setup_complete: bool = False
+    groq_model: str = field(default_factory=lambda: defaults.get('settings', 'groq_model'))
+    groq_api_key: str = field(default='', repr=False)
+    groq_setup_complete: bool = False
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
     chatgpt_login_status: str = ''  # Device state, independent of build defaults.
     web_capture_source: str = field(default_factory=lambda: defaults.get("settings", "web_capture_source"))
@@ -47,6 +51,7 @@ class Settings:
     overlay_alpha: float = field(default_factory=lambda: defaults.get("settings", "overlay_alpha"))
     overlay_transparent: bool = field(default_factory=lambda: defaults.get("settings", "overlay_transparent"))
     overlay_click_through: bool = field(default_factory=lambda: defaults.get("settings", "overlay_click_through"))
+    overlay_show_translation: bool = field(default_factory=lambda: defaults.get("settings", "overlay_show_translation"))
     summary_new_chat: bool = field(default_factory=lambda: defaults.get("settings", "summary_new_chat"))
     summary_attach_transcript: bool = field(default_factory=lambda: defaults.get("settings", "summary_attach_transcript"))
     summary_max_lines: int = field(default_factory=lambda: defaults.get("settings", "summary_max_lines"))
@@ -113,11 +118,11 @@ class Settings:
 
     @property
     def llm_allowed(self) -> bool:
-        if self.llm_provider == 'openrouter':
-            return bool(self.openrouter_api_key.strip())
-        if self.llm_provider == 'cloudflare':
-            return bool(CLOUDFLARE_ACCOUNT_ID.fullmatch(self.cloudflare_account_id) and self.cloudflare_api_key.strip())
-        return self.chatgpt_allowed
+        if self.llm_provider not in API_PROVIDERS:
+            return self.chatgpt_allowed
+        if self.llm_provider == 'cloudflare' and not CLOUDFLARE_ACCOUNT_ID.fullmatch(self.cloudflare_account_id):
+            return False
+        return bool(getattr(self, f'{self.llm_provider}_api_key').strip())
 
     @property
     def llm_attachments_allowed(self) -> bool:
@@ -133,7 +138,8 @@ class Settings:
         if self.llm_provider == 'chatgpt':
             self.require_chatgpt()
         elif not self.llm_allowed:
-            credentials = 'Account ID và API key của Cloudflare Workers AI' if self.llm_provider == 'cloudflare' else 'OpenRouter API key'
+            credentials = ('Account ID và API key của Cloudflare Workers AI' if self.llm_provider == 'cloudflare'
+                           else f'{API_PROVIDERS[self.llm_provider]} API key')
             raise ValueError(f'Lưu {credentials} trong Settings trước khi gửi.')
 
     def require_llm_attachments(self) -> None:

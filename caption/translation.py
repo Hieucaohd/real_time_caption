@@ -35,6 +35,11 @@ class GoogleTranslationPending(TranslationError):
     """The source was appended but Google has not returned a fresh result yet."""
 
 
+def validate_language_pair(source, target):
+    if source not in LANGUAGES or target not in LANGUAGES or source == target:
+        raise TranslationError("Chọn hai ngôn ngữ nguồn và đích khác nhau trong danh sách.")
+
+
 @dataclass(frozen=True)
 class Config:
     engine: str = "azure"
@@ -48,9 +53,10 @@ class Config:
     google_web_model: str = ""
 
     @classmethod
-    def from_settings(cls, settings):
+    def from_settings(cls, settings, languages=None):
         engine = settings.translation_engine
-        return cls(engine, settings.translation_source, settings.translation_target,
+        source, target = languages if languages is not None else (settings.translation_source, settings.translation_target)
+        return cls(engine, source, target,
                    getattr(settings, f"translation_{engine}_key", ""),
                    settings.translation_azure_region if engine == "azure" else "",
                    settings.translation_gemini_model if engine == "gemini" else (OFFLINE_REPO if engine == "vinai" else ("web" if engine == "google_web" else "nmt")),
@@ -68,8 +74,7 @@ class Config:
     def validate(self):
         if self.engine not in ENGINES:
             raise TranslationError("Choose a supported translation engine.")
-        if self.source not in LANGUAGES or self.target not in LANGUAGES or self.source == self.target:
-            raise TranslationError("Choose different source and target languages.")
+        validate_language_pair(self.source, self.target)
         if self.engine in ("azure", "google", "gemini") and not self.key.strip():
             raise TranslationError("Enter the API key for the selected engine in Settings.")
         if self.engine == 'google_web' and self.google_web_model not in ('', 'classic', 'advanced'):

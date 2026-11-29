@@ -161,9 +161,10 @@ function App() {
     [detail, setDetail] = useState(null);
   const settings = boot?.settings || {};
   const apiProvider = apiProviderInfo(settings.llm_provider);
-  const apiProviderLocked = apiProvider && !(settings.llm_allowed ?? settings.openrouter_key_saved);
+  const apiProviderLocked = apiProvider && !(settings.llm_allowed ?? settings[`${settings.llm_provider}_key_saved`]);
   const apiModel = settings[`${settings.llm_provider}_model`];
   const settingsRevision = useRef(0);
+  const translationRevision = useRef(0);
   const [cid, setCid] = useState(
     localStorage.getItem("rtc-conversation") || "",
   );
@@ -219,6 +220,8 @@ function App() {
   const [translationViewOverride, setTranslationViewOverride] = useState(null);
   const [savingTranslation, setSavingTranslation] = useState(false);
   const [savingGoogleModel, setSavingGoogleModel] = useState(false);
+  const [translationOptionsOpen, setTranslationOptionsOpen] = useState(false);
+  const [translationDraft, setTranslationDraft] = useState(null);
   const messageInput = useRef(null);
   useLayoutEffect(() => {
     const area = messageInput.current;
@@ -277,7 +280,10 @@ function App() {
   );
   const messages = detail?.messages || [];
   const translationFollow = translationFollowOverride ?? settings.translation_auto_scroll ?? true;
-  const googleReading = useGoogleTranslationStream(cid, settings);
+  const savedLanguages = detail?.conversation?.id === cid ? detail.translation_languages : null;
+  const translationLanguages = savedLanguages ?? { source: settings.translation_source, target: settings.translation_target };
+  const languageDraft = translationDraft?.cid === cid ? translationDraft : translationLanguages;
+  const googleReading = useGoogleTranslationStream(cid, settings.translation_engine, savedLanguages?.source, savedLanguages?.target);
   const translationView = settings.translation_engine === "google_web" ? "parallel" : (translationViewOverride ?? settings.translation_view ?? "history");
   const latestTranslationLine = detail?.lines?.findLast((line) => line.last_state?.endsWith(": done"))?.id
     || detail?.lines?.at(-1)?.id;
@@ -299,6 +305,7 @@ function App() {
     cidRef.current = id;
     localStorage.setItem("rtc-conversation", id);
     setDetail(null);
+    setTranslationDraft(null);
     setFiles([]);
     setSummaryId(null);
     setLineId(null);
@@ -324,8 +331,9 @@ function App() {
       choose(selected);
     }
     if (selected) {
+      const languagesRevision = translationRevision.current;
       const result = await api("/conversations/" + selected);
-      if (cidRef.current === selected) setDetail(result);
+      if (cidRef.current === selected && translationRevision.current === languagesRevision) setDetail(result);
     }
     for (const job of data.jobs) {
       if (job.kind === "chat" && job.status === "error" && job.tab_recovery && !jobSeen.current.has(job.id)) {
@@ -434,12 +442,18 @@ function App() {
     finally { popupPending.current = false; setTogglingPopup(false); }
   }
   async function saveTranslationSettings() {
-    if (savingTranslation) return;
+    if (savingTranslation || !savedLanguages || languageDraft.source === languageDraft.target) return;
     setSavingTranslation(true);
     try {
-      const values = Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith("translation_")));
-      await changeSettings({ ...values, translation_view: translationView, translation_auto_scroll: translationFollow });
-      setNotice("Đã lưu cài đặt dịch và chế độ hiển thị.");
+      await api(`/conversations/${cid}/translation-languages`, {
+        method: "PUT", body: { source: languageDraft.source, target: languageDraft.target },
+      });
+      translationRevision.current += 1;
+      await refresh();
+      if (cidRef.current === cid) {
+        setTranslationDraft(null);
+        setNotice("Đã lưu ngôn ngữ dịch cho cuộc hội thoại này.");
+      }
     } catch (e) { setError(e.message); }
     finally { setSavingTranslation(false); }
   }
@@ -1393,13 +1407,14 @@ function App() {
                     <h2>Transcript translation</h2>
                     <span className="muted">
                       {boot.engines[settings.translation_engine]} ·{" "}
-                      {settings.translation_source} →{" "}
-                      {settings.translation_target}
+                      {translationLanguages.source} →{" "}
+                      {translationLanguages.target}
                     </span>
                   </div>
                   <div className="inline">
                     {settings.translation_engine === "google_web" && <Field label="Mô hình Google Translate">
                       <select aria-label="Mô hình Google Translate" value={settings.translation_google_web_model ?? ""}
+                        title="Nếu Google không hiện lựa chọn này cho cặp ngôn ngữ hiện tại, app sẽ dịch theo chế độ của tab."
                         disabled={savingGoogleModel || savingTranslation} onChange={(e) => saveGoogleModel(e.target.value)}>
                         <option value="">Theo tab Google Translate</option>
                         <option value="classic">Classic</option>
@@ -1444,7 +1459,9 @@ function App() {
                     />}
                     <Button
                       icon={Settings2}
-                      onClick={() => setSettingsOpen(true)}
+                      aria-label="Cài đặt Translation"
+                      aria-expanded={translationOptionsOpen}
+                      onClick={() => setTranslationOptionsOpen(open => !open)}
                     />
                     <Button
                       disabled={savingGoogleModel}
@@ -1462,16 +1479,34 @@ function App() {
                     >
                       Stop
                     </Button>
-                    <Button icon={Save} disabled={savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
+                    <Button icon={Save} disabled={!savedLanguages || languageDraft.source === languageDraft.target ||
+                      savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
                       onClick={saveTranslationSettings}>
                       {savingTranslation ? "Đang lưu…" : "Lưu cài đặt"}
                     </Button>
                   </div>
                 </div>
+                {translationOptionsOpen && <fieldset className="options chat-options translation-language-options" aria-label="Ngôn ngữ dịch"
+                  disabled={!savedLanguages || savingTranslation}>
+                  {[["source", "Ngôn ngữ nguồn"], ["target", "Ngôn ngữ đích"]].map(([key, label]) => (
+                    <Field key={key} label={label}>
+                      <select value={languageDraft[key] || ""} onChange={e => setTranslationDraft({
+                        ...languageDraft, cid, [key]: e.target.value,
+                      })}>
+                        {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                      </select>
+                    </Field>
+                  ))}
+                  {languageDraft.source === languageDraft.target &&
+                    <small role="status">Chọn hai ngôn ngữ khác nhau.</small>}
+                  <Button type="button" onClick={() => setSettingsOpen(true)}>Cài đặt phương thức dịch</Button>
+                  {settings.translation_engine === "chrome" && languageDraft.source !== languageDraft.target &&
+                    <ChromeTranslatorSettings source={languageDraft.source} target={languageDraft.target} />}
+                </fieldset>}
                 {translationView === "parallel" ? (
                   <TranslationReading cid={cid} lines={detail?.lines || []} reading={googleReading ?? detail?.translation_reading}
                     capture={boot.capture} follow={translationFollow}
-                    source={settings.translation_source} target={settings.translation_target}
+                    source={translationLanguages.source} target={translationLanguages.target}
                     showRealtime={settings.translation_engine === "chrome" && settings.translation_partial} />
                 ) : <div className="translation-grid">
                   <div className="translation-lines scroll" ref={translationLinesScroll}>
@@ -1825,15 +1860,26 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
   const webEngines = ["chrome", "google_web"];
   const baseline = useRef(settings);
   const [draft, setDraft] = useState({ ...settings });
-  const [routerKey, setRouterKey] = useState("");
-  const [removeRouterKey, setRemoveRouterKey] = useState(false);
-  const [cloudflareKey, setCloudflareKey] = useState("");
-  const [removeCloudflareKey, setRemoveCloudflareKey] = useState(false);
+  const [apiKeys, setApiKeys] = useState({});
   const [routerModels, setRouterModels] = useState([]);
   const [loadingModels, setLoadingModels] = useState(false), [modelsError, setModelsError] = useState("");
   const [saving, setSaving] = useState(false), [saveError, setSaveError] = useState("");
   const [checkingLogin, setCheckingLogin] = useState(false), [loginDetail, setLoginDetail] = useState("");
   const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
+  const provider = draft.llm_provider || "chatgpt";
+  const apiProvider = apiProviderInfo(provider);
+  const { value: apiKey = "", remove: removeApiKey = false } = apiKeys[provider] ?? {};
+  const savedApiKey = settings[`${provider}_key_saved`];
+  const editApiKey = (value, remove = false) =>
+    setApiKeys(old => ({ ...old, [provider]: { value, remove } }));
+  const apiKeyField = apiProvider && (
+    <Field label={apiProvider.keyLabel}>
+      <input aria-label={apiProvider.keyLabel} type="password" autoComplete="new-password" maxLength={512}
+        value={apiKey} disabled={saving}
+        placeholder={savedApiKey ? "Đã lưu khóa · nhập để thay" : "Nhập API key"}
+        onChange={e => editApiKey(e.target.value)} />
+    </Field>
+  );
   const set = (key, value) => setDraft((old) => ({ ...old, [key]: value }));
   async function loadModels() {
     setLoadingModels(true);
@@ -1865,8 +1911,9 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
     try {
       const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) =>
         !key.endsWith("_key_saved") && value !== baseline.current[key] && (key !== "web_capture_source" || chatgptAllowed)));
-      if (routerKey.trim() || removeRouterKey) changes.openrouter_api_key = removeRouterKey ? "" : routerKey.trim();
-      if (cloudflareKey.trim() || removeCloudflareKey) changes.cloudflare_api_key = removeCloudflareKey ? "" : cloudflareKey.trim();
+      for (const [name, { value, remove }] of Object.entries(apiKeys)) {
+        if (value.trim() || remove) changes[`${name}_api_key`] = remove ? "" : value.trim();
+      }
       await save(changes);
     } catch (err) {
       setSaveError(err.message);
@@ -1897,16 +1944,12 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
         </div>
         <div className="modal-body">
           <h3>Nhà cung cấp LLM</h3>
-          <LLMProviderField provider={draft.llm_provider || "chatgpt"} disabled={saving}
+          <LLMProviderField provider={provider} disabled={saving}
             setProvider={(value) => set("llm_provider", value)} />
-          {draft.llm_provider === "openrouter" && <>
+          {apiProvider?.modelLabel && <p className="muted">{apiProvider.modelLabel} · {settings[`${provider}_model`]}</p>}
+          {provider === "openrouter" && <>
             <div className="form-grid">
-              <Field label="OpenRouter API key">
-                <input aria-label="OpenRouter API key" type="password" autoComplete="new-password"
-                  value={routerKey} disabled={saving}
-                  placeholder={settings.openrouter_key_saved ? "Đã lưu khóa · nhập để thay" : "Nhập API key"}
-                  onChange={(e) => { setRouterKey(e.target.value); setRemoveRouterKey(false); }} />
-              </Field>
+              {apiKeyField}
               <Field label="Mô hình OpenRouter">
                 <div className="inline">
                   <input aria-label="Mô hình OpenRouter" list="openrouter-models" spellCheck={false}
@@ -1921,29 +1964,23 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
                 </div>
               </Field>
             </div>
-            {settings.openrouter_key_saved && <Toggle label="Xóa API key đã lưu" checked={removeRouterKey}
-              disabled={saving} onChange={(remove) => { setRemoveRouterKey(remove); if (remove) setRouterKey(""); }} />}
-            <p className="muted">OpenRouter chỉ nhận văn bản. File, ảnh và chụp màn hình bị tắt khi dùng API.</p>
             {modelsError && <p role="status">{modelsError}</p>}
           </>}
-          {draft.llm_provider === "cloudflare" && <>
-            <p className="muted">Gemma 4 26B A4B · {settings.cloudflare_model}</p>
+          {provider === "cloudflare" && (
             <div className="form-grid">
               <Field label="Cloudflare Account ID">
                 <input aria-label="Cloudflare Account ID" autoComplete="off" spellCheck={false} maxLength={32}
                   value={draft.cloudflare_account_id ?? ""} disabled={saving}
                   onChange={e => set("cloudflare_account_id", e.target.value)} />
               </Field>
-              <Field label="Cloudflare API key">
-                <input aria-label="Cloudflare API key" type="password" autoComplete="new-password" maxLength={512}
-                  value={cloudflareKey} disabled={saving}
-                  placeholder={settings.cloudflare_key_saved ? "Đã lưu khóa · nhập để thay" : "Nhập API key"}
-                  onChange={e => { setCloudflareKey(e.target.value); setRemoveCloudflareKey(false); }} />
-              </Field>
+              {apiKeyField}
             </div>
-            {settings.cloudflare_key_saved && <Toggle label="Xóa Cloudflare API key đã lưu" checked={removeCloudflareKey}
-              disabled={saving} onChange={remove => { setRemoveCloudflareKey(remove); if (remove) setCloudflareKey(""); }} />}
-            <p className="muted">Cloudflare Workers AI chỉ nhận văn bản trong app. Lưu cả Account ID và API key để sử dụng các tab hỏi đáp.</p>
+          )}
+          {provider === "groq" && apiKeyField}
+          {apiProvider && <>
+            {savedApiKey && <Toggle label={provider === "openrouter" ? "Xóa API key đã lưu" : `Xóa ${apiProvider.keyLabel} đã lưu`}
+              checked={removeApiKey} disabled={saving} onChange={remove => editApiKey("", remove)} />}
+            <p className="muted">{apiProvider.label} chỉ nhận văn bản trong app. Lưu {apiProvider.credentials} để sử dụng các tab hỏi đáp.</p>
           </>}
           <h3>Tài khoản ChatGPT</h3>
           <div className="form-grid">
@@ -1999,23 +2036,6 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
                 ))}
               </select>
             </Field>
-            {["source", "target"].map((k) => (
-              <Field
-                key={k}
-                label={k === "source" ? "Ngôn ngữ nguồn" : "Ngôn ngữ đích"}
-              >
-                <select
-                  value={draft["translation_" + k]}
-                  onChange={(e) => set("translation_" + k, e.target.value)}
-                >
-                  {Object.entries(boot.languages).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            ))}
             {draft.translation_engine === "chrome" && input("translation_batch_size", "Số câu mỗi nhóm", "number")}
             {draft.translation_engine === "chrome" && input(
               "translation_batch_timeout",
@@ -2028,8 +2048,6 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
             checked={draft.translation_partial}
             onChange={(v) => set("translation_partial", v)}
           />}
-          {draft.translation_engine === "chrome" && <ChromeTranslatorSettings
-            source={draft.translation_source} target={draft.translation_target} />}
           {draft.translation_engine === "google_web" && <p className="muted">
             Không cần API key. App tự mở hoặc dùng lại tab Google Translate trong Chrome 9222,
             nối chữ mới vào cuối ô nguồn và đồng bộ trực tiếp ô dịch về app. Khi Google sửa câu,
@@ -2059,6 +2077,11 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
             {input("overlay_lines", "Số dòng", "number")}
             {input("overlay_alpha", "Độ đậm nền (0.1–1)", "number")}
           </div>
+          <Toggle
+            label="Hiện bản dịch realtime trong popup transcript"
+            checked={draft.overlay_show_translation}
+            onChange={(v) => set("overlay_show_translation", v)}
+          />
           <Toggle
             label="Nền trong suốt"
             checked={draft.overlay_transparent}

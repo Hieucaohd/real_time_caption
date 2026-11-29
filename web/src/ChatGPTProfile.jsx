@@ -41,6 +41,7 @@ export function LLMProviderField({ provider, setProvider, disabled }) {
       <option value="chatgpt">Tab ChatGPT trên Chrome</option>
       <option value="openrouter">OpenRouter API</option>
       <option value="cloudflare">Cloudflare Workers AI</option>
+      <option value="groq">Groq Cloud</option>
     </select>
   </label>;
 }
@@ -86,16 +87,14 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
       <div className="modal-body">
         <LLMProviderField provider={provider} setProvider={(value) => { setProvider(value); setApiKey(""); setError(""); }} disabled={saving} />
         {apiProvider ? <>
-          {cloudflare && <>
-            <p className="muted">Gemma 4 26B A4B</p>
-            <label className="field">
-              <span>Cloudflare Account ID</span>
-              <input autoComplete="off" spellCheck={false} required maxLength={32}
-                value={accountId} disabled={saving} onChange={e => setAccountId(e.target.value)} />
-            </label>
-          </>}
+          {apiProvider.modelLabel && <p className="muted">{apiProvider.modelLabel}</p>}
+          {cloudflare && <label className="field">
+            <span>Cloudflare Account ID</span>
+            <input autoComplete="off" spellCheck={false} required maxLength={32}
+              value={accountId} disabled={saving} onChange={e => setAccountId(e.target.value)} />
+          </label>}
           <label className="field">
-            <span>{cloudflare ? "Cloudflare API key" : "OpenRouter API key"}</span>
+            <span>{apiProvider.keyLabel}</span>
             <input type="password" autoComplete="new-password" required={!hasKey} maxLength={512}
               value={apiKey} disabled={saving} onChange={e => setApiKey(e.target.value)}
               placeholder={hasKey ? "Đã lưu khóa · nhập để thay" : "Nhập API key"} />

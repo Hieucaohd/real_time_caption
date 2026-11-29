@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field, create_model, ConfigDict
 from caption import paths, prompt_versions, chatgpt, defaults
 from caption.settings import API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID, Settings
 from caption.shared_access import BusyError, capture_lock
-from caption.translation import ENGINES, LANGUAGES, Config, TranslationError
+from caption.translation import ENGINES, LANGUAGES, TranslationError
 from caption.translation_batch import batch_options
 from caption.transcript_export import last_lines
 from . import API_VERSION
@@ -46,7 +46,7 @@ SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbi
     web_theme=(Literal['light', 'dark'] | None, None),
     **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
        if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
-                       'cloudflare_setup_complete', 'cloudflare_model')})
+                       'cloudflare_setup_complete', 'cloudflare_model', 'groq_setup_complete', 'groq_model')})
 
 
 class ChatGPTLoginCheck(BaseModel):
@@ -101,6 +101,12 @@ class JobInput(BaseModel):
 class TranslateInput(BaseModel):
     ids: list[int] | None = None
     force: bool = False
+
+
+class TranslationLanguages(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    source: str = Field(min_length=1, max_length=8)
+    target: str = Field(min_length=1, max_length=8)
 
 
 def create_app(service=None):
@@ -175,8 +181,8 @@ def create_app(service=None):
 
     @app.get('/api/capture/state')
     def capture_state(request: Request):
-        state = svc(request).state()
-        return {key: state[key] for key in ('capture', 'last_final', 'final_revision')}
+        state = svc(request).state(include_popup_translation=True)
+        return {key: state[key] for key in ('capture', 'last_final', 'final_revision', 'popup_translation', 'translation_enabled')}
 
     @app.get('/api/bootstrap')
     def bootstrap(request: Request):
@@ -206,10 +212,16 @@ def create_app(service=None):
                     except ValueError:
                         value['attachment'] = None
             messages.append(value)
-        lines = s.translations.lines(cid)
+        config = s.translation_config(cid)
+        lines = s.translations.lines(cid, config)
         return {'conversation': asdict(s.conversation(cid)), 'transcript': transcript.read_text(),
-                'messages': messages, 'lines': lines,
-                'translation_reading': s.translations.reading(cid, Config.from_settings(Settings.load()), lines=lines)}
+                'messages': messages, 'lines': lines, 'translation_languages': {'source': config.source, 'target': config.target},
+                'translation_reading': s.translations.reading(cid, config, lines=lines)}
+
+    @app.put('/api/conversations/{cid}/translation-languages')
+    def save_translation_languages(cid: str, body: TranslationLanguages, request: Request):
+        svc(request).save_translation_languages(cid, body.source, body.target)
+        return body
 
     @app.put('/api/conversations/{cid}/answers/{mid}/source')
     def save_answer_source(cid: str, mid: int, body: ResponseSourceInput, request: Request):
@@ -224,9 +236,18 @@ def create_app(service=None):
     @app.post('/api/conversations')
     def create(body: ConversationInput, request: Request):
         from caption import livecaptions, chatgpt_dictation
-        label = chatgpt_dictation.LABEL if Settings.load().web_capture_source == 'chatgpt' else livecaptions.LABEL
+        settings = Settings.load()
+        label = chatgpt_dictation.LABEL if settings.web_capture_source == 'chatgpt' else livecaptions.LABEL
         service = svc(request)
-        return asdict(service.store.create(label, body.title, initialize=service.realtime_chat.store.seed_settings))
+        pair = settings.translation_source, settings.translation_target
+        if pair[0] == pair[1] or any(code not in LANGUAGES for code in pair):
+            pair = defaults.get('settings', 'translation_source'), defaults.get('settings', 'translation_target')
+
+        def seed_settings(db, cid):
+            service.realtime_chat.store.seed_settings(db, cid)
+            service.translations.seed_languages(db, cid, pair)
+
+        return asdict(service.store.create(label, body.title, initialize=seed_settings))
 
     @app.get('/api/conversations/{cid}/export')
     def export_conversation(cid: str, request: Request):
@@ -416,7 +437,7 @@ def create_app(service=None):
             if s.capture['active'] and current.translation_enabled:
                 s.send_google(force=True)
         saved = Settings.load()
-        checked_fields = {'llm_provider', 'openrouter_api_key', 'cloudflare_api_key', 'cloudflare_account_id'} & values.keys()
+        checked_fields = {'llm_provider', 'cloudflare_account_id', *(f'{provider}_api_key' for provider in API_PROVIDERS)} & values.keys()
         if 'llm_provider' in values and current.llm_provider in API_PROVIDERS:
             checked_fields.add(f'{current.llm_provider}_setup_complete')
         if any(getattr(saved, field) != getattr(current, field) for field in checked_fields):

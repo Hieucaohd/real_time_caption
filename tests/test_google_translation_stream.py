@@ -36,3 +36,34 @@ class GoogleTranslationStreamTests(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect):
                 with self.client.websocket_connect(f'/api/conversations/{self.cid}/translation-stream', headers=headers):
                     self.fail('Should reject foreign origins')
+
+    def test_conversation_languages_are_isolated_and_select_the_stream_snapshot(self):
+        self.client.patch('/api/settings', headers=self.headers, json={'translation_engine': 'google_web'})
+        other = self.post('/api/conversations', {'title': 'Keep existing pair'}).json()['id']
+        url = f'/api/conversations/{self.cid}'
+        other_url = f'/api/conversations/{other}'
+
+        def languages(path):
+            return self.client.get(path).json()['translation_languages']
+
+        old_pair = languages(url)
+        new_pair = {'source': 'zh', 'target': 'ja'}
+        config = self.service.translation_config(self.cid)
+        self.service.translations.append_google(self.cid, config, 'Source', 'Old pair', 'earlier')
+        with self.client.websocket_connect(url + '/translation-stream', headers={'origin': 'http://testserver'}) as socket:
+            self.assertEqual(socket.receive_json()['reading']['segments'][0]['text'], 'Old pair')
+            response = self.client.put(url + '/translation-languages', headers=self.headers, json=new_pair)
+            self.assertEqual(response.status_code, 200, response.text)
+            frame = socket.receive_json()
+            self.assertEqual((frame['source'], frame['target']), ('zh', 'ja'))
+            self.assertFalse(frame['reading']['segments'])
+        self.assertEqual(languages(url), new_pair)
+        self.assertEqual(languages(other_url), old_pair)
+        created = self.post('/api/conversations', {'title': 'Inherit saved pair'}).json()['id']
+        self.assertEqual(languages(f'/api/conversations/{created}'), new_pair)
+        settings = Settings.load()
+        self.assertEqual((settings.translation_source, settings.translation_target), (old_pair['source'], old_pair['target']))
+        invalid = self.client.put(url + '/translation-languages', headers=self.headers, json={'source':'ja', 'target':'ja'})
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(languages(url), new_pair)
+        self.assertEqual(self.service.translations.reading(self.cid, config)['segments'][0]['text'], 'Old pair')

@@ -15,7 +15,7 @@ from web_api.server import create_app
 
 def check_provider(provider):
     cloudflare = provider == 'cloudflare'
-    key_label = 'Cloudflare API key' if cloudflare else 'OpenRouter API key'
+    key_label = {'cloudflare': 'Cloudflare API key', 'openrouter': 'OpenRouter API key', 'groq': 'Groq API key'}[provider]
     account = '0123456789abcdef' * 2
     fixture = WebApiTests()
     fixture.setUp()
@@ -49,12 +49,18 @@ def check_provider(provider):
             if cloudflare:
                 expect(save).to_be_disabled()
                 setup.get_by_label('Cloudflare Account ID', exact=True).fill(account)
+            elif provider == 'groq':
+                expect(setup.get_by_label('Cloudflare Account ID', exact=True)).to_have_count(0)
+                expect(setup.get_by_text('GPT-OSS 20B', exact=True)).to_be_visible()
             save.click()
             expect(setup).to_have_count(0)
             page.get_by_role('button', name='Settings', exact=True).click()
             if cloudflare:
                 expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_value(account)
                 expect(page.get_by_text('Gemma 4 26B A4B · @cf/google/gemma-4-26b-a4b-it', exact=True)).to_be_visible()
+            elif provider == 'groq':
+                expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_count(0)
+                expect(page.get_by_text('GPT-OSS 20B · openai/gpt-oss-20b', exact=True)).to_be_visible()
             else:
                 expect(page.get_by_role('combobox', name='Mô hình OpenRouter', exact=True)).to_have_value(DEFAULT_OPENROUTER_MODEL)
                 page.get_by_role('button', name='Tải model', exact=True).click()
@@ -112,6 +118,11 @@ def check_provider(provider):
             page.get_by_role('button', name='Save settings', exact=True).click()
             for name in blocked_tabs:
                 expect(nav.get_by_role('button', name=name, exact=True)).to_be_enabled()
+            if provider == 'groq':
+                page.get_by_role('button', name='Settings', exact=True).click()
+                page.get_by_label('Xóa Groq API key đã lưu', exact=True).check()
+                page.get_by_role('button', name='Save settings', exact=True).click()
+                expect(nav.get_by_role('button', name='Chat', exact=True)).to_be_disabled()
             assert not errors, errors
             browser.close()
         print(f'{provider} Settings and all five tabs verified in Chrome.')
@@ -124,3 +135,4 @@ def check_provider(provider):
 if __name__ == '__main__':
     check_provider('openrouter')
     check_provider('cloudflare')
+    check_provider('groq')

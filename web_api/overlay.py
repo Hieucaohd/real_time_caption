@@ -20,6 +20,23 @@ def main(url=None, parent_pid=None):
     overlay = CaptionOverlay(root, settings, clear_after=None)
     overlay.win.title('Popup transcript ChatGPT')
     overlay.on_hidden = root.destroy
+    show_translation = tk.BooleanVar(master=root, value=settings.overlay_show_translation)
+    translated, translation_enabled = '', settings.translation_enabled
+
+    def draw_translation():
+        enabled = settings.overlay_show_translation
+        message = ('Đang chờ bản dịch…' if translation_enabled
+                   else 'Bật Auto translate trong tab Translation')
+        overlay.set_translation((translated or message) if enabled else '', visible=enabled)
+
+    def toggle_translation():
+        settings.overlay_show_translation = show_translation.get()
+        settings.save()
+        draw_translation()
+
+    overlay.menu.insert_checkbutton(1, label='Hiện bản dịch realtime', variable=show_translation,
+                                    command=toggle_translation)
+    draw_translation()
     overlay.show()
     events, stop = queue.Queue(maxsize=2), threading.Event()
 
@@ -46,7 +63,7 @@ def main(url=None, parent_pid=None):
         threading.Thread(target=wait_close, daemon=True).start()
     last, partial, checked, conversation = -1, '', 0, None
     def tick():
-        nonlocal last, partial, checked, conversation
+        nonlocal last, partial, checked, conversation, translated, translation_enabled
         if stop.is_set():
             root.destroy()
             return
@@ -67,6 +84,8 @@ def main(url=None, parent_pid=None):
                 if state['capture']['partial'] != partial:
                     partial = state['capture']['partial']
                     overlay.set_partial(partial)
+                translated = state.get('popup_translation', '')
+                translation_enabled = state.get('translation_enabled', translation_enabled)
         except queue.Empty:
             pass
         if time.monotonic() - checked >= 1:
@@ -77,7 +96,7 @@ def main(url=None, parent_pid=None):
             latest = Settings.load()
             changed = False
             for key, value in asdict(latest).items():
-                if key.startswith('overlay_') and getattr(settings, key) != value:
+                if key.startswith('overlay_') and key != 'overlay_show_translation' and getattr(settings, key) != value:
                     changed = True
                 setattr(settings, key, value)
             settings._baseline = asdict(latest)
@@ -86,6 +105,8 @@ def main(url=None, parent_pid=None):
                 overlay.transparent_var.set(settings.overlay_transparent)
                 overlay._apply_mode()
                 overlay._apply_geometry()
+            show_translation.set(settings.overlay_show_translation)
+        draw_translation()
         overlay.tick()
         root.after(100, tick)
     tick()

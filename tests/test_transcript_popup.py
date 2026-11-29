@@ -1,6 +1,7 @@
 import io
 import os
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 import test_web_api as fixtures
@@ -30,6 +31,7 @@ class PopupApiTests(unittest.TestCase):
 
     def test_popup_is_chatgpt_only_and_toggle_state_tracks_close(self):
         with patch('web_api.server.subprocess.Popen', side_effect=lambda *a, **k: PopupProcess()) as spawn:
+            self.source('windows')
             self.assertEqual(self.client.post('/api/overlay').status_code, 403)
             self.assertEqual(self.post('/api/overlay').status_code, 400)
             spawn.assert_not_called()
@@ -54,6 +56,52 @@ class PopupApiTests(unittest.TestCase):
             self.assertTrue(process.stdin.closed)
             self.assertFalse(self.service.state()['overlay_visible'])
 
+    def capture_with_translation(self, engine):
+        response = self.client.patch('/api/settings', headers=self.headers, json={
+            'web_capture_source': 'chatgpt', 'translation_engine': engine, 'translation_enabled': True})
+        self.assertEqual(response.status_code, 200, response.text)
+        with patch('web_api.service.chatgpt_dictation.ChatGPTDictationReader',
+                   side_effect=lambda emit, *args: fixtures.FakeReader(emit)):
+            response = self.post(f'/api/conversations/{self.cid}/capture')
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def test_google_popup_only_shows_the_current_session_and_language_pair(self):
+        self.capture_with_translation('google_web')
+        session = self.service.google_capture
+        config = self.service.translation_config(self.cid)
+        store = self.service.translations
+        store.append_google(self.cid, config, 'Older source', 'Older translation', 'previous-session')
+        store.append_google(self.cid, replace(config, target='fr'), 'Source', 'Another language', session.key)
+        store.append_google(self.cid, config, 'Source', 'Current translation', session.key)
+        state_url = '/api/capture/state'
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], '')
+        self.client.patch('/api/settings', headers=self.headers, json={'overlay_show_translation': True})
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Current translation')
+        store.append_google(self.cid, config, 'Source plus new words', 'Updated translation', session.key)
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Updated translation')
+        self.post('/api/capture/pause')
+
+    def test_popup_prefers_chrome_preview_to_finalized_translation(self):
+        settings = Settings.load()
+        settings.translation_engine = 'chrome'
+        settings.overlay_show_translation = True
+        settings.save()
+        config = self.service.translation_config(self.cid)
+        store = self.service.translations
+        previous = store.line(self.cid, 'previous:0', 'earlier', 'Older source')
+        store.finish(store.begin(previous, config), 'done', 'Older translation')
+        self.capture_with_translation('chrome')
+        state_url = '/api/capture/state'
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], '')
+        line = store.line(self.cid, 'current:0', 'now', 'Current source')
+        store.finish(store.begin(line, config), 'done', 'Final translation')
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Final translation')
+        self.service.translation_preview = 'Live translation'
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Live translation')
+        self.client.patch('/api/settings', headers=self.headers, json={'translation_enabled': False})
+        self.assertEqual(self.client.get(state_url).json()['popup_translation'], '')
+        self.post('/api/capture/pause')
+
 
 @unittest.skipUnless(os.name == 'nt', 'Windows overlay test')
 class NativePopupTests(unittest.TestCase):
@@ -67,6 +115,13 @@ class NativePopupTests(unittest.TestCase):
         try:
             overlay = CaptionOverlay(root, Settings(overlay_width=480, overlay_x=20, overlay_y=20), clear_after=None)
             overlay.show(); overlay.add_final('Saved transcript'); overlay.set_partial('Live words')
+            height = overlay.win.winfo_height()
+            overlay.set_translation('Bản dịch đang cập nhật', visible=True)
+            root.update_idletasks()
+            rows = {overlay.canvas.itemcget(item, 'text').strip(): overlay.canvas.coords(item)[1]
+                    for item in overlay.canvas.find_all() if overlay.canvas.type(item) == 'text'}
+            self.assertGreater(rows['Bản dịch đang cập nhật'], rows['Saved transcript'])
+            self.assertGreater(overlay.win.winfo_height(), height)
             other = tk.Toplevel(root); other.title('Popup verification'); other.geometry('480x120+20+20')
             root.update(); other.lift(); other.focus_force(); root.update()
             foreground = _user32.GetForegroundWindow()
@@ -81,6 +136,9 @@ class NativePopupTests(unittest.TestCase):
             self.assertTrue(overlay.win.winfo_viewable())
             self.assertEqual(overlay._committed, 'Saved transcript')
             self.assertEqual(overlay._partial, 'Live words')
+            overlay.set_translation('', visible=False)
+            root.update_idletasks()
+            self.assertEqual(overlay.win.winfo_height(), height)
         finally:
             # Restore the previous app only if focus is still on our test window.
             if other and other.winfo_exists() and _user32.GetForegroundWindow() == int(other.wm_frame(), 16):

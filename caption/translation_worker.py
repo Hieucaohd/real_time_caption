@@ -143,6 +143,17 @@ class TranslationWorker:
             if task := self._active.get('preview'):
                 task.cancel.set()
 
+    def cancel_google(self, conversation_id, config):
+        def matches(task):
+            return (task.sync and task.line['conversation_id'] == conversation_id
+                    and task.config.fingerprint == config.fingerprint)
+
+        with self._condition:
+            for task in self._active.values():
+                if matches(task):
+                    task.cancel.set()
+            self._tasks = deque(task for task in self._tasks if not matches(task))
+
     def resume(self):
         with self._condition:
             self._paused = False
@@ -267,7 +278,7 @@ class TranslationWorker:
                     # An unavailable/reloading local app tab must not cancel
                     # unrelated lines or permanently disable realtime capture.
                     # Failed lines remain in SQLite for an explicit Retry.
-                    if status == "error" and task.config.engine != 'chrome':
+                    if status == "error" and task.config.engine != 'chrome' and not task.cancel.is_set():
                         self._paused = True
                         self.cancel_all()
                 self.results.put((task, status, value))

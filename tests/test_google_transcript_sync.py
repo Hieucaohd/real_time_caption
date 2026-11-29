@@ -168,6 +168,37 @@ class GoogleSyncApiTests(unittest.TestCase):
     tearDown = api_fixtures.WebApiTests.tearDown
     post = api_fixtures.WebApiTests.post
 
+    def test_change_languages_while_recording_uses_a_new_google_stream(self):
+        self.client.patch('/api/settings', headers=self.headers, json={
+            'translation_engine': 'google_web', 'translation_enabled': True, 'web_capture_source': 'windows'})
+        url = f'/api/conversations/{self.cid}'
+        previous = self.service.translation_config(self.cid)
+        self.service.translations.append_google(self.cid, previous, 'Earlier', 'Earlier translation', 'previous')
+        self.assertEqual(self.post(url + '/capture').status_code, 200)
+
+        def wait_for_translation(config, text):
+            deadline = time.monotonic() + 4
+            while True:
+                reading = self.service.translations.reading(self.cid, config)
+                if any(segment['text'] == text for segment in reading['segments']):
+                    return
+                self.assertLess(time.monotonic(), deadline, reading)
+                time.sleep(.02)
+
+        with patch('caption.google_translate.translate', side_effect=lambda text, source, target, *a, **kw: source) as run:
+            self.service.on_caption(Event('partial', 'New speech'))
+            wait_for_translation(previous, previous.source)
+            response = self.client.put(url + '/translation-languages', headers=self.headers, json={'source':'zh', 'target':'vi'})
+            self.assertEqual(response.status_code, 200, response.text)
+            wait_for_translation(self.service.translation_config(self.cid), 'zh')
+            self.assertEqual([call.args[:3] for call in run.call_args_list],
+                             [('New speech', previous.source, previous.target), ('New speech', 'zh', 'vi')])
+            self.assertEqual(len({call.kwargs['stream_key'] for call in run.call_args_list}), 2)
+            self.assertTrue(self.service.capture['active'])
+            self.post('/api/capture/pause')
+        self.assertTrue(any(segment['text'] == 'Earlier translation'
+                            for segment in self.service.translations.reading(self.cid, previous)['segments']))
+
     def test_google_model_change_uses_current_stream_and_keeps_old_history(self):
         def save(**fields):
             return self.client.patch('/api/settings', headers=self.headers, json=fields)

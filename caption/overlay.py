@@ -29,8 +29,10 @@ BOX_BG = "#101010"
 KEY_COLOR = "#010203"  # painted pixels of this exact colour become fully transparent
 TEXT_COLOR = "#ffffff"
 PARTIAL_COLOR = "#c8c8c8"
+TRANSLATION_COLOR = "#b6f4d6"
 OUTLINE_COLOR = "#000000"
 PAD_X, PAD_Y = 18, 8
+SECTION_GAP = 8
 CLEAR_AFTER_S = 8.0
 TOPMOST_EVERY_S = 1.5
 
@@ -74,6 +76,8 @@ class CaptionOverlay:
 
         self._committed = ""
         self._partial = ""
+        self._translation = ""
+        self._show_translation = False
         self._last_update = time.monotonic()
         self._last_topmost = 0.0
         self._drag_offset = (0, 0)
@@ -144,9 +148,21 @@ class CaptionOverlay:
         self._last_update = time.monotonic()
         self._render()
 
+    def set_translation(self, text: str, *, visible: bool) -> None:
+        changed = visible != self._show_translation
+        if not changed and text == self._translation:
+            return
+        self._translation = text
+        self._show_translation = visible
+        if changed:
+            self._apply_geometry()
+        else:
+            self._render()
+
     def clear(self) -> None:
         self._committed = ""
         self._partial = ""
+        self._translation = ""
         self._render()
 
     def tick(self) -> None:
@@ -173,9 +189,8 @@ class CaptionOverlay:
         self.canvas.configure(bg=bg)
         self._apply_window_styles()  # Tk may rewrite the extended style when attributes change
 
-    def _wrap(self, max_width: int) -> list[list[tuple[str, bool]]]:
-        """Greedy word wrap of committed + partial text; returns the last N lines."""
-        words = [(w, False) for w in self._committed.split()] + [(w, True) for w in self._partial.split()]
+    def _wrap(self, words: list[tuple[str, bool]], max_width: int) -> list[list[tuple[str, bool]]]:
+        """Wrap the visible tail, including text that has no spaces between words."""
         space = self.font.measure(" ")
         lines: list[list[tuple[str, bool]]] = []
         line: list[tuple[str, bool]] = []
@@ -186,6 +201,14 @@ class CaptionOverlay:
             if line and line_width + space + w > max_width:
                 lines.append(line)
                 line, line_width = [], 0
+            if w > max_width:
+                fragment = ""
+                for char in word:
+                    if fragment and self.font.measure(fragment + char) > max_width:
+                        lines.append([(fragment, partial)])
+                        fragment = ""
+                    fragment += char
+                word, w = fragment, self.font.measure(fragment)
             line_width += w if not line else space + w
             line.append((word, partial))
         if line:
@@ -193,14 +216,25 @@ class CaptionOverlay:
         return lines[-self.settings.overlay_lines :]
 
     def _render(self) -> None:
+        self.canvas.delete("all")
+        source = [(w, False) for w in self._committed.split()] + [(w, True) for w in self._partial.split()]
+        self._draw_lines(source, PAD_Y, TEXT_COLOR)
+        if self._show_translation:
+            boundary = PAD_Y + self.settings.overlay_lines * self.font.metrics("linespace")
+            if not self.settings.overlay_transparent:
+                self.canvas.create_line(PAD_X, boundary + SECTION_GAP // 2, self._width - PAD_X,
+                                        boundary + SECTION_GAP // 2, fill="#3c4d46")
+            self._draw_lines([(word, False) for word in self._translation.split()],
+                             boundary + SECTION_GAP, TRANSLATION_COLOR)
+
+    def _draw_lines(self, words: list[tuple[str, bool]], top: int, color: str) -> None:
         c = self.canvas
-        c.delete("all")
         width = self._width
         linespace = self.font.metrics("linespace")
         transparent = self.settings.overlay_transparent
         outline = max(1, self.settings.overlay_font_size // 11) if transparent else 0
 
-        for row, line in enumerate(self._wrap(width - 2 * PAD_X)):
+        for row, line in enumerate(self._wrap(words, max(1, width - 2 * PAD_X))):
             # Group consecutive words of the same kind into coloured runs, then centre the line.
             runs: list[tuple[str, bool]] = []
             for word, partial in line:
@@ -210,7 +244,7 @@ class CaptionOverlay:
                     runs.append((word, partial))
             texts = [text + (" " if i < len(runs) - 1 else "") for i, (text, _) in enumerate(runs)]
             x = (width - sum(self.font.measure(t) for t in texts)) // 2
-            y = PAD_Y + row * linespace
+            y = top + row * linespace
             for text, (_, partial) in zip(texts, runs):
                 if outline:
                     for dx in (-outline, 0, outline):
@@ -219,7 +253,7 @@ class CaptionOverlay:
                                 c.create_text(x + dx, y + dy, text=text, font=self.font, fill=OUTLINE_COLOR, anchor="nw")
                 c.create_text(
                     x, y, text=text, font=self.font, anchor="nw",
-                    fill=PARTIAL_COLOR if partial else TEXT_COLOR,
+                    fill=PARTIAL_COLOR if partial else color,
                 )
                 x += self.font.measure(text)
 
@@ -259,11 +293,15 @@ class CaptionOverlay:
         screen_w, screen_h = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
         width = s.overlay_width or int(screen_w * 0.6)
         height = s.overlay_lines * self.font.metrics("linespace") + 2 * PAD_Y + 4
+        if self._show_translation:
+            height += s.overlay_lines * self.font.metrics("linespace") + SECTION_GAP
         x = s.overlay_x if s.overlay_x >= 0 else (screen_w - width) // 2
         y = s.overlay_y if s.overlay_y >= 0 else screen_h - height - int(screen_h * 0.1)
         # Keep the overlay reachable if the monitor layout changed.
         x = min(max(0, x), max(0, screen_w - 100))
         y = min(max(0, y), max(0, screen_h - 40))
+        if self._show_translation:
+            y = min(y, max(0, screen_h - height))
         self._width = width
         self.win.geometry(f"{width}x{height}+{x}+{y}")
         self._render()

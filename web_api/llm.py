@@ -8,10 +8,11 @@ import time
 import httpx
 
 from caption import chatgpt
-from caption.settings import API_PROVIDERS, DEFAULT_CLOUDFLARE_MODEL
+from caption.settings import API_PROVIDERS, DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL
 
 API_URL = 'https://openrouter.ai/api/v1'
 CLOUDFLARE_URL = 'https://api.cloudflare.com/client/v4/accounts'
+GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 ERRORS = {
     401: 'OpenRouter từ chối API key. Kiểm tra khóa trong Settings.',
     402: 'OpenRouter báo khóa hoặc tài khoản không đủ tín dụng cho mô hình này.',
@@ -24,6 +25,12 @@ CLOUDFLARE_ERRORS = {
     403: 'Cloudflare từ chối quyền truy cập. Kiểm tra Account ID và quyền Workers AI của API key.',
     404: 'Cloudflare không tìm thấy tài khoản hoặc mô hình Workers AI.',
     429: 'Cloudflare Workers AI đã giới hạn lượt gọi. Thử lại sau.',
+}
+GROQ_ERRORS = {
+    401: 'Groq Cloud từ chối API key. Kiểm tra khóa trong Settings.',
+    403: 'Groq Cloud từ chối quyền truy cập. Kiểm tra quyền của API key trong dự án Groq.',
+    404: 'Groq Cloud không tìm thấy mô hình hoặc khóa chưa có quyền dùng mô hình.',
+    429: 'Groq Cloud đã giới hạn lượt gọi. Thử lại sau.',
 }
 
 
@@ -62,6 +69,12 @@ async def _cloudflare_completion(account_id, key, model, messages, on_partial):
         raise ValueError('Mô hình Cloudflare Workers AI không hợp lệ.')
     return await _stream_completion(f'{CLOUDFLARE_URL}/{account_id}/ai/v1/chat/completions',
                                     key, model, messages, on_partial, API_PROVIDERS['cloudflare'], CLOUDFLARE_ERRORS)
+
+
+async def _groq_completion(key, model, messages, on_partial):
+    if model != DEFAULT_GROQ_MODEL:
+        raise ValueError('Mô hình Groq Cloud không hợp lệ.')
+    return await _stream_completion(GROQ_URL, key, model, messages, on_partial, API_PROVIDERS['groq'], GROQ_ERRORS)
 
 
 async def _stream_completion(url, key, model, messages, on_partial, label, errors):
@@ -136,6 +149,8 @@ def ask(settings, target, prompt, attachments, on_status, *, history=(), **optio
         if provider == 'cloudflare':
             completion = _cloudflare_completion(settings.cloudflare_account_id, settings.cloudflare_api_key,
                                                 target['model'], messages, on_partial)
+        elif provider == 'groq':
+            completion = _groq_completion(settings.groq_api_key, target['model'], messages, on_partial)
         else:
             completion = _completion(settings.openrouter_api_key, target['model'], messages, on_partial)
         return asyncio.run(_cancellable_completion(completion, cancel))

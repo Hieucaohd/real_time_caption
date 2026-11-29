@@ -109,6 +109,31 @@ def main():
             expect(google.get_by_role('textbox', name='Source text')).to_have_value('Existing source')
             assert _translate_page(google, 'Existing source and new text', 'en', 'vi', None, append=True,
                                    model='advanced', timeout_s=4) == 'Advanced target'
+
+            # Chinese → Vietnamese still translates when Google does not
+            # render a model picker, even with a saved Classic/Advanced preference.
+            google.unroute('https://translate.google.com/**')
+            google.route('https://translate.google.com/**', lambda route: route.fulfill(content_type='text/html', body='''
+              <meta charset="utf-8">
+              <textarea aria-label="Source text">你好</textarea>
+              <span class="ryNqvb">Xin chào</span>
+              <button aria-label="Copy translation">Copy</button>
+              <script>
+                document.querySelector('textarea').oninput = event => {
+                    document.querySelector('.ryNqvb').textContent = ({
+                        '你好，世界': 'Xin chào, thế giới',
+                        '再见': 'Tạm biệt',
+                    })[event.target.value] || '';
+                };
+              </script>'''))
+            chinese_url = 'https://translate.google.com/?sl=zh-CN&tl=vi&op=translate&hl=en'
+            google.goto(chinese_url)
+            assert _translate_page(google, '你好，世界', 'zh', 'vi', None, append=True,
+                                   model='advanced', timeout_s=4) == 'Xin chào, thế giới'
+            expect(google.get_by_role('textbox', name='Source text')).to_have_value('你好，世界')
+            expect(google).to_have_url(chinese_url)
+            assert _translate_page(google, '再见', 'zh', 'vi', None, model='classic',
+                                   timeout_s=4) == 'Tạm biệt'
             assert not errors, errors
             browser.close()
         print('DOM changes, complete rewrites, shortening, empty output, fallback, cleanup, WebSocket-only delivery and reload passed.')

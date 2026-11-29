@@ -76,6 +76,7 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 | `settings.overlay_alpha` | `0.82` | Số 0.1–1. Độ đục của cửa sổ khi có nền: `1` hoàn toàn đục, số nhỏ hơn trong suốt hơn. Chế độ chỉ chữ xử lý nền theo cách riêng. |
 | `settings.overlay_transparent` | `false` | `true` để hiển thị chữ với nền trong suốt; `false` dùng thanh nền. |
 | `settings.overlay_click_through` | `false` | `true` cho chuột đi xuyên qua overlay để tương tác cửa sổ phía sau; `false` để tương tác overlay. |
+| `settings.overlay_show_translation` | `false` | Hiện bản dịch đang cập nhật bên dưới nguyên văn trong popup transcript của bản web. |
 | `settings.overlay_width` | `0` | Chiều rộng theo px. `0` chọn theo kích thước màn hình; dùng số nguyên dương nếu muốn đặt cố định. Bộ kiểm tra hiện chỉ kiểm tra kiểu số nguyên. |
 | `settings.overlay_x` | `-1` | Tọa độ X theo px; số âm dùng vị trí ngang tự động, số từ 0 trở lên dùng vị trí chỉ định. |
 | `settings.overlay_y` | `-1` | Tọa độ Y theo px; số âm đặt gần đáy màn hình, số từ 0 trở lên dùng vị trí chỉ định. |
@@ -84,11 +85,12 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 
 | Cấu hình LLM | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter` và `cloudflare` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
+| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare` và `groq` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
 | `settings.openrouter_model` | `"nvidia/nemotron-3-ultra-550b-a55b:free"` | ID mô hình khi dùng OpenRouter. Người dùng có thể đổi trong Settings. |
 | `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | ID cố định của Gemma 4 26B A4B trên Cloudflare Workers AI. |
+| `settings.groq_model` | `"openai/gpt-oss-20b"` | ID cố định của GPT-OSS 20B trên Groq Cloud. |
 
-Khóa OpenRouter, Cloudflare Account ID và Cloudflare API key được người dùng lưu trong Settings trên thiết bị.
+Khóa OpenRouter, thông tin Cloudflare và khóa Groq được người dùng lưu trong Settings trên thiết bị.
 
 Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - default"`. `""` chọn mẫu mới nhất. Nếu tên đã chọn không tồn tại, cơ chế tìm mẫu hiện tại cũng quay về mẫu mới nhất; nếu thư mục không có mẫu thì yêu cầu không gửi được.
 
@@ -149,8 +151,8 @@ Nếu người dùng đã lưu phương thức bị ẩn, mở Settings web sẽ
 | `settings.translation_view` | `"history"` | `history`: xem theo từng câu/lịch sử. `parallel`: đọc đoạn nguyên văn và bản dịch song song. Với engine `google_web`, giao diện luôn dùng `parallel`. |
 | `settings.translation_batch_size` | `1` | Số nguyên 1–50. Số câu đã chốt gom thành một nhóm dịch. Không dùng cho cơ chế nối chữ của `google_web`. |
 | `settings.translation_batch_timeout` | `5.0` | Số giây 0.1–300. Thời gian chờ tối đa để gửi nhóm chưa đủ số câu, tính từ khi bắt đầu nhóm. Không dùng cho `google_web`. |
-| `settings.translation_source` | `"en"` | Mã ngôn ngữ nguồn, theo bảng bên dưới. Độc lập với ngôn ngữ nhận giọng của Windows Live Captions. |
-| `settings.translation_target` | `"vi"` | Mã ngôn ngữ đích, phải khác nguồn. |
+| `settings.translation_source` | `"en"` | Mã ngôn ngữ nguồn mặc định. Cuộc hội thoại web đã lưu cặp ngôn ngữ dùng giá trị riêng trong SQLite. |
+| `settings.translation_target` | `"vi"` | Mã ngôn ngữ đích mặc định, phải khác nguồn. Cuộc hội thoại web mới lấy cặp được lưu gần nhất trong tab Translation. |
 | `settings.translation_azure_key` | `""` | API key Azure Translator; cấu hình đã ẩn trên web. |
 | `settings.translation_azure_region` | `""` | Region đi kèm tài nguyên Azure; cấu hình đã ẩn trên web. |
 | `settings.translation_google_key` | `""` | API key Google Cloud Translation; không dùng cho tab Google Translate. Đã ẩn trên web. |

@@ -14,9 +14,14 @@ from caption.realtime_translation import RealtimePassage
 
 
 class LivePreviewTests(unittest.TestCase):
-    setUp = fixtures.WebApiTests.setUp
     tearDown = fixtures.WebApiTests.tearDown
     post = fixtures.WebApiTests.post
+
+    def setUp(self):
+        fixtures.WebApiTests.setUp(self)
+        settings = Settings.load()
+        settings.web_capture_source = 'windows'  # Use the fixture's FakeReader.
+        settings.save()
 
     def test_submission_failure_keeps_capture_and_all_lines_in_database(self):
         self.enable()

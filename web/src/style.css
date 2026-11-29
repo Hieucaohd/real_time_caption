@@ -492,6 +492,9 @@ pre {
   flex: 2;
   min-width: 180px;
 }
+.translation-language-options > .card {
+  flex: 1 0 100%;
+}
 .options input,
 .options select {
   font-size: 11px;

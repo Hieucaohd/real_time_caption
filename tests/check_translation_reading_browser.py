@@ -119,7 +119,7 @@ def main():
             expect(live_toggle).to_be_checked()
             expect(live.locator('p')).to_have_text('Temporary translation Another live passage')
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
-            expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt dịch')
+            expect(page.locator('.toast')).to_contain_text('Đã lưu ngôn ngữ dịch')
             saved = Settings.load()
             assert saved.translation_view == 'parallel' and not saved.translation_auto_scroll
             assert saved.translation_partial and saved.translation_engine == 'chrome'

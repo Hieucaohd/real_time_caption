@@ -14,7 +14,7 @@ from caption import chatgpt, chatgpt_dictation, livecaptions, paths, prompt_vers
 from caption.conversations import ConversationStore, ConversationTranscript
 from caption.settings import API_PROVIDERS, Settings
 from caption.shared_access import ProcessLock, capture_lock
-from caption.translation import Config, Translator, download_offline
+from caption.translation import Config, Translator, download_offline, validate_language_pair
 from caption.translation_store import TranslationStore
 from caption.translation_worker import TranslationWorker
 from caption.translation_batch import SentenceBatcher
@@ -52,6 +52,7 @@ class Service:
         self.preview_context = None
         self.realtime_passage = RealtimePassage()
         self.google_capture = None
+        self.caption_session_source = None
         self.google_timer = None
         self.last_final = ''
         self.final_revision = 0
@@ -89,15 +90,53 @@ class Service:
     def transcript_for(self, cid):
         return ConversationTranscript(self.conversation(cid), self.store)
 
-    def state(self):
+    def translation_config(self, cid, settings=None):
+        return Config.from_settings(settings or Settings.load(), self.translations.language_pair(cid))
+
+    def save_translation_languages(self, cid, source, target):
+        validate_language_pair(source, target)
+        with self.lock:
+            self.conversation(cid)
+            settings = Settings.load()
+            previous = self.translation_config(cid, settings)
+            self.translations.save_languages(cid, source, target)
+            if (source, target) == (previous.source, previous.target):
+                return
+            if previous.engine == 'google_web':
+                self.worker.cancel_google(cid, previous)
+            if self.capture['active'] and self.capture['conversation_id'] == cid:
+                self.worker.resume()
+                self.translation_issue = ''
+                self.clear_preview()
+                if settings.translation_enabled and previous.engine == 'google_web':
+                    self.send_google(force=True)
+                elif previous.engine == 'chrome':
+                    self.update_preview(settings)
+            self.translation_updates.publish(cid, self.translation_config(cid, settings))
+
+    def state(self, *, include_popup_translation=False):
         with self.lock:
             settings = Settings.load()
             source = self.capture.get('source') if self.capture['active'] else (
                 settings.web_capture_source if settings.chatgpt_allowed else 'windows')
-            return dict(capture={**self.capture, 'source': source,
+            state = dict(capture={**self.capture, 'source': source,
                         'warning': self.capture['warning'] or (self.captions_preferences.warning if source == 'windows' else '')}, jobs=[dict(j) for j in self.jobs.values()],
                         translation_preview=self.translation_preview, translation_error=self.translation_issue, last_final=self.last_final,
                         final_revision=self.final_revision, overlay_visible=self.overlay_visible())
+            if include_popup_translation:
+                state['translation_enabled'] = settings.translation_enabled
+                state['popup_translation'] = ''
+                session = self.google_capture
+                if (settings.overlay_show_translation and settings.translation_enabled and session
+                        and source == self.caption_session_source == 'chatgpt'):
+                    cid = session.conversation_id
+                    config = self.translation_config(cid, settings)
+                    if config.engine == 'chrome' and self.translation_preview:
+                        state['popup_translation'] = self.translation_preview[-1600:]
+                    else:
+                        state['popup_translation'] = self.translations.popup_translation(
+                            cid, config, session.key, session.anchor)
+            return state
 
     def start(self, cid, return_tab=''):
         with self.lock:
@@ -116,6 +155,7 @@ class Service:
                     self.google_timer.cancel()
                     self.google_timer = None
                 self.google_capture = GoogleCapture(cid, prior[-1]['origin'] if prior else '')
+                self.caption_session_source = source
                 if settings.translation_enabled and settings.translation_engine == 'google_web':
                     self.worker.resume()
                     self.translation_issue = ''
@@ -193,11 +233,14 @@ class Service:
     def on_lines(self, captured):
         settings = Settings.load()
         google = settings.translation_enabled and settings.translation_engine == 'google_web'
+        config = None
         for origin, stamp, text in captured:
             line = self.translations.line(self.capture['conversation_id'], origin, stamp, text)
             if settings.translation_enabled and not google:
                 try:
-                    self.batcher.add(line, Config.from_settings(settings), settings.translation_batch_size, settings.translation_batch_timeout)
+                    if config is None:
+                        config = self.translation_config(line['conversation_id'], settings)
+                    self.batcher.add(line, config, settings.translation_batch_size, settings.translation_batch_timeout)
                 except Exception as exc:
                     self.translation_error(exc)
 
@@ -215,7 +258,7 @@ class Service:
         if not session or settings.translation_engine != 'google_web' or not (force or settings.translation_enabled):
             return False
         try:
-            return self.worker.sync_google(session.conversation_id, Config.from_settings(settings), force=force,
+            return self.worker.sync_google(session.conversation_id, self.translation_config(session.conversation_id, settings), force=force,
                 text=session.snapshot(), session_key=session.key, source_anchor=session.anchor)
         except Exception as exc:
             self.translation_error(exc)
@@ -239,7 +282,7 @@ class Service:
                 and settings.translation_partial and settings.translation_engine == 'chrome'):
             self.clear_preview()
             return
-        config = Config.from_settings(settings)
+        config = self.translation_config(self.capture['conversation_id'], settings)
         context = (self.capture['conversation_id'], config.fingerprint)
         if context != self.preview_context:
             self.clear_preview()
@@ -263,7 +306,8 @@ class Service:
         self.preview_timer = None
         if self.preview_snapshot:
             settings = Settings.load()
-            context = (self.capture['conversation_id'], Config.from_settings(settings).fingerprint)
+            cid = self.capture['conversation_id']
+            context = (cid, self.translation_config(cid, settings).fingerprint)
             if not (self.capture['active'] and settings.translation_enabled and settings.translation_partial
                     and settings.translation_engine == 'chrome' and context == self.preview_context):
                 self.clear_preview()
@@ -315,7 +359,7 @@ class Service:
     def translate(self, cid, ids=None, force=False):
         self.translations.sync_transcript(self.transcript_for(cid))
         settings = Settings.load()
-        config = Config.from_settings(settings)
+        config = self.translation_config(cid, settings)
         config.validate()
         if config.engine == 'google_web':
             self.worker.resume()
@@ -372,7 +416,7 @@ class Service:
                 settings = Settings.load()
                 cid, kind = job['conversation_id'], job['kind']
                 if kind == 'translation-test':
-                    result = Translator().translate('Hello, this is a translation test.', Config.from_settings(settings), cancel)
+                    result = Translator().translate('Hello, this is a translation test.', self.translation_config(cid, settings), cancel)
                 elif kind == 'translation-download':
                     download_offline()
                     result = 'Offline model downloaded.'

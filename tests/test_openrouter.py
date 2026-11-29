@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import httpx
 import test_web_api as fixtures
-from caption.settings import API_PROVIDERS, DEFAULT_CLOUDFLARE_MODEL, DEFAULT_OPENROUTER_MODEL, Settings
+from caption.settings import API_PROVIDERS, DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, DEFAULT_OPENROUTER_MODEL, Settings
 from web_api import llm
 
 
@@ -74,6 +74,8 @@ class TextProviderCases:
     def fake_inference(self, complete):
         if self.provider == 'openrouter':
             return patch('web_api.llm._completion', side_effect=complete)
+        if self.provider == 'groq':
+            return patch('web_api.llm._groq_completion', side_effect=complete)
 
         async def cloudflare(account_id, key, model, messages, partial):
             self.assertEqual(account_id, self.account['cloudflare_account_id'])
@@ -193,7 +195,13 @@ class CloudflareTests(TextProviderCases, unittest.TestCase):
         self.assertFalse(save({'cloudflare_account_id': ''}).json()['llm_allowed'])
 
 
-class OpenRouterTransportTests(unittest.TestCase):
+class GroqTests(TextProviderCases, unittest.TestCase):
+    provider = 'groq'
+    model = DEFAULT_GROQ_MODEL
+    account = {}
+
+
+class ApiTransportTests(unittest.TestCase):
     def test_streaming_transport_sends_the_selected_model_and_plain_text(self):
         def respond(request):
             self.assertEqual(str(request.url), llm.API_URL + '/chat/completions')
@@ -226,6 +234,29 @@ class OpenRouterTransportTests(unittest.TestCase):
 
         client = httpx.AsyncClient
         settings = Settings(llm_provider='cloudflare', cloudflare_api_key='dummy-key', cloudflare_account_id=account)
+        with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
+                   client(transport=httpx.MockTransport(respond), **options)):
+            answer = llm.ask(settings, settings.llm_target(), 'Plain text', [], lambda _: None, on_partial=partials.append)
+        self.assertEqual(answer, 'Answer')
+        self.assertEqual(partials, ['Answer'])
+
+    def test_groq_streaming_sends_gpt_oss_and_uses_only_visible_answer(self):
+        def respond(request):
+            self.assertEqual(str(request.url), 'https://api.groq.com/openai/v1/chat/completions')
+            self.assertEqual(request.headers['authorization'], 'Bearer dummy-key')
+            self.assertEqual(json.loads(request.content), {
+                'model': 'openai/gpt-oss-20b', 'stream': True,
+                'messages': [{'role': 'user', 'content': 'Plain text'}],
+            })
+            return httpx.Response(200, text=(
+                'data: {"choices":[{"delta":{"reasoning":"Internal reasoning"}}]}\n\n'
+                'data: {"choices":[{"delta":{"content":"Answer"}}]}\n\n'
+                'data: [DONE]\n\n'
+            ))
+
+        client = httpx.AsyncClient
+        settings = Settings(llm_provider='groq', groq_api_key='dummy-key')
+        partials = []
         with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
                    client(transport=httpx.MockTransport(respond), **options)):
             answer = llm.ask(settings, settings.llm_target(), 'Plain text', [], lambda _: None, on_partial=partials.append)

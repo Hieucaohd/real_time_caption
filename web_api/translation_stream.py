@@ -6,9 +6,6 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from anyio import CancelScope
 
-from caption.settings import Settings
-from caption.translation import Config
-
 router = APIRouter()
 
 
@@ -62,10 +59,12 @@ async def translation_stream(websocket: WebSocket, cid: str):
     async def send():
         while True:
             await pending.get()
-            config = Config.from_settings(Settings.load())
-            reading = await asyncio.to_thread(service.translations.reading, cid, config)
-            await websocket.send_json({'conversation_id': cid, 'engine': config.engine,
-                'source': config.source, 'target': config.target, 'reading': reading})
+            await websocket.send_json(await asyncio.to_thread(snapshot))
+
+    def snapshot():
+        config = service.translation_config(cid)
+        return {'conversation_id': cid, 'engine': config.engine, 'source': config.source, 'target': config.target,
+                'reading': service.translations.reading(cid, config)}
 
     async def receive():
         while True:
