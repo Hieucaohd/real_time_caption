@@ -38,8 +38,10 @@ OLLAMA_ERRORS = {
     404: 'Ollama không tìm thấy model. Bấm Tải model trong Settings để xem các model trên máy chủ.',
     502: 'Máy chủ LAN chưa kết nối được với Ollama. Kiểm tra Ollama có đang chạy trên máy chủ.',
 }
-OLLAMA_HISTORY_CHARS = 6000
 OLLAMA_TRANSCRIPT_CHARS = 8000
+OLLAMA_CHUNK_CHARS = 4000
+OLLAMA_DIRECT_CHARS = 16000
+OLLAMA_REQUEST_TIMEOUT = 300
 
 
 class OllamaContextLengthError(ValueError):
@@ -75,22 +77,15 @@ def ollama_models(base_url):
         raise ValueError('Không tải được model Ollama LAN. Kiểm tra Base URL, mạng LAN và trạng thái Ollama trên máy chủ.') from None
 
 
-def recent_messages(pairs, *, max_chars=24000):
+def recent_messages(pairs):
     """Replay a bounded window of completed text turns in chronological order."""
-    remaining, messages = max_chars, []
+    remaining, messages = 24000, []
     for question, answer in reversed(pairs[-12:]):
         if len(question) + len(answer) > remaining:
             break
         messages.extend(({'role': 'assistant', 'content': answer}, {'role': 'user', 'content': question}))
         remaining -= len(question) + len(answer)
     return list(reversed(messages))
-
-
-def _ollama_messages(messages):
-    # Keep the new question intact and trim only replayed conversation turns.
-    pairs = [(user['content'], reply['content']) for user, reply in zip(messages[0:-1:2], messages[1:-1:2])]
-    remaining = max(0, OLLAMA_HISTORY_CHARS - len(messages[-1]['content']))
-    return [*recent_messages(pairs, max_chars=remaining), messages[-1]]
 
 
 async def _completion(key, model, messages, on_partial):
@@ -111,10 +106,93 @@ async def _groq_completion(key, model, messages, on_partial):
     return await _stream_completion(GROQ_URL, key, model, messages, on_partial, API_PROVIDERS['groq'], GROQ_ERRORS)
 
 
-async def _ollama_completion(base_url, model, messages, on_partial):
-    return await _stream_completion(f'{ollama_base_url(base_url)}/chat/completions', '', model, _ollama_messages(messages), on_partial,
-                                    API_PROVIDERS['ollama'], OLLAMA_ERRORS, read_timeout=300, trust_env=False,
-                                    request_options={'reasoning_effort': 'none'})
+async def _ollama_completion(base_url, model, messages, on_partial, *, max_tokens=None):
+    options = {'reasoning_effort': 'none'}
+    if max_tokens is not None:
+        options['max_tokens'] = max_tokens
+        options['temperature'] = 0
+    async with asyncio.timeout(OLLAMA_REQUEST_TIMEOUT):
+        return await _stream_completion(f'{ollama_base_url(base_url)}/chat/completions', '', model, messages, on_partial,
+                                        API_PROVIDERS['ollama'], OLLAMA_ERRORS, read_timeout=OLLAMA_REQUEST_TIMEOUT,
+                                        trust_env=False, request_options=options)
+
+
+async def _ollama_with_context(base_url, model, messages, on_partial, on_status, task, cancel):
+    if sum(len(item['content']) for item in messages) <= OLLAMA_DIRECT_CHARS:
+        try:
+            return await _ollama_completion(base_url, model, messages, on_partial)
+        except OllamaContextLengthError:
+            pass
+
+    # Keep notes from separate parts until synthesis so a later part cannot
+    # discard evidence found earlier.
+    if len(messages) == 1:
+        source = messages[0]['content']
+    else:
+        source = '\n\n'.join(f"[{item['role']}]\n{item['content']}" for item in messages)
+    task = task or messages[-1]['content']
+    if len(task) > 1800:
+        task = task[:800] + '\n[…]\n' + task[-800:]
+
+    offset, chunk_size, notes = 0, OLLAMA_CHUNK_CHARS, []
+    while offset < len(source):
+        if cancel and cancel.is_set():
+            raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
+        end = min(offset + chunk_size, len(source))
+        if end < len(source):
+            boundary = source.rfind('\n', offset + chunk_size // 2, end)
+            if boundary < 0:
+                boundary = source.rfind(' ', offset + chunk_size // 2, end)
+            if boundary >= 0:
+                end = boundary + 1
+        on_status(f'Ollama LAN đang xử lý prompt theo từng phần · {100 * offset // len(source)}%')
+        part_messages = [
+            {'role': 'system', 'content': (
+                'You are selecting evidence for a later answer. The excerpt is only part of the document. '
+                'Copy sentences from this excerpt that contribute even a partial answer to the goal. '
+                'Keep original wording, subjects, numbers, and the relationships between them. '
+                'Omit irrelevant repetition. Use at most 512 tokens.'
+            )},
+            {'role': 'user', 'content': (
+                f'Goal: {task}\n\nExcerpt:\n<part>\n{source[offset:end]}\n</part>\n\n'
+                'Which lines from this excerpt provide evidence for the goal? Quote them verbatim.'
+            )},
+        ]
+        try:
+            extract = await _ollama_completion(base_url, model, part_messages, None, max_tokens=512)
+        except OllamaContextLengthError:
+            if chunk_size <= 500:
+                raise
+            chunk_size = max(500, chunk_size // 2)
+            continue
+        if extract.upper() != 'NONE':
+            notes.append(extract)
+        offset = end
+
+    while len(notes) > 1 and sum(len(note) + 2 for note in notes) > OLLAMA_CHUNK_CHARS:
+        on_status('Ollama LAN đang thu gọn ghi chú để tổng hợp…')
+        merged = []
+        for index in range(0, len(notes) - 1, 2):
+            if cancel and cancel.is_set():
+                raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
+            pair = '\n\n'.join(notes[index:index + 2])
+            instruction = (
+                f'<notes>\n{pair}\n</notes>\n\n<task>\n{task}\n</task>\n\n'
+                'Combine both sets of notes in their original order. Keep evidence needed for the task, '
+                'especially exact names, numbers, quotes, and code. Return only compact notes in at most 512 tokens.'
+            )
+            merged.append(await _ollama_completion(base_url, model, [{'role': 'user', 'content': instruction}],
+                                                   None, max_tokens=512))
+        notes = merged + notes[2 * len(merged):]
+    if cancel and cancel.is_set():
+        raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
+    on_status('Ollama LAN đang tổng hợp câu trả lời…')
+    combined = '\n\n'.join(notes)
+    final = ('Answer the original request using the task and the notes from all processed parts below. '
+             'An item absent from one part may be stated in another. Keep explicitly stated facts. '
+             'Follow the requested language and output format exactly. Return the answer only.\n\n'
+             f'<task>\n{task}\n</task>\n\n<notes>\n{combined}\n</notes>')
+    return await _ollama_completion(base_url, model, [{'role': 'user', 'content': final}], on_partial)
 
 
 async def _stream_completion(url, key, model, messages, on_partial, label, errors, *,
@@ -179,7 +257,7 @@ async def _cancellable_completion(completion, cancel, timeout=180):
             await asyncio.gather(task, return_exceptions=True)
 
 
-def ask(settings, target, prompt, attachments, on_status, *, history=(), **options):
+def ask(settings, target, prompt, attachments, on_status, *, history=(), ollama_task='', **options):
     settings.require_llm(target)
     if target['provider'] == 'chatgpt':
         return chatgpt.ask(prompt, attachments, on_status, **options)
@@ -200,10 +278,11 @@ def ask(settings, target, prompt, attachments, on_status, *, history=(), **optio
         elif provider == 'groq':
             completion = _groq_completion(settings.groq_api_key, target['model'], messages, on_partial)
         elif provider == 'ollama':
-            completion = _ollama_completion(settings.ollama_base_url, target['model'], messages, on_partial)
+            completion = _ollama_with_context(settings.ollama_base_url, target['model'], messages, on_partial,
+                                              on_status, ollama_task, cancel)
         else:
             completion = _completion(settings.openrouter_api_key, target['model'], messages, on_partial)
-        return asyncio.run(_cancellable_completion(completion, cancel, timeout=300 if provider == 'ollama' else 180))
+        return asyncio.run(_cancellable_completion(completion, cancel, timeout=None if provider == 'ollama' else 180))
     except (httpx.TimeoutException, TimeoutError):
         raise ValueError(f'{label} phản hồi quá thời gian chờ. Hãy thử lại.') from None
     except (httpx.HTTPError, httpx.InvalidURL, json.JSONDecodeError, AttributeError, TypeError, KeyError):

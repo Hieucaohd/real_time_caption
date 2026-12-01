@@ -245,6 +245,7 @@ class Research:
             response_source = {}
             result = llm.ask(settings, target, request['prompt'], attachments,
                 lambda text: progress(detail=text),
+                ollama_task=node['question'],
                 new_chat=config.get('new_chat', False), selected_tab=config['selected_tab'], tab_name='rtc-research',
                 power=None if config['power'] < 0 else config['power'], cancel_event=cancel,
                 on_partial=lambda text: progress(partial=text),

@@ -256,7 +256,7 @@ class OllamaTests(TextProviderCases, unittest.TestCase):
             self.assertEqual([item['id'] for item in response.json()], [self.model, 'qwen3.5:4b-q4_K_M'])
             fetch.assert_called_once_with(self.base_url + '/v1/models', timeout=8, trust_env=False, follow_redirects=False)
 
-    def test_realtime_context_rejection_retries_smaller_delta_without_skipping_remaining_text(self):
+    def test_realtime_splits_oversized_prompt_and_checkpoints_only_the_completed_batch(self):
         self.enable()
         cid = self.cid
         transcript = self.service.conversation(cid).folder / 'transcript.txt'
@@ -265,17 +265,23 @@ class OllamaTests(TextProviderCases, unittest.TestCase):
         base = f'/api/conversations/{cid}/realtime-chat'
         rt = self.service.realtime_chat
         sent = {'actions': [], 'summary': []}
+        split = {'actions': [], 'summary': []}
 
-        async def complete(key, model, messages, partial):
+        async def complete(url, model, messages, partial, *, max_tokens=None):
             prompt = messages[-1]['content']
-            delta = re.search(r'<transcript_moi>\n(.*?)\n</transcript_moi>', prompt, re.S)[1]
             lane = 'actions' if 'KẾT THÚC DỮ LIỆU' in prompt else 'summary'
-            sent[lane].append(delta)
+            if max_tokens:
+                split[lane].append(re.search(r'<part>\n(.*)\n</part>', prompt, re.S)[1])
+                return 'Working notes'
+            if prompt.startswith('Answer the original request'):
+                self.assertEqual(''.join(split[lane]), sent[lane][0])
+                return '{"actions":[]}' if lane == 'actions' else 'Summary'
+            sent[lane].append(prompt)
             if len(sent[lane]) == 1:
                 raise llm.OllamaContextLengthError()
             return '{"actions":[]}' if lane == 'actions' else 'Summary'
 
-        with self.fake_inference(complete):
+        with patch('web_api.llm._ollama_completion', side_effect=complete):
             self.assertEqual(self.post(base + '/start').status_code, 200)
             def done_counts(count):
                 history = rt.store.history(cid)
@@ -283,16 +289,17 @@ class OllamaTests(TextProviderCases, unittest.TestCase):
                            for lane in sent)
             self.until(lambda: done_counts(1))
             _, cursors = rt.store.settings(cid, rt.defaults(), provider='ollama')
-            self.assertEqual([cursor['offset'] for cursor in cursors.values()], [4000, 4000])
+            self.assertEqual([cursor['offset'] for cursor in cursors.values()], [8000, 8000])
             with rt.lock:
                 for lane in sent:
                     rt.runtime[cid, lane]['due'] = 0
             self.until(lambda: done_counts(2))
             for chunks in sent.values():
-                self.assertEqual(chunks, [source[:8000], source[:4000], source[4000:]])
+                deltas = [re.search(r'<transcript_moi>\n(.*?)\n</transcript_moi>', prompt, re.S)[1] for prompt in chunks]
+                self.assertEqual(deltas, [source[:8000], source[8000:]])
             self.post(base + '/stop')
 
-    def test_ollama_chat_bounds_transcript_while_summary_keeps_the_selected_lines(self):
+    def test_ollama_chat_and_summary_keep_the_selected_transcript_for_chunking(self):
         self.enable()
         path = self.service.conversation(self.cid).folder / 'transcript.txt'
         source = 'OLD CAPTION ' + ('old ' * 3000) + 'RECENT CAPTION'
@@ -302,8 +309,7 @@ class OllamaTests(TextProviderCases, unittest.TestCase):
             'attach_transcript': True, 'max_lines': 0, 'message': 'Keep this question',
         }, settings)['prompt']
         self.assertIn('Keep this question', chat)
-        self.assertIn('RECENT CAPTION', chat)
-        self.assertNotIn('OLD CAPTION', chat)
+        self.assertIn(source, chat)
         summary = self.service.prepare_request(self.cid, 'summary', {
             'attach_transcript': True, 'max_lines': 0,
         }, settings)['prompt']
@@ -322,14 +328,76 @@ class ApiTransportTests(unittest.TestCase):
             self.assertEqual(body['messages'], [{'role': 'user', 'content': 'Keep this question'}])
             return httpx.Response(400, json={'error': {'message': next(responses)}})
         client = httpx.AsyncClient
-        history = [{'role': 'user', 'content': 'a' * 7000}, {'role': 'assistant', 'content': 'old reply'}]
         with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
                    client(transport=httpx.MockTransport(respond), **options)):
             with self.assertRaisesRegex(llm.OllamaContextLengthError, 'vượt giới hạn ngữ cảnh'):
-                llm.ask(settings, settings.llm_target(), 'Keep this question', [], lambda _: None, history=history)
+                asyncio.run(llm._ollama_completion(settings.ollama_base_url, settings.ollama_model,
+                    [{'role': 'user', 'content': 'Keep this question'}], None))
             with self.assertRaisesRegex(ValueError, 'HTTP 400') as error:
                 llm.ask(settings, settings.llm_target(), 'Keep this question', [], lambda _: None)
         self.assertNotIn('private text', str(error.exception))
+
+    def test_ollama_adapts_chunk_size_and_streams_only_the_combined_answer(self):
+        settings = Settings(llm_provider='ollama', ollama_base_url=OllamaTests.base_url, ollama_model=OllamaTests.model)
+        history = [{'role': 'user', 'content': 'Câu hỏi cũ'}, {'role': 'assistant', 'content': 'Trả lời cũ'}]
+        prompt = 'A' * 6500 + '\n' + 'B' * 3500
+        task = 'List the two subjects in chronological order.'
+        source = '\n\n'.join(f"[{item['role']}]\n{item['content']}" for item in [*history, {'role': 'user', 'content': prompt}])
+        accepted, updates, status = [], [], []
+        rejected = 0
+
+        def respond(request):
+            nonlocal rejected
+            payload = json.loads(request.content)
+            body = payload['messages'][-1]['content']
+            if 'max_tokens' in payload:
+                self.assertEqual(payload['messages'][0]['role'], 'system')
+                piece = re.search(r'<part>\n(.*)\n</part>', body, re.S)[1]
+                self.assertIn(task, body)
+                if len(piece) > 3000:
+                    rejected += 1
+                    return httpx.Response(400, json={'error': {'message': 'longer than the context length'}})
+                accepted.append(piece)
+                answer = f'Notes {len(accepted)}'
+            elif body == prompt:
+                self.assertEqual(payload['messages'][:-1], history)
+                rejected += 1
+                return httpx.Response(400, json={'error': {'message': 'longer than the context length'}})
+            else:
+                self.assertIn(task, body)
+                self.assertIn('\n\n'.join(f'Notes {i}' for i in range(1, len(accepted) + 1)), body)
+                answer = 'Combined answer'
+            event = json.dumps({'choices': [{'delta': {'content': answer}}]})
+            return httpx.Response(200, text=f'data: {event}\n\ndata: [DONE]\n\n')
+
+        client = httpx.AsyncClient
+        with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
+                   client(transport=httpx.MockTransport(respond), **options)):
+            answer = llm.ask(settings, settings.llm_target(), prompt, [], status.append, history=history,
+                             ollama_task=task, on_partial=updates.append)
+        self.assertEqual(rejected, 2)
+        self.assertEqual(''.join(accepted), source)
+        self.assertEqual(answer, 'Combined answer')
+        self.assertEqual(updates, [answer])
+        self.assertTrue(any('từng phần' in step for step in status))
+
+    def test_ollama_splits_long_input_before_sending_and_can_stop_between_parts(self):
+        from threading import Event
+
+        settings = Settings(llm_provider='ollama', ollama_base_url=OllamaTests.base_url, ollama_model=OllamaTests.model)
+        prompt = 'x' * (llm.OLLAMA_DIRECT_CHARS + 1)
+        cancel = Event()
+
+        async def complete(url, model, messages, on_partial, *, max_tokens=None):
+            self.assertEqual(max_tokens, 512)
+            self.assertLess(len(messages[-1]['content']), len(prompt))
+            cancel.set()
+            return 'First notes'
+
+        with patch('web_api.llm._ollama_completion', side_effect=complete) as ask:
+            with self.assertRaises(llm.chatgpt.ChatGPTCancelled):
+                llm.ask(settings, settings.llm_target(), prompt, [], lambda _: None, cancel_event=cancel)
+            self.assertEqual(ask.await_count, 1)
 
     def test_ollama_stream_uses_lan_without_api_key_and_replays_history(self):
         model = OllamaTests.model

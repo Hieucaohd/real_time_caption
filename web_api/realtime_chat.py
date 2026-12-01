@@ -381,26 +381,17 @@ class RealtimeChat:
                 response_source.update(source)
                 self.store.save_response_source(eid, response_source)
 
-            def ask(context, new_transcript, messages):
-                new_context = '\n\n<transcript_moi>\n' + new_transcript + '\n</transcript_moi>' if new_transcript else ''
-                return llm.ask(settings, target, prompt + context + new_context + output_instruction, attachments,
-                    lambda value: self.status(cid, lane, detail=value), history=messages,
-                    selected_tab=config['selected_tab'] if lane == 'actions' else config['summary_tab'],
-                    new_chat=fresh, power=None if power < 0 else power, cancel_event=cancel,
-                    upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
-                    on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.', cursor=cursor, lane=lane),
-                    on_partial=lambda value: self.status(cid, lane, partial=value),
-                    on_response_tab=lambda title: response_source.update(response_tab_title=title),
-                    on_response_source=save_source)
-
-            try:
-                answer = ask(prior_context, delta, history)
-            except llm.OllamaContextLengthError:
-                if not local or cancel.is_set() or not (prior_context or history or len(delta) > 4000):
-                    raise
-                # Advance only to the end of the smaller batch if this retry succeeds.
-                delta, cursor = transcript_delta(lines, cursors[lane], max_chars=4000)
-                answer = ask('', delta, ())
+            new_context = '\n\n<transcript_moi>\n' + delta + '\n</transcript_moi>' if delta else ''
+            answer = llm.ask(settings, target, prompt + prior_context + new_context + output_instruction, attachments,
+                lambda value: self.status(cid, lane, detail=value), history=history,
+                ollama_task=prompt + output_instruction,
+                selected_tab=config['selected_tab'] if lane == 'actions' else config['summary_tab'],
+                new_chat=fresh, power=None if power < 0 else power, cancel_event=cancel,
+                upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
+                on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.', cursor=cursor, lane=lane),
+                on_partial=lambda value: self.status(cid, lane, partial=value),
+                on_response_tab=lambda title: response_source.update(response_tab_title=title),
+                on_response_source=save_source)
             if cancel.is_set():
                 raise chatgpt.ChatGPTCancelled('Đã dừng.')
             if not answer.strip():

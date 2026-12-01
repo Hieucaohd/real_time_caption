@@ -445,6 +445,7 @@ class Service:
                     result = llm.ask(settings, target, prepared['prompt'], [Path(x) for x in prepared['attachments']],
                         lambda text: self.update_job(job, detail=text),
                         history=prepared.get('history', ()),
+                        ollama_task=prepared.get('ollama_task', ''),
                         new_chat=prepared['new_chat'], tab_name=prepared['tab_name'],
                         selected_tab=prepared['selected_tab'], power=prepared['power'], cancel_event=cancel,
                         on_partial=lambda text: self.update_job(job, partial=text),
@@ -560,6 +561,7 @@ class Service:
         attachments = []
         words = []
         history_messages = []
+        ollama_task = ''
         selected_tab = payload.get('selected_tab') or (settings.summary_chatgpt_selected_tab if kind == 'summary' else settings.chatgpt_selected_tab)
         new_tab_mode = not api_provider and kind == 'chat' and payload.get('new_chat', settings.chat_new_chat)
         if new_tab_mode:
@@ -601,21 +603,17 @@ class Service:
                     upload = original
             prompt = chatgpt.build_prompt(upload, transcript.source, transcript.started,
                 prompt_versions.path_for(version, prompt_dir), payload.get('message', '') if kind == 'chat' else '')
+            ollama_task = prompt
             if upload and not allow_files:
                 prompt += '\n\nDùng transcript dưới đây thay cho file transcript được nhắc đến trong prompt.\n\n' + upload.read_text(encoding='utf-8')
             if inline_transcript:
-                if kind == 'chat' and settings.llm_provider == 'ollama' and len(inline_transcript) > llm.OLLAMA_TRANSCRIPT_CHARS:
-                    inline_transcript = '[Trích phần transcript gần nhất]\n' + inline_transcript[-llm.OLLAMA_TRANSCRIPT_CHARS:]
                 prompt += '\n\nDùng transcript văn bản dưới đây.\n\n<transcript>\n' + inline_transcript + '\n</transcript>'
             if kind == 'chat':
                 attach_history = payload.get('attach_history', settings.chat_attach_history)
                 if api_provider and attach_history:
                     prior = self.store.chat_context_path(cid)
                     if prior and prior.is_file():
-                        history_text = prior.read_text(encoding='utf-8')
-                        if settings.llm_provider == 'ollama' and len(history_text) > llm.OLLAMA_HISTORY_CHARS:
-                            history_text = '[Trích phần lịch sử gần nhất]\n' + history_text[-llm.OLLAMA_HISTORY_CHARS:]
-                        prompt += '\n\n<lich_su_chat>\n' + history_text + '\n</lich_su_chat>'
+                        prompt += '\n\n<lich_su_chat>\n' + prior.read_text(encoding='utf-8') + '\n</lich_su_chat>'
                 elif api_provider:
                     pairs, question = [], ''
                     prefix = API_PROVIDERS[settings.llm_provider] + ' · '
@@ -648,6 +646,7 @@ class Service:
         self.store.add_message(cid, 'user', 'You', payload.get('message') or 'Summarize this conversation',
             kind=kind, files=tuple(self.file_path(cid, name) for name in payload.get('files', [])))
         return dict(prompt=prompt, attachments=[str(p) for p in attachments], words=[asdict(w) for w in words], history=history_messages,
+                    ollama_task=ollama_task,
                     selected_tab=selected_tab, power=None if power < 0 else power,
                     tab_name=chatgpt.VOCAB_TAB if kind == 'vocab' else f'{chatgpt.APP_TAB}-{cid}',
                     create_new_tab=bool(new_tab_mode), new_tab_mode=bool(new_tab_mode),

@@ -91,6 +91,8 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 | `settings.groq_model` | `"openai/gpt-oss-20b"` | Model Groq Cloud mặc định. Người dùng có thể chọn model khác trong Settings. |
 | `settings.ollama_model` | `"qwen3.5:4b-q4_K_M"` | Model Ollama LAN mặc định. Người dùng nhập Base URL của máy chủ và có thể tải danh sách model trong Settings. |
 
+Khi dùng Ollama LAN, app chia prompt dài thành nhiều lượt, giữ ghi chú từ các lượt và tổng hợp thành một câu trả lời.
+
 Khóa OpenRouter, thông tin Cloudflare và khóa Groq được người dùng lưu trong Settings trên thiết bị.
 
 Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - default"`. `""` chọn mẫu mới nhất. Nếu tên đã chọn không tồn tại, cơ chế tìm mẫu hiện tại cũng quay về mẫu mới nhất; nếu thư mục không có mẫu thì yêu cầu không gửi được.

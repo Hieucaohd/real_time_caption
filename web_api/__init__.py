@@ -1,3 +1,3 @@
 """Local React/FastAPI interface to the shared desktop application services."""
 
-API_VERSION = 23
+API_VERSION = 24
