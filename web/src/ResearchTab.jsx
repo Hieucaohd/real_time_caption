@@ -66,6 +66,7 @@ export default function ResearchTab({
   Md,
   settings,
   chatgptAllowed = true,
+  llmProvider,
   prompts,
   refreshPrompts,
   chatAttach,
@@ -110,7 +111,7 @@ export default function ResearchTab({
   const rootId = selectedMeta?.root_id || roots.at(-1)?.id;
   const treeNodes = visibleNodes.filter((n) => n.root_id === rootId);
   const trail = pathTo(nodes, selected);
-  const apiProvider = apiProviderInfo(settings.llm_provider);
+  const apiProvider = apiProviderInfo(llmProvider);
   const browserAllowed = settings.chatgpt_login_status === "signed_in";
   const currentTab = settings.chatgpt_selected_tab || "";
   const currentDefaults = () => ({

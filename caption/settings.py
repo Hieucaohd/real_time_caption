@@ -8,7 +8,7 @@ import os
 import re
 from urllib.parse import urlsplit
 import tempfile
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 
 from . import defaults
 from .paths import SETTINGS_PATH
@@ -26,6 +26,7 @@ DEFAULT_OLLAMA_MODEL = 'qwen3.5:4b-q4_K_M'
 OLLAMA_MODEL_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$'
 API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI', 'groq': 'Groq Cloud',
                  'ollama': 'Ollama LAN'}
+LLM_TABS = ('chat', 'research', 'summary', 'vocab', 'realtime')
 # Models with documented text Chat Completions and streaming support.
 API_MODEL_CHOICES = {
     'cloudflare': {
@@ -41,6 +42,17 @@ API_MODEL_CHOICES = {
     },
 }
 CLOUDFLARE_ACCOUNT_ID = re.compile(r'[0-9a-fA-F]{32}')
+
+
+def validate_llm_model(provider, model):
+    model = model.strip()
+    if provider == 'openrouter' and (len(model) > 200 or not re.fullmatch(r'[\w.-]+/[\w./:+-]+', model, re.ASCII)):
+        raise ValueError('Nhập ID mô hình OpenRouter hợp lệ.')
+    if provider == 'ollama' and not re.fullmatch(OLLAMA_MODEL_PATTERN, model):
+        raise ValueError('Nhập tên model Ollama hợp lệ, gồm cả tag nếu có.')
+    if provider in API_MODEL_CHOICES and model not in API_MODEL_CHOICES[provider]:
+        raise ValueError(f'Chọn một mô hình {API_PROVIDERS[provider]} trong danh sách.')
+    return model
 
 
 def ollama_base_url(value):
@@ -63,6 +75,7 @@ def ollama_base_url(value):
 @dataclass
 class Settings:
     llm_provider: str = field(default_factory=lambda: defaults.get('settings', 'llm_provider'))
+    llm_tab_overrides: dict = field(default_factory=dict)
     openrouter_model: str = field(default_factory=lambda: defaults.get('settings', 'openrouter_model'))
     openrouter_api_key: str = field(default='', repr=False)
     openrouter_setup_complete: bool = False
@@ -172,6 +185,17 @@ class Settings:
         model = getattr(self, f'{self.llm_provider}_model') if self.llm_provider in API_PROVIDERS else ''
         return {'provider': self.llm_provider, 'model': model}
 
+    def for_llm_tab(self, tab):
+        override = self.llm_tab_overrides.get(tab)
+        return self.for_llm_target(override) if override else self
+
+    def for_llm_target(self, target):
+        provider, model = target['provider'], target.get('model', '')
+        if provider not in ('chatgpt', *API_PROVIDERS):
+            raise ValueError('Nhà cung cấp LLM không hợp lệ.')
+        values = {f'{provider}_model': model} if model and provider in API_PROVIDERS else {}
+        return replace(self, llm_provider=provider, **values)
+
     def require_llm(self, target=None) -> None:
         if target and target['provider'] != self.llm_provider:
             raise ValueError('Đổi lại nhà cung cấp LLM của yêu cầu này trong Settings để chạy tiếp.')
@@ -215,6 +239,13 @@ class Settings:
         provider = data.get('llm_provider')
         if isinstance(provider, str) and provider in API_PROVIDERS:
             data.setdefault(f'{provider}_setup_complete', True)
+        overrides = data.get('llm_tab_overrides')
+        if isinstance(overrides, dict):
+            data['llm_tab_overrides'] = {tab: value for tab, value in overrides.items()
+                if tab in LLM_TABS and isinstance(value, dict) and value.get('provider') in ('chatgpt', *API_PROVIDERS)
+                and isinstance(value.get('model', ''), str)}
+        else:
+            data.pop('llm_tab_overrides', None)
         known = {f.name for f in fields(cls)}
         result = cls(**{k: v for k, v in data.items() if k in known})
         result._baseline = asdict(result)

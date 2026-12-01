@@ -14,7 +14,7 @@ const stamp = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-di
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
 const powerLabel = power => ["Giữ nguyên", "Instant", "Medium", "High"][(power ?? -1) + 1];
 
-export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, llmProvider, openSettings, onBranch }) {
+export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, llmProvider, openSettings, onBranch, advancedSettings }) {
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -64,7 +64,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   function answerSource(event) {
     const source = event?.response_source;
     return (source?.response_conversation_url || source?.response_position)
-      ? <ResponseSource response={source} chatgptAllowed={chatgptAllowed} /> : null;
+      ? <ResponseSource response={source} chatgptAllowed={state?.browser_allowed ?? chatgptAllowed} /> : null;
   }
   useEffect(() => { if (settingsLocked) setEditingPrompt(false); }, [settingsLocked]);
   useLayoutEffect(() => {
@@ -97,7 +97,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     try {
       for (const file of selected) {
         const body = new FormData(); body.append("file", file);
-        const result = await post(`/conversations/${cid}/files`, body);
+        const result = await post(`/conversations/${cid}/files?ai_tab=realtime`, body);
         if (alive.current) setFiles(old => [...old, { ...result, type: file.type }]);
       }
     } catch (e) { if (alive.current) setError(e.message); }
@@ -127,6 +127,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   }
   if (!config) return <div className="rt-loading">{error || "Đang tải Chat realtime…"}</div>;
   return <div className="realtime-chat">
+    {advancedSettings?.(active || busy || !!state.provider_locked)}
     <div className="rt-toolbar">
       <strong><MessageSquare size={17} /> Chat realtime</strong>
       <span className="muted">{state.running ? `Đang theo dõi · ${config.interval} giây/lượt` : "Đã dừng"}</span>

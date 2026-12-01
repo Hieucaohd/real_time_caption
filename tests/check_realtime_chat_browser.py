@@ -68,6 +68,10 @@ def main():
             expect(panel.get_by_role('button', name='Explain', exact=True)).to_be_visible(timeout=10000)
             expect(panel.locator('.rt-summaries')).to_contain_text('Summary of new content')
             assert opened.call_count == 2
+            advanced = panel.locator('.llm-tab-settings')
+            advanced.locator('summary').click()
+            expect(advanced.get_by_label('Cách gửi câu hỏi', exact=True)).to_be_disabled()
+            advanced.locator('summary').click()
             panel.locator('.chat-settings > summary').click()
             expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_be_disabled()
             expect(page.get_by_label('realtime Reply Power', exact=True)).to_be_disabled()

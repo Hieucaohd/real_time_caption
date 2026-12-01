@@ -35,10 +35,11 @@ export function ChatGPTPlanField({ plan, setPlan, disabled }) {
   </label>;
 }
 
-export function LLMProviderField({ provider, setProvider, disabled }) {
+export function LLMProviderField({ provider, setProvider, disabled, inherit }) {
   return <label className="field">
     <span>Cách gửi câu hỏi</span>
     <select aria-label="Cách gửi câu hỏi" value={provider} onChange={e => setProvider(e.target.value)} disabled={disabled}>
+      {inherit && <option value="">Dùng Settings chung</option>}
       <option value="chatgpt">Tab ChatGPT trên Chrome</option>
       <option value="openrouter">OpenRouter API</option>
       <option value="cloudflare">Cloudflare Workers AI</option>

@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, create_model, ConfigDict
 
 from caption import paths, prompt_versions, chatgpt, defaults
 from caption.settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID,
-                              OLLAMA_MODEL_PATTERN, Settings, ollama_base_url)
+                              LLM_TABS, Settings, ollama_base_url, validate_llm_model)
 from caption.shared_access import BusyError, capture_lock
 from caption.translation import ENGINES, LANGUAGES, TranslationError
 from caption.translation_batch import batch_options
@@ -46,7 +46,7 @@ DIST = ROOT / 'web' / 'dist'
 SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbid', strict=True),
     web_theme=(Literal['light', 'dark'] | None, None),
     **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
-       if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
+       if name not in ('llm_tab_overrides', 'chatgpt_login_status', 'openrouter_setup_complete',
                        'cloudflare_setup_complete', 'groq_setup_complete', 'ollama_setup_complete')})
 
 
@@ -62,7 +62,9 @@ def public_settings(settings, store):
         key = f'{provider}_api_key'
         if key in values:
             values[f'{provider}_key_saved'] = bool(values.pop(key).strip())
+    scoped = {tab: settings.for_llm_tab(tab) for tab in LLM_TABS}
     return {**values, 'llm_allowed': settings.llm_allowed, 'web_theme': store.web_theme(),
+            'llm_tab_targets': {tab: {**config.llm_target(), 'allowed': config.llm_allowed} for tab, config in scoped.items()},
             'api_model_choices': API_MODEL_CHOICES}
 
 
@@ -73,6 +75,12 @@ class ConversationInput(BaseModel):
 class OllamaConnection(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     base_url: str = Field(max_length=500)
+
+
+class LLMTabInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    provider: str = Field(max_length=32)
+    model: str = Field(default='', max_length=200)
 
 
 class VocaCollectionInput(BaseModel):
@@ -321,9 +329,9 @@ def create_app(service=None):
         return FileResponse(path, filename=path.name)
 
     @app.post('/api/conversations/{cid}/files')
-    async def upload(cid: str, request: Request, file: UploadFile):
+    async def upload(cid: str, request: Request, file: UploadFile, ai_tab: Literal['chat', 'research', 'summary', 'vocab', 'realtime'] = 'chat'):
         try:
-            Settings.load().require_llm_attachments()
+            Settings.load().for_llm_tab(ai_tab).require_llm_attachments()
         except ValueError:
             await file.close()
             raise
@@ -347,8 +355,8 @@ def create_app(service=None):
         return {'name': path.name, 'path': 'attachments/' + path.name, 'size': size}
 
     @app.post('/api/conversations/{cid}/screenshot')
-    def screenshot(cid: str, request: Request):
-        Settings.load().require_llm_attachments()
+    def screenshot(cid: str, request: Request, ai_tab: Literal['chat', 'research', 'summary', 'vocab', 'realtime'] = 'chat'):
+        Settings.load().for_llm_tab(ai_tab).require_llm_attachments()
         from PIL import ImageGrab
         from caption.screenshot import save
         path = save(ImageGrab.grab(), svc(request).conversation(cid).screenshots_dir)
@@ -359,9 +367,31 @@ def create_app(service=None):
         with svc(request).lock:
             return save_settings(body.model_dump(exclude_none=True), request)
 
+    @app.put('/api/settings/llm-tabs/{tab}')
+    def llm_tab_settings(tab: str, body: LLMTabInput, request: Request):
+        if tab not in LLM_TABS or body.provider not in ('', 'chatgpt', *API_PROVIDERS):
+            raise ValueError('Cấu hình AI cho tab không hợp lệ.')
+        service = svc(request)
+        realtime = service.realtime_chat
+        with service.lock, realtime.lock:
+            if tab == 'realtime' and realtime.provider_locked():
+                raise BusyError('Bấm Stop và chờ Chat realtime dừng trước khi đổi cấu hình AI.')
+            current = Settings.load()
+            if body.provider:
+                model = body.model.strip() if body.provider in API_PROVIDERS else ''
+                current.llm_tab_overrides[tab] = dict(provider=body.provider,
+                    model=validate_llm_model(body.provider, model) if model else '')
+            else:
+                current.llm_tab_overrides.pop(tab, None)
+            current.save()
+            saved = Settings.load()
+            if saved.llm_tab_overrides != current.llm_tab_overrides:
+                raise ValueError('Không lưu được cấu hình AI cho tab. Hãy thử lại.')
+            return public_settings(saved, service.store)
+
     def save_settings(values, request):
         current = Settings.load()
-        previous_target = current.llm_target()
+        previous_target = current.for_llm_tab('realtime').llm_target()
         credential_changes = set()
         previous_google_model = current.translation_google_web_model
         if 'chatgpt_plan' in values and values['chatgpt_plan'] not in CHATGPT_PLANS:
@@ -374,11 +404,6 @@ def create_app(service=None):
             values['ollama_base_url'] = ollama_base_url(values['ollama_base_url'])
             if values['ollama_base_url'] != current.ollama_base_url:
                 credential_changes.add('ollama')
-        if 'ollama_model' in values:
-            model = values['ollama_model'].strip()
-            if not re.fullmatch(OLLAMA_MODEL_PATTERN, model):
-                raise ValueError('Nhập tên model Ollama hợp lệ, gồm cả tag nếu có.')
-            values['ollama_model'] = model
         for provider, label in API_PROVIDERS.items():
             field = f'{provider}_api_key'
             if field in values:
@@ -395,18 +420,10 @@ def create_app(service=None):
             values['cloudflare_account_id'] = account_id
             if account_id != current.cloudflare_account_id:
                 credential_changes.add('cloudflare')
-        if 'openrouter_model' in values:
-            model = values['openrouter_model'].strip()
-            if not model or len(model) > 200 or not re.fullmatch(r'[\w.-]+/[\w./:+-]+', model, flags=re.ASCII):
-                raise ValueError('Nhập ID mô hình OpenRouter hợp lệ.')
-            values['openrouter_model'] = model
-        for provider, models in API_MODEL_CHOICES.items():
+        for provider in API_PROVIDERS:
             field = f'{provider}_model'
             if field in values:
-                model = values[field].strip()
-                if model not in models:
-                    raise ValueError(f'Chọn một mô hình {API_PROVIDERS[provider]} trong danh sách.')
-                values[field] = model
+                values[field] = validate_llm_model(provider, values[field])
         for key, value in values.items():
             if key.endswith('_max_lines') and not 0 <= value <= 1_000_000:
                 raise ValueError('Line count must be between 0 and 1000000.')
@@ -434,7 +451,8 @@ def create_app(service=None):
         if values.get('llm_provider') in API_PROVIDERS:
             setattr(current, f'{current.llm_provider}_setup_complete', True)
         current.save()
-        if previous_target != current.llm_target() or current.llm_provider in credential_changes:
+        realtime_target = current.for_llm_tab('realtime').llm_target()
+        if previous_target != realtime_target or realtime_target['provider'] in credential_changes:
             svc(request).realtime_chat.stop()
         if 'chatgpt_login_status' in values and not current.chatgpt_allowed:
             svc(request).stop_chatgpt()

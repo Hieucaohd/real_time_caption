@@ -156,7 +156,7 @@ export default function BranchComposer({
       for (const file of items) {
         const body = new FormData();
         body.append("file", file);
-        const result = await post("/conversations/" + cid + "/files", body);
+        const result = await post("/conversations/" + cid + "/files?ai_tab=research", body);
         setFiles((old) => [...old, { ...result, type: file.type }]);
       }
     } catch (e) {

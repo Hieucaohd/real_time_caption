@@ -177,6 +177,67 @@ class OpenRouterTests(TextProviderCases, unittest.TestCase):
     model = DEFAULT_OPENROUTER_MODEL
     account = {}
 
+    def test_tab_overrides_route_each_feature_and_inherit_after_reset(self):
+        self.enable()
+        settings = Settings.load()
+        settings.llm_provider = 'chatgpt'
+        settings.chatgpt_login_status = 'signed_in'
+        settings.save()
+        base = f'/api/conversations/{self.cid}'
+        override_path = '/api/settings/llm-tabs/'
+        for tab in ('summary', 'vocab', 'research', 'realtime'):
+            selected = self.client.put(override_path + tab, headers=self.headers,
+                json={'provider': 'openrouter', 'model': f'test/{tab}:free'})
+            self.assertEqual(selected.status_code, 200, selected.text)
+            self.assertEqual(selected.json()['llm_provider'], 'chatgpt')
+            self.assertNotIn('dummy-key', selected.text)
+        transcript = self.service.conversation(self.cid).folder / 'transcript.txt'
+        transcript.write_text('[2026-01-01 00:00:00] Transcript to route.\n', encoding='utf-8')
+        path = base + '/files'
+        for tab, status in [('chat', 200), ('research', 400), ('realtime', 400)]:
+            response = self.client.post(path, params={'ai_tab': tab}, headers=self.headers,
+                                        files={'file': ('test.txt', b'test')})
+            self.assertEqual(response.status_code, status, response.text)
+
+        calls = []
+
+        async def complete(key, model, messages, partial):
+            self.assertEqual(key, 'dummy-key')
+            calls.append(model)
+            if model == 'test/vocab:free':
+                return '[{"word":"ecosystem","translation":"hệ sinh thái"}]'
+            return '{"actions":[]}' if 'KẾT THÚC DỮ LIỆU' in messages[-1]['content'] else 'API answer'
+
+        with self.fake_inference(complete), patch('caption.chatgpt.ask', return_value='Browser answer') as browser:
+            for kind, message in [('chat', 'Browser question'), ('summary', ''), ('vocab', 'ecosystem')]:
+                job = self.post(base + '/jobs', {'kind': kind, 'message': message, 'selected_tab': 'fixture-chat-tab'})
+                self.assertEqual(job.status_code, 200, job.text)
+                result = self.wait_job(job.json()['id'])
+                self.assertEqual(result['status'], 'done', result['error'])
+            browser.assert_called_once()
+            parent = next(m for m in self.service.store.messages(self.cid) if m.content == 'Browser answer')
+            root = self.service.research.store.import_answer(self.cid, parent.id)
+            result = self.post(base + '/research/' + root['id'] + '/children', {'questions': ['Explain']})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.until(lambda: self.service.research.store.get(self.cid, result.json()[0]['id'])['status'] == 'done')
+            started = self.post(base + '/realtime-chat/start')
+            self.assertEqual(started.status_code, 200, started.text)
+            self.assertEqual(started.json()['llm_model'], 'test/realtime:free')
+            locked = self.client.put(override_path + 'realtime', headers=self.headers, json={'provider': ''})
+            self.assertEqual(locked.status_code, 409, locked.text)
+            self.until(lambda: calls.count('test/realtime:free') >= 2)
+            self.post(base + '/realtime-chat/stop')
+
+        self.assertEqual(set(calls), {f'test/{tab}:free' for tab in ('summary', 'vocab', 'research', 'realtime')})
+        invalid = self.client.put(override_path + 'summary', headers=self.headers,
+                                  json={'provider': 'ollama', 'model': 'new line\n'})
+        # Check both validation and restoring the inherited provider.
+        self.assertEqual(invalid.status_code, 400, invalid.text)
+        inherited = self.client.put(override_path + 'summary', headers=self.headers, json={'provider': ''})
+        self.assertEqual(inherited.status_code, 200, inherited.text)
+        self.assertEqual(inherited.json()['llm_tab_targets']['summary']['provider'], 'chatgpt')
+        self.assertNotIn('summary', Settings.load().llm_tab_overrides)
+
 
 class CloudflareTests(TextProviderCases, unittest.TestCase):
     provider = 'cloudflare'

@@ -143,10 +143,11 @@ class RealtimeChat:
         self.normalize_prompts(config)
         events = self.store.history(cid)
         suggestions = self.store.latest_actions(cid)
-        settings = Settings.load()
+        settings = Settings.load().for_llm_tab('realtime')
         with self.lock:
             return dict(config=config, running=self.active == cid, preparing=self.preparing,
                 settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.llm_allowed,
+                provider_locked=self.provider_locked(), browser_allowed=settings.chatgpt_allowed,
                 llm_provider=settings.llm_provider, llm_model=settings.llm_target()['model'],
                 openrouter_model=settings.openrouter_model,
                 attachments_allowed=settings.llm_attachments_allowed,
@@ -158,6 +159,10 @@ class RealtimeChat:
         # Call with self.lock held so Start, Save and queue mutations are atomic.
         return self.preparing or self.active == cid or any(
             task and task['cid'] == cid for task in self.busy.values()) or any(task['cid'] == cid for task in self.manual)
+
+    def provider_locked(self):
+        # The provider is configured per tab and can affect a different conversation.
+        return self.active is not None or self.preparing or any(self.busy.values()) or bool(self.manual)
 
     def save(self, cid, config, *, remember=True):
         self.service.conversation(cid)
@@ -171,10 +176,10 @@ class RealtimeChat:
 
     def start(self, cid, config, return_tab=''):
         with self.lock:
-            settings = Settings.load()
+            settings = Settings.load().for_llm_tab('realtime')
             settings.require_llm()
             target = settings.llm_target()
-            if self.active or self.preparing or any(self.busy.values()) or self.manual:
+            if self.provider_locked():
                 raise BusyError('Một lượt Chat realtime đang chạy hoặc đang dừng. Nếu đang theo dõi cuộc hội thoại khác, hãy quay lại đó bấm Stop trước khi Start tại đây.')
             self.preparing = True
             self.preparing_cid = cid
@@ -232,7 +237,7 @@ class RealtimeChat:
                     self.store.update(task['id'], 'cancelled', detail='Đã dừng trước khi gửi.')
 
     def send(self, cid, message, files, action_id=''):
-        settings = Settings.load()
+        settings = Settings.load().for_llm_tab('realtime')
         settings.require_llm()
         target = settings.llm_target()
         self.service.conversation(cid)
@@ -251,7 +256,7 @@ class RealtimeChat:
         for name in files:
             self.service.file_path(cid, name)
         with self.lock:
-            Settings.load().require_llm(target)
+            Settings.load().for_llm_tab('realtime').require_llm(target)
             if self.preparing or sum(task['cid'] != cid for task in self.manual) >= 20:
                 raise BusyError('Đang chuẩn bị tab hoặc hàng đợi đã đầy.')
             if target['provider'] in API_PROVIDERS:
@@ -309,7 +314,7 @@ class RealtimeChat:
         answer = ''
         response_source = {}
         try:
-            settings = Settings.load()
+            settings = Settings.load().for_llm_tab('realtime')
             target = task.get('target') or settings.llm_target()
             settings.require_llm(target)
             api_provider = target['provider'] in API_PROVIDERS

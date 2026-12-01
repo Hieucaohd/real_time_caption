@@ -119,6 +119,28 @@ def check_provider(provider):
             expect(page.get_by_role('button', name='Attach files', exact=True)).to_be_disabled()
             expect(page.get_by_label('Câu hỏi Chat realtime', exact=True)).to_be_enabled()
 
+            if provider == 'openrouter':
+                nav.get_by_role('button', name='Summary', exact=True).click()
+                advanced = page.locator('.llm-tab-settings')
+                choose_provider = advanced.get_by_label('Cách gửi câu hỏi', exact=True)
+                expect(choose_provider).to_be_hidden()
+                advanced.locator('summary').click()
+                expect(choose_provider).to_have_value('')
+                choose_provider.select_option('ollama')
+                advanced.get_by_label('Mô hình Ollama LAN', exact=True).fill('local-summary:4b')
+                advanced.get_by_role('button', name='Lưu cấu hình AI', exact=True).click()
+                expect(advanced).to_contain_text('Ollama LAN · local-summary:4b')
+                expect(page.get_by_role('button', name='Summarize', exact=True)).to_be_disabled()
+                nav.get_by_role('button', name='Chat', exact=True).click()
+                expect(page.locator('.chat-composer textarea')).to_be_enabled()
+                nav.get_by_role('button', name='Summary', exact=True).click()
+                expect(choose_provider).to_be_hidden()
+                advanced.locator('summary').click()
+                expect(choose_provider).to_have_value('ollama')
+                choose_provider.select_option('')
+                advanced.get_by_role('button', name='Lưu cấu hình AI', exact=True).click()
+                expect(page.get_by_role('button', name='Summarize', exact=True)).to_be_enabled()
+
             # Simulate a fresh profile whose bundle preselects this provider.
             fresh = Settings.load()
             setattr(fresh, f'{provider}_setup_complete', False)

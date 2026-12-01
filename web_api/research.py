@@ -32,7 +32,7 @@ class Research:
             parent = self.store.get(cid, pid)
             if parent['status'] != 'done':
                 raise ValueError('Wait for the parent answer before creating its children.')
-            settings = Settings.load()
+            settings = Settings.load().for_llm_tab('research')
             settings.require_llm()
             target = settings.llm_target()
             api_provider = target['provider'] != 'chatgpt'
@@ -173,7 +173,7 @@ class Research:
                 raise ValueError('Only failed, cancelled or interrupted branches can be retried.')
             config = node['config']
             target = config.get('llm', {'provider': 'chatgpt', 'model': ''})
-            Settings.load().require_llm(target)
+            Settings.load().for_llm_tab('research').require_llm(target)
             if selected_tab and target['provider'] == 'chatgpt':
                 config['selected_tab'] = selected_tab
             return self.store.update(cid, nid, status='queued', detail='', partial='', config=config)
@@ -198,15 +198,13 @@ class Research:
                     if self.service.busy or self.service.closed or self.stop.is_set() or len(self.active) >= 20:
                         continue
                     self.retry_after = {tab: until for tab, until in self.retry_after.items() if until > time.monotonic()}
-                    settings = Settings.load()
-                    if not settings.llm_allowed:
-                        continue
                     excluded = {tab for tab, _ in self.active.values() if tab} | self.retry_after.keys()
-                    node = self.store.next_queued(excluded, provider=settings.llm_provider)
+                    node = self.store.next_queued(excluded)
                     if not node or not self.store.claim(node['conversation_id'], node['id']):
                         continue
                     job = dict(id='research-' + node['id'], node_id=node['id'], conversation_id=node['conversation_id'],
-                               kind='research', status='working', detail='Preparing…', partial='', error='', result=None)
+                               kind='research', llm_provider=node['config'].get('llm', {}).get('provider', 'chatgpt'),
+                               status='working', detail='Preparing…', partial='', error='', result=None)
                     self.service.jobs[job['id']] = job
                     self.service.job_cancel[job['id']] = threading.Event()
                     worker = threading.Thread(target=self.run, args=(node, job), daemon=True,
@@ -235,8 +233,8 @@ class Research:
         try:
             if cancel.is_set() or self.stop.is_set():
                 raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
-            settings = Settings.load()
             target = config.get('llm', {'provider': 'chatgpt', 'model': ''})
+            settings = Settings.load().for_llm_target(target)
             settings.require_llm(target)
             attachments = self.store.restore_attachments(cid, nid, paths.CACHE_DIR / 'research-uploads' / nid)
             if attachments:

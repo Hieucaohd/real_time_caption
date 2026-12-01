@@ -93,6 +93,8 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 
 Khi dùng Ollama LAN, app chia prompt dài thành nhiều lượt, giữ ghi chú từ các lượt và tổng hợp thành một câu trả lời.
 
+Trong Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime, mở **Cài đặt nâng cao** để chọn nhà cung cấp và model riêng cho tab. Lựa chọn lưu trên thiết bị và áp dụng cho các cuộc hội thoại trong tab đó. **Dùng Settings chung** khôi phục nhà cung cấp và model chung. Khóa API, Account ID, Base URL và trạng thái đăng nhập được quản lý trong Settings.
+
 Khóa OpenRouter, thông tin Cloudflare và khóa Groq được người dùng lưu trong Settings trên thiết bị.
 
 Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - default"`. `""` chọn mẫu mới nhất. Nếu tên đã chọn không tồn tại, cơ chế tìm mẫu hiện tại cũng quay về mẫu mới nhất; nếu thư mục không có mẫu thì yêu cầu không gửi được.

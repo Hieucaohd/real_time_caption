@@ -29,7 +29,7 @@ def state(cid: str, request: Request):
 
 @router.post('')
 def open_popup(cid: str, request: Request):
-    Settings.load().require_llm()
+    Settings.load().for_llm_tab('realtime').require_llm()
     from playwright.sync_api import Error
     try:
         return request.app.state.service.realtime_popups.open(cid, str(request.base_url), request.headers.get('X-RTC-Tab', ''))

@@ -107,12 +107,12 @@
   font-size: 9px;
   flex-shrink: 0;
 }
-.chat-settings {
+:is(.chat-settings, .llm-tab-settings) {
   flex-shrink: 0;
   border-bottom: 1px solid var(--line);
   background: #fbfcfb;
 }
-.chat-settings > summary {
+:is(.chat-settings, .llm-tab-settings) > summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -123,10 +123,10 @@
   color: #61776a;
   list-style: none;
 }
-.chat-settings > summary::-webkit-details-marker {
+:is(.chat-settings, .llm-tab-settings) > summary::-webkit-details-marker {
   display: none;
 }
-.chat-settings summary strong {
+:is(.chat-settings, .llm-tab-settings) summary strong {
   font-weight: 550;
   white-space: nowrap;
 }
@@ -136,15 +136,19 @@
   white-space: nowrap;
   max-width: 30%;
 }
-.chat-settings summary > svg {
+:is(.chat-settings, .llm-tab-settings) summary > svg {
   flex-shrink: 0;
 }
-.chat-settings summary .settings-chevron {
+:is(.chat-settings, .llm-tab-settings) summary .settings-chevron {
   margin-left: auto;
 }
 .chat-settings[open] .settings-chevron {
   transform: rotate(90deg);
 }
+.llm-tab-settings:not([open]) .settings-chevron { transform: rotate(-90deg); }
+.llm-tab-form { padding:0 18px 12px; }
+.llm-tab-form > .inline { margin-top:8px; }
+.llm-tab-form > p { margin:8px 0 0; }
 .chat-settings > .options {
   padding: 8px 16px 12px;
   max-height: 35vh;
@@ -277,7 +281,7 @@
   .header-actions
   button:not(.reading-focus-toggle),
 .compact-workspace.focus-reading main > footer,
-.compact-workspace.focus-reading .chat-settings,
+.compact-workspace.focus-reading :is(.chat-settings, .llm-tab-settings),
 .compact-workspace.focus-reading .chat-composer {
   display: none;
 }
@@ -371,7 +375,7 @@
   .compact-workspace .research-reading {
     padding: 8px 12px;
   }
-  .chat-settings summary {
+  :is(.chat-settings, .llm-tab-settings) summary {
     padding: 7px 10px;
   }
   .chat-settings summary span {

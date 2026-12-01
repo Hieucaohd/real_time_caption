@@ -7,6 +7,7 @@ import AttachmentList from "./AttachmentList";
 import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import OllamaSettings from "./OllamaSettings";
+import LLMTabSettings from "./LLMTabSettings";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -111,6 +112,7 @@ const tabs = [
   ["vocab", Plus, "New words"],
   ["realtime", MessageSquare, "Chat realtime"],
 ];
+const llmTabChoices = tabs.filter(([key]) => llmTabs.has(key));
 function Button({ children, icon: Icon, className = "", ...props }) {
   return (
     <button className={className} {...props}>
@@ -162,9 +164,16 @@ function App() {
   const [boot, setBoot] = useState(null),
     [detail, setDetail] = useState(null);
   const settings = boot?.settings || {};
-  const apiProvider = apiProviderInfo(settings.llm_provider);
-  const apiProviderLocked = apiProvider && !(settings.llm_allowed ?? settings[`${settings.llm_provider}_key_saved`]);
-  const apiModel = settings[`${settings.llm_provider}_model`];
+  const globalProvider = apiProviderInfo(settings.llm_provider);
+  const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
+  const globalTarget = {
+    provider: settings.llm_provider || "chatgpt",
+    model: settings[`${settings.llm_provider}_model`],
+    allowed: globalProvider ? (settings.llm_allowed ?? settings[`${settings.llm_provider}_key_saved`]) : chatgptAllowed,
+  };
+  const targetFor = key => settings.llm_tab_targets?.[key] || globalTarget;
+  const globalProviderLocked = !!globalProvider && !globalTarget.allowed;
+  const tabLocked = key => globalProviderLocked && llmTabs.has(key) && !settings.llm_tab_overrides?.[key];
   const settingsRevision = useRef(0);
   const translationRevision = useRef(0);
   const [cid, setCid] = useState(
@@ -177,7 +186,11 @@ function App() {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const tab = apiProviderLocked && llmTabs.has(selectedTab) ? "transcript" : selectedTab;
+  const tab = tabLocked(selectedTab) ? "transcript" : selectedTab;
+  const target = targetFor(tab);
+  const apiProvider = apiProviderInfo(target.provider);
+  const apiModel = target.model;
+  const llmAllowed = target.allowed;
   const [settingsOpen, setSettingsOpen] = useState(false),
     [promptKind, setPromptKind] = useState(null);
   const [conversationDialog, setConversationDialog] = useState(null);
@@ -238,12 +251,10 @@ function App() {
   const visibleError = error || (captureError !== dismissedCaptureError ? captureError : "");
   const active = boot?.capture?.active;
   const needsChatGPTProfile = !settings.chatgpt_plan || !settings.chatgpt_login_status;
-  const needsLLMSetup = apiProvider
+  const needsLLMSetup = globalProvider
     ? settings[`${settings.llm_provider}_setup_complete`] === false
     : needsChatGPTProfile;
-  const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
-  const llmAllowed = apiProvider ? !apiProviderLocked : chatgptAllowed;
-  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed && !apiProvider;
+  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed && targetFor("chat").provider === "chatgpt";
   const attachmentsAllowed = !apiProvider && chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
@@ -427,6 +438,12 @@ function App() {
     settingsRevision.current += 1;
     setBoot((old) => ({ ...old, settings: updated }));
     return updated;
+  }
+  async function saveTabLLM(scope, values) {
+    const updated = await api(`/settings/llm-tabs/${scope}`, { method: "PUT", body: values });
+    settingsRevision.current += 1;
+    setBoot(old => ({ ...old, settings: updated }));
+    setNotice("Đã lưu cấu hình AI cho tab.");
   }
   async function scanChatGPTLogin(plan, selectProvider = false) {
     const values = plan ? { chatgpt_plan: plan } : {};
@@ -1033,7 +1050,7 @@ function App() {
             <button
               key={key}
               className={key === tab ? "active" : ""}
-              disabled={apiProviderLocked && llmTabs.has(key)}
+              disabled={tabLocked(key)}
               onClick={() => {
                 if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
                 else setTab(key);
@@ -1050,13 +1067,21 @@ function App() {
             <button onClick={() => setChatTabWarning("")} aria-label="Đóng thông báo tab ChatGPT"><X size={16} /></button>
           </div>
         )}
-        {apiProviderLocked && !needsLLMSetup && <div className="alert" role="status">
-          Các tab hỏi đáp đang khóa. Lưu {apiProvider.credentials} để mở lại.
+        {globalProviderLocked && !needsLLMSetup && !llmTabs.has(tab) && <>
+          <div className="alert" role="status">
+            Các tab dùng Settings chung đang khóa. Lưu {globalProvider.credentials} để mở lại.
+            <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
+          </div>
+          <LLMTabSettings tabs={llmTabChoices} settings={settings}
+            save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />
+        </>}
+        {apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" && <div className="alert" role="status">
+          Lưu {apiProvider.credentials} trong Settings để gửi câu hỏi.
           <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
         </div>}
         {!apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" &&
           <SignedOutNotice openSettings={() => setSettingsOpen(true)} />}
-        {!apiProviderLocked && busyJob?.kind === "research" && tab !== "research" && (
+        {busyJob?.kind === "research" && tab !== "research" && (
           <div className="research-notice">
             Đang trả lời một nhánh nghiên cứu.{" "}
             <button
@@ -1092,6 +1117,8 @@ function App() {
           />
         ) : (
           <div className="workspace">
+            {llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings key={tab} tab={tab} tabs={llmTabChoices}
+              settings={settings} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
             {tab === "research" && (
               <ResearchTab
                 key={cid}
@@ -1100,6 +1127,7 @@ function App() {
                 post={post}
                 Md={Md}
                 settings={settings}
+                llmProvider={target.provider}
                 chatgptAllowed={llmAllowed}
                 prompts={boot.prompts.chat || []}
                 refreshPrompts={refresh}
@@ -1178,7 +1206,9 @@ function App() {
               </>
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
-              chatgptEnabled={llmAllowed} llmProvider={settings.llm_provider} openSettings={() => setSettingsOpen(true)}
+              chatgptEnabled={llmAllowed} llmProvider={target.provider} openSettings={() => setSettingsOpen(true)}
+              advancedSettings={locked => <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
+                settings={settings} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
               onBranch={async eventId => {
                 const node = await post(`/conversations/${cid}/research/import-realtime/${eventId}`);
                 openResearchNode(node.id);
@@ -1758,7 +1788,7 @@ function App() {
                       </Button>
                     ) : ["error", "cancelled"].includes(j.status) ? (
                       <Button
-                        disabled={!!busyJob || (!llmAllowed && ["chat", "summary", "vocab", "research"].includes(j.kind)) || (j.error_code === "chatgpt_tab_closed" && !chatSelectedTab)}
+                        disabled={!!busyJob || (llmTabs.has(j.kind) && !targetFor(j.kind).allowed) || (j.error_code === "chatgpt_tab_closed" && !chatSelectedTab)}
                         onClick={() =>
                           action(() => post("/jobs/" + j.id + "/retry",
                             j.error_code === "chatgpt_tab_closed" ? { selected_tab: chatConfigRef.current.selected_tab } : undefined))
@@ -1807,7 +1837,7 @@ function App() {
       {needsLLMSetup && !settingsOpen && <LLMSetupDialog settings={settings}
         loadOllamaModels={loadOllamaModels}
         setupChatGPT={async plan => {
-          const result = await scanChatGPTLogin(plan, !!apiProvider);
+          const result = await scanChatGPTLogin(plan, !!globalProvider);
           if (result.status === "unknown") setError(result.detail);
           else setNotice(`${loginStatusLabel(result.status)} ChatGPT trên Chrome.`);
         }}

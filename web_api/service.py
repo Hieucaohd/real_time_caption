@@ -382,7 +382,7 @@ class Service:
     def create_job(self, cid, kind, payload):
         with self.lock:
             if kind in CHATGPT_JOB_KINDS:
-                settings = Settings.load()
+                settings = Settings.load().for_llm_tab(kind)
                 target = payload.get('_llm') or settings.llm_target()
                 settings.require_llm(target)
                 if payload.get('files'):
@@ -398,6 +398,8 @@ class Service:
                 payload = {**payload, '_voca_collection_id': collection_id}
             job = dict(id=uuid.uuid4().hex, conversation_id=cid, kind=kind, status='queued',
                        detail='Preparing…', partial='', error='', result=None)
+            if kind in CHATGPT_JOB_KINDS:
+                job['llm_provider'] = target['provider']
             self.jobs[job['id']] = job
             self.job_cancel[job['id']] = threading.Event()
             self.busy = True
@@ -426,6 +428,7 @@ class Service:
                     self.store.add_message(cid, 'bot', 'Vocabulary · saved to Voca', json.dumps(result, ensure_ascii=False), kind='vocab')
                 else:
                     target = payload['_llm']
+                    settings = settings.for_llm_target(target)
                     settings.require_llm(target)
                     prepared = payload.get('_prepared') or self.prepare_request(cid, kind, payload, settings)
                     payload['_prepared'] = prepared
@@ -501,11 +504,10 @@ class Service:
 
     def stop_chatgpt(self):
         with self.lock:
-            browser_provider = Settings.load().llm_provider == 'chatgpt'
-            if browser_provider:
+            if Settings.load().for_llm_tab('realtime').llm_provider == 'chatgpt':
                 self.realtime_chat.stop()
             for jid, job in self.jobs.items():
-                if (browser_provider and job['kind'] in CHATGPT_JOB_KINDS
+                if (job.get('llm_provider') == 'chatgpt' and job['kind'] in CHATGPT_JOB_KINDS
                         and job['status'] in ('working', 'queued')):
                     self.job_cancel[jid].set()
             if self.capture['active'] and self.capture.get('source') == 'chatgpt':

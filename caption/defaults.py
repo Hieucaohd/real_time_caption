@@ -27,7 +27,7 @@ def validate(data):
                            DEFAULT_OPENROUTER_MODEL, OLLAMA_MODEL_PATTERN, Settings)
     schemas = {
         'settings': {key: value for key, value in get_type_hints(Settings).items()
-                     if key not in ('openrouter_api_key', 'openrouter_setup_complete',
+                     if key not in ('llm_tab_overrides', 'openrouter_api_key', 'openrouter_setup_complete',
                                     'cloudflare_api_key', 'cloudflare_account_id', 'cloudflare_setup_complete',
                                     'groq_api_key', 'groq_setup_complete', 'ollama_base_url', 'ollama_setup_complete')},
         'realtime_chat': dict(interval=int, upload_timeout_seconds=int, chat_auto_scroll=bool, summary_auto_scroll=bool,
