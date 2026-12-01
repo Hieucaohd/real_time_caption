@@ -18,7 +18,7 @@ def main(url=None, parent_pid=None):
     root.withdraw()
     settings = Settings.load()
     overlay = CaptionOverlay(root, settings, clear_after=None)
-    overlay.win.title('Popup transcript ChatGPT')
+    overlay.win.title('Popup transcript')
     overlay.on_hidden = root.destroy
     show_translation = tk.BooleanVar(master=root, value=settings.overlay_show_translation)
     translated, translation_enabled = '', settings.translation_enabled
@@ -61,20 +61,18 @@ def main(url=None, parent_pid=None):
         stop.set()
     if sys.stdin is not None:
         threading.Thread(target=wait_close, daemon=True).start()
-    last, partial, checked, conversation = -1, '', 0, None
+    last, partial, checked, capture_session = -1, '', 0, None
     def tick():
-        nonlocal last, partial, checked, conversation, translated, translation_enabled
+        nonlocal last, partial, checked, capture_session, translated, translation_enabled
         if stop.is_set():
             root.destroy()
             return
         try:
             while True:
                 state = events.get_nowait()
-                if state['capture'].get('source') != 'chatgpt':
-                    root.destroy()
-                    return
-                if state['capture']['conversation_id'] != conversation:
-                    conversation = state['capture']['conversation_id']
+                session = (state['capture']['source'], state['capture']['conversation_id'])
+                if session != capture_session:
+                    capture_session = session
                     overlay.clear()
                     partial = ''
                 if state['final_revision'] != last:

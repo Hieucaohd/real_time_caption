@@ -66,7 +66,7 @@ Khi chạy từ source, khởi động lại backend sau khi sửa file. Chỉ r
 
 ### Popup transcript
 
-Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transcript ChatGPT trên web. Đây là cửa sổ khác với popup Chat realtime. Các khóa này không thay đổi diện mạo cửa sổ Windows Live Captions của hệ điều hành.
+Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transcript trên web. Popup transcript dùng được với cả Windows Live Captions và ChatGPT · Micro. Các khóa này điều chỉnh cửa sổ do app mở.
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 | `settings.overlay_alpha` | `0.82` | Số 0.1–1. Độ đục của cửa sổ khi có nền: `1` hoàn toàn đục, số nhỏ hơn trong suốt hơn. Chế độ chỉ chữ xử lý nền theo cách riêng. |
 | `settings.overlay_transparent` | `false` | `true` để hiển thị chữ với nền trong suốt; `false` dùng thanh nền. |
 | `settings.overlay_click_through` | `false` | `true` cho chuột đi xuyên qua overlay để tương tác cửa sổ phía sau; `false` để tương tác overlay. |
-| `settings.overlay_show_translation` | `false` | Hiện bản dịch đang cập nhật bên dưới nguyên văn trong popup transcript của bản web. |
+| `settings.overlay_show_translation` | `false` | Hiện bản dịch bên dưới nguyên văn trong popup transcript của bản web. Bật Auto translate trong tab Translation để nhận bản dịch theo phương thức đang chọn. |
 | `settings.overlay_width` | `0` | Chiều rộng theo px. `0` chọn theo kích thước màn hình; dùng số nguyên dương nếu muốn đặt cố định. Bộ kiểm tra hiện chỉ kiểm tra kiểu số nguyên. |
 | `settings.overlay_x` | `-1` | Tọa độ X theo px; số âm dùng vị trí ngang tự động, số từ 0 trở lên dùng vị trí chỉ định. |
 | `settings.overlay_y` | `-1` | Tọa độ Y theo px; số âm đặt gần đáy màn hình, số từ 0 trở lên dùng vị trí chỉ định. |

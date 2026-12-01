@@ -1004,12 +1004,12 @@ function App() {
               </small>
             </div>
             <span className="source-tag">{captureSource === "chatgpt" ? "Realtime" : "Win + Ctrl + L"}</span>
-            {captureSource === "chatgpt" && <Button icon={PanelTop}
-              aria-pressed={!!boot.overlay_visible} disabled={togglingPopup || !chatgptAllowed}
-              title="Hiển thị transcript luôn nổi trên các ứng dụng khác"
+            <Button icon={PanelTop}
+              aria-pressed={!!boot.overlay_visible} disabled={togglingPopup}
+              title="Hiển thị transcript và bản dịch trên các ứng dụng khác"
               onClick={toggleTranscriptPopup}>
               {boot.overlay_visible ? "Ẩn popup" : "Popup transcript"}
-            </Button>}
+            </Button>
             <Button
               className={active ? "stop" : "primary"}
               icon={active ? Pause : Play}

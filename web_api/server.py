@@ -442,8 +442,6 @@ def create_app(service=None):
             if svc(request).capture.get('source') != current.web_capture_source:
                 svc(request).last_final = ''
             svc(request).capture.update(source=current.web_capture_source, status='Ready', error='', warning='')
-            if current.web_capture_source != 'chatgpt':
-                svc(request).hide_overlay()
         if values.keys() & {'translation_enabled', 'translation_partial', 'translation_engine',
                             'translation_source', 'translation_target'}:
             s = svc(request)
@@ -632,10 +630,6 @@ def create_app(service=None):
             if s.overlay_visible():
                 s.hide_overlay()
                 return {'visible': False}
-            Settings.load().require_chatgpt()
-            source = s.capture.get('source') if s.capture['active'] else Settings.load().web_capture_source
-            if source != 'chatgpt':
-                raise ValueError('Popup transcript chỉ dùng khi chọn nguồn ChatGPT · Micro.')
             if s.overlay_process and s.overlay_process.poll() is None:
                 try:
                     s.overlay_process.wait(timeout=1)

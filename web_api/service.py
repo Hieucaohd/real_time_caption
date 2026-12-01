@@ -121,14 +121,15 @@ class Service:
                 settings.web_capture_source if settings.chatgpt_allowed else 'windows')
             state = dict(capture={**self.capture, 'source': source,
                         'warning': self.capture['warning'] or (self.captions_preferences.warning if source == 'windows' else '')}, jobs=[dict(j) for j in self.jobs.values()],
-                        translation_preview=self.translation_preview, translation_error=self.translation_issue, last_final=self.last_final,
+                        translation_preview=self.translation_preview, translation_error=self.translation_issue,
+                        last_final=self.last_final if source == self.caption_session_source else '',
                         final_revision=self.final_revision, overlay_visible=self.overlay_visible())
             if include_popup_translation:
                 state['translation_enabled'] = settings.translation_enabled
                 state['popup_translation'] = ''
                 session = self.google_capture
                 if (settings.overlay_show_translation and settings.translation_enabled and session
-                        and source == self.caption_session_source == 'chatgpt'):
+                        and source == self.caption_session_source):
                     cid = session.conversation_id
                     config = self.translation_config(cid, settings)
                     if config.engine == 'chrome' and self.translation_preview:
@@ -155,14 +156,14 @@ class Service:
                     self.google_timer.cancel()
                     self.google_timer = None
                 self.google_capture = GoogleCapture(cid, prior[-1]['origin'] if prior else '')
-                self.caption_session_source = source
                 if settings.translation_enabled and settings.translation_engine == 'google_web':
                     self.worker.resume()
                     self.translation_issue = ''
                 self.store.set_status(cid, 'recording')
                 self.transcript = transcript
-                if self.capture['conversation_id'] != cid:
+                if self.capture['conversation_id'] != cid or self.caption_session_source != source:
                     self.last_final = ''
+                self.caption_session_source = source
                 self.capture = dict(active=True, conversation_id=cid, partial='', source=source,
                     status='Đang mở tab thu âm ChatGPT…' if source == 'chatgpt' else 'Connecting to Windows Live Captions…', error='', warning='')
                 self.reader = (chatgpt_dictation.ChatGPTDictationReader(self.on_caption, return_tab)
@@ -509,7 +510,6 @@ class Service:
                     self.job_cancel[jid].set()
             if self.capture['active'] and self.capture.get('source') == 'chatgpt':
                 self.pause()
-            self.hide_overlay()
 
     def mark_chatgpt_signed_out(self):
         """An explicit login screen on the target tab overrides the saved claim."""

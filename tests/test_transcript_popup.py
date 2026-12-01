@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import test_web_api as fixtures
 from caption.settings import Settings
+from caption.transcriber import Event
 
 
 class PopupProcess:
@@ -29,13 +30,14 @@ class PopupApiTests(unittest.TestCase):
     def source(self, value):
         return self.client.patch('/api/settings', headers=self.headers, json={'web_capture_source': value})
 
-    def test_popup_is_chatgpt_only_and_toggle_state_tracks_close(self):
+    def test_windows_popup_works_signed_out_and_toggle_state_tracks_close(self):
         with patch('web_api.server.subprocess.Popen', side_effect=lambda *a, **k: PopupProcess()) as spawn:
             self.source('windows')
+            settings = Settings.load()
+            settings.chatgpt_login_status = 'signed_out'
+            settings.save()
             self.assertEqual(self.client.post('/api/overlay').status_code, 403)
-            self.assertEqual(self.post('/api/overlay').status_code, 400)
             spawn.assert_not_called()
-            self.source('chatgpt')
             self.assertTrue(self.post('/api/overlay').json()['visible'])
             self.assertTrue(self.client.get('/api/bootstrap').json()['overlay_visible'])
             process = self.service.overlay_process
@@ -47,18 +49,31 @@ class PopupApiTests(unittest.TestCase):
             self.service.overlay_process.returncode = 0  # User closes the native popup.
             self.assertFalse(self.client.get('/api/bootstrap').json()['overlay_visible'])
 
-    def test_switching_back_to_windows_closes_popup(self):
+    def test_switching_back_to_windows_keeps_popup_open_and_clears_chatgpt_content(self):
         with patch('web_api.server.subprocess.Popen', return_value=PopupProcess()):
-            self.source('chatgpt')
+            self.capture_with_translation('google_web', 'chatgpt')
             self.post('/api/overlay')
             process = self.service.overlay_process
+            self.client.patch('/api/settings', headers=self.headers, json={'overlay_show_translation': True})
+            session = self.service.google_capture
+            config = self.service.translation_config(self.cid)
+            self.service.on_caption(Event('final', 'Dictation transcript.'))
+            self.service.translations.append_google(self.cid, config, 'Dictation transcript.', 'Dictation translation.', session.key)
+            with patch.object(self.service.worker, 'sync_google'):
+                self.post('/api/capture/pause')
+            state_url = '/api/capture/state'
+            self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Dictation translation.')
             self.assertEqual(self.source('windows').status_code, 200)
-            self.assertTrue(process.stdin.closed)
-            self.assertFalse(self.service.state()['overlay_visible'])
+            self.assertFalse(process.stdin.closed)
+            current = self.client.get(state_url).json()
+            self.assertEqual(current['capture']['source'], 'windows')
+            self.assertEqual(current['last_final'], '')
+            self.assertEqual(current['popup_translation'], '')
+            self.assertTrue(self.service.state()['overlay_visible'])
 
-    def capture_with_translation(self, engine):
+    def capture_with_translation(self, engine, source='windows'):
         response = self.client.patch('/api/settings', headers=self.headers, json={
-            'web_capture_source': 'chatgpt', 'translation_engine': engine, 'translation_enabled': True})
+            'web_capture_source': source, 'translation_engine': engine, 'translation_enabled': True})
         self.assertEqual(response.status_code, 200, response.text)
         with patch('web_api.service.chatgpt_dictation.ChatGPTDictationReader',
                    side_effect=lambda emit, *args: fixtures.FakeReader(emit)):
@@ -76,7 +91,9 @@ class PopupApiTests(unittest.TestCase):
         state_url = '/api/capture/state'
         self.assertEqual(self.client.get(state_url).json()['popup_translation'], '')
         self.client.patch('/api/settings', headers=self.headers, json={'overlay_show_translation': True})
-        self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Current translation')
+        state = self.client.get(state_url).json()
+        self.assertEqual(state['capture']['source'], 'windows')
+        self.assertEqual(state['popup_translation'], 'Current translation')
         store.append_google(self.cid, config, 'Source plus new words', 'Updated translation', session.key)
         self.assertEqual(self.client.get(state_url).json()['popup_translation'], 'Updated translation')
         self.post('/api/capture/pause')
