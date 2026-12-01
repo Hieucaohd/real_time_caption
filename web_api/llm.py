@@ -33,10 +33,19 @@ GROQ_ERRORS = {
     429: 'Groq Cloud đã giới hạn lượt gọi. Thử lại sau.',
 }
 OLLAMA_ERRORS = {
+    400: 'Ollama LAN từ chối nội dung gửi (HTTP 400). Kiểm tra model và thử với câu hỏi ngắn hơn.',
     403: 'Máy chủ Ollama từ chối truy cập. Kiểm tra máy khách có cùng mạng LAN với máy chủ.',
     404: 'Ollama không tìm thấy model. Bấm Tải model trong Settings để xem các model trên máy chủ.',
     502: 'Máy chủ LAN chưa kết nối được với Ollama. Kiểm tra Ollama có đang chạy trên máy chủ.',
 }
+OLLAMA_HISTORY_CHARS = 6000
+OLLAMA_TRANSCRIPT_CHARS = 8000
+
+
+class OllamaContextLengthError(ValueError):
+    def __init__(self):
+        super().__init__('Nội dung gửi vượt giới hạn ngữ cảnh của model Ollama. Giảm số dòng transcript '
+                         'gửi kèm, rút ngắn nội dung hoặc chọn model có ngữ cảnh lớn hơn.')
 
 
 def model_catalog():
@@ -66,15 +75,22 @@ def ollama_models(base_url):
         raise ValueError('Không tải được model Ollama LAN. Kiểm tra Base URL, mạng LAN và trạng thái Ollama trên máy chủ.') from None
 
 
-def recent_messages(pairs):
+def recent_messages(pairs, *, max_chars=24000):
     """Replay a bounded window of completed text turns in chronological order."""
-    remaining, messages = 24000, []
+    remaining, messages = max_chars, []
     for question, answer in reversed(pairs[-12:]):
         if len(question) + len(answer) > remaining:
             break
         messages.extend(({'role': 'assistant', 'content': answer}, {'role': 'user', 'content': question}))
         remaining -= len(question) + len(answer)
     return list(reversed(messages))
+
+
+def _ollama_messages(messages):
+    # Keep the new question intact and trim only replayed conversation turns.
+    pairs = [(user['content'], reply['content']) for user, reply in zip(messages[0:-1:2], messages[1:-1:2])]
+    remaining = max(0, OLLAMA_HISTORY_CHARS - len(messages[-1]['content']))
+    return [*recent_messages(pairs, max_chars=remaining), messages[-1]]
 
 
 async def _completion(key, model, messages, on_partial):
@@ -96,7 +112,7 @@ async def _groq_completion(key, model, messages, on_partial):
 
 
 async def _ollama_completion(base_url, model, messages, on_partial):
-    return await _stream_completion(f'{ollama_base_url(base_url)}/chat/completions', '', model, messages, on_partial,
+    return await _stream_completion(f'{ollama_base_url(base_url)}/chat/completions', '', model, _ollama_messages(messages), on_partial,
                                     API_PROVIDERS['ollama'], OLLAMA_ERRORS, read_timeout=300, trust_env=False,
                                     request_options={'reasoning_effort': 'none'})
 
@@ -113,6 +129,11 @@ async def _stream_completion(url, key, model, messages, on_partial, label, error
         async with client.stream('POST', url,
                 headers=headers, json={'model': model, 'messages': messages, 'stream': True, **(request_options or {})}) as response:
             if response.status_code != 200:
+                if errors is OLLAMA_ERRORS and response.status_code == 400:
+                    async for chunk in response.aiter_bytes(chunk_size=2048):
+                        if b'longer than the context length' in chunk.lower():
+                            raise OllamaContextLengthError()
+                        break
                 raise ValueError(errors.get(response.status_code, f'{label} báo lỗi HTTP {response.status_code}.'))
             async for line in response.aiter_lines():
                 if not line.startswith('data:'):

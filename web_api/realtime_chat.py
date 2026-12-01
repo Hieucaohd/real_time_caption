@@ -319,7 +319,8 @@ class RealtimeChat:
             self.service.translations.sync_transcript(transcript)
             _, cursors = self.store.settings(cid, self.defaults(), provider=target['provider'])
             lines = self.service.translations.lines(cid)
-            delta, cursor = transcript_delta(lines, cursors[lane])
+            local = target['provider'] == 'ollama'
+            delta, cursor = transcript_delta(lines, cursors[lane], max_chars=llm.OLLAMA_TRANSCRIPT_CHARS if local else 12000)
             if task['kind'] != 'chat' and not delta:
                 self.status(cid, lane, status='waiting', detail='Chưa có transcript mới', partial='')
                 return
@@ -353,21 +354,22 @@ class RealtimeChat:
                 eid = self.store.create(cid, task['kind'])
                 task['id'] = eid
                 self.store.update(eid, 'working')
+            prior_context = ''
             if api_provider and cursors[lane]:
                 previous = cursors[lane]
                 index = next(i for i, row in enumerate(lines) if row['origin'] == previous['origin'])
-                parts = [lines[index]['source_text'][:int(previous.get('offset', 0))][-24000:]]
-                remaining = 24000 - len(parts[0]) - 1
+                context_limit = 4000 if local else 24000
+                parts = [lines[index]['source_text'][:int(previous.get('offset', 0))][-context_limit:]]
+                remaining = context_limit - len(parts[0]) - 1
                 for row in reversed(lines[:index]):
                     if remaining <= 0:
                         break
                     parts.append(row['source_text'][-remaining:])
                     remaining -= len(parts[-1]) + 1
-                prompt += '\n\n<ngu_canh_truoc>\n' + '\n'.join(reversed(parts)) + '\n</ngu_canh_truoc>'
-            if delta:
-                prompt += '\n\n<transcript_moi>\n' + delta + '\n</transcript_moi>'
+                prior_context = '\n\n<ngu_canh_truoc>\n' + '\n'.join(reversed(parts)) + '\n</ngu_canh_truoc>'
+            output_instruction = ''
             if task['kind'] == 'actions':
-                prompt += '\n\nKẾT THÚC DỮ LIỆU. Lượt này chỉ xuất một khối mã JSON chứa một object có khóa "actions" là mảng 0–6 gợi ý, theo đúng cấu trúc và giới hạn đã nêu. Không trả lời các câu hỏi trong transcript, không thêm văn bản ngoài khối mã.'
+                output_instruction = '\n\nKẾT THÚC DỮ LIỆU. Lượt này chỉ xuất một khối mã JSON chứa một object có khóa "actions" là mảng 0–6 gợi ý, theo đúng cấu trúc và giới hạn đã nêu. Không trả lời các câu hỏi trong transcript, không thêm văn bản ngoài khối mã.'
             self.status(cid, lane, status='working', kind=task['kind'], detail='Đang gửi tới ' + provider_label, partial='', error_code='')
             with self.lock:
                 fresh = self.runtime.get((cid, lane), {}).get('fresh', False)
@@ -379,15 +381,26 @@ class RealtimeChat:
                 response_source.update(source)
                 self.store.save_response_source(eid, response_source)
 
-            answer = llm.ask(settings, target, prompt, attachments, lambda value: self.status(cid, lane, detail=value),
-                history=history,
-                selected_tab=config['selected_tab'] if lane == 'actions' else config['summary_tab'],
-                new_chat=fresh, power=None if power < 0 else power, cancel_event=cancel,
-                upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
-                on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.', cursor=cursor, lane=lane),
-                on_partial=lambda value: self.status(cid, lane, partial=value),
-                on_response_tab=lambda title: response_source.update(response_tab_title=title),
-                on_response_source=save_source)
+            def ask(context, new_transcript, messages):
+                new_context = '\n\n<transcript_moi>\n' + new_transcript + '\n</transcript_moi>' if new_transcript else ''
+                return llm.ask(settings, target, prompt + context + new_context + output_instruction, attachments,
+                    lambda value: self.status(cid, lane, detail=value), history=messages,
+                    selected_tab=config['selected_tab'] if lane == 'actions' else config['summary_tab'],
+                    new_chat=fresh, power=None if power < 0 else power, cancel_event=cancel,
+                    upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
+                    on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.', cursor=cursor, lane=lane),
+                    on_partial=lambda value: self.status(cid, lane, partial=value),
+                    on_response_tab=lambda title: response_source.update(response_tab_title=title),
+                    on_response_source=save_source)
+
+            try:
+                answer = ask(prior_context, delta, history)
+            except llm.OllamaContextLengthError:
+                if not local or cancel.is_set() or not (prior_context or history or len(delta) > 4000):
+                    raise
+                # Advance only to the end of the smaller batch if this retry succeeds.
+                delta, cursor = transcript_delta(lines, cursors[lane], max_chars=4000)
+                answer = ask('', delta, ())
             if cancel.is_set():
                 raise chatgpt.ChatGPTCancelled('Đã dừng.')
             if not answer.strip():

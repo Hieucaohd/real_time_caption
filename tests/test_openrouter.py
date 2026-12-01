@@ -1,6 +1,7 @@
 """API provider routing, text contexts and local key handling."""
 import asyncio
 import json
+import re
 import time
 import unittest
 from unittest.mock import patch
@@ -255,8 +256,81 @@ class OllamaTests(TextProviderCases, unittest.TestCase):
             self.assertEqual([item['id'] for item in response.json()], [self.model, 'qwen3.5:4b-q4_K_M'])
             fetch.assert_called_once_with(self.base_url + '/v1/models', timeout=8, trust_env=False, follow_redirects=False)
 
+    def test_realtime_context_rejection_retries_smaller_delta_without_skipping_remaining_text(self):
+        self.enable()
+        cid = self.cid
+        transcript = self.service.conversation(cid).folder / 'transcript.txt'
+        source = '0123456789' * 1100
+        transcript.write_text(f'[2026-01-01 00:00:00] {source}\n', encoding='utf-8')
+        base = f'/api/conversations/{cid}/realtime-chat'
+        rt = self.service.realtime_chat
+        sent = {'actions': [], 'summary': []}
+
+        async def complete(key, model, messages, partial):
+            prompt = messages[-1]['content']
+            delta = re.search(r'<transcript_moi>\n(.*?)\n</transcript_moi>', prompt, re.S)[1]
+            lane = 'actions' if 'KẾT THÚC DỮ LIỆU' in prompt else 'summary'
+            sent[lane].append(delta)
+            if len(sent[lane]) == 1:
+                raise llm.OllamaContextLengthError()
+            return '{"actions":[]}' if lane == 'actions' else 'Summary'
+
+        with self.fake_inference(complete):
+            self.assertEqual(self.post(base + '/start').status_code, 200)
+            def done_counts(count):
+                history = rt.store.history(cid)
+                return all(sum(event['kind'] == lane and event['status'] == 'done' for event in history) == count
+                           for lane in sent)
+            self.until(lambda: done_counts(1))
+            _, cursors = rt.store.settings(cid, rt.defaults(), provider='ollama')
+            self.assertEqual([cursor['offset'] for cursor in cursors.values()], [4000, 4000])
+            with rt.lock:
+                for lane in sent:
+                    rt.runtime[cid, lane]['due'] = 0
+            self.until(lambda: done_counts(2))
+            for chunks in sent.values():
+                self.assertEqual(chunks, [source[:8000], source[:4000], source[4000:]])
+            self.post(base + '/stop')
+
+    def test_ollama_chat_bounds_transcript_while_summary_keeps_the_selected_lines(self):
+        self.enable()
+        path = self.service.conversation(self.cid).folder / 'transcript.txt'
+        source = 'OLD CAPTION ' + ('old ' * 3000) + 'RECENT CAPTION'
+        path.write_text(f'[2026-01-01 00:00:00] {source}\n', encoding='utf-8')
+        settings = Settings.load()
+        chat = self.service.prepare_request(self.cid, 'chat', {
+            'attach_transcript': True, 'max_lines': 0, 'message': 'Keep this question',
+        }, settings)['prompt']
+        self.assertIn('Keep this question', chat)
+        self.assertIn('RECENT CAPTION', chat)
+        self.assertNotIn('OLD CAPTION', chat)
+        summary = self.service.prepare_request(self.cid, 'summary', {
+            'attach_transcript': True, 'max_lines': 0,
+        }, settings)['prompt']
+        self.assertIn(source, summary)
+
 
 class ApiTransportTests(unittest.TestCase):
+    def test_ollama_explains_context_400_and_does_not_echo_upstream_content(self):
+        settings = Settings(llm_provider='ollama', ollama_base_url=OllamaTests.base_url, ollama_model=OllamaTests.model)
+        responses = iter([
+            'the prompt is longer than the context length currently available to the model; private text',
+            'unexpected error containing private text',
+        ])
+        def respond(request):
+            body = json.loads(request.content)
+            self.assertEqual(body['messages'], [{'role': 'user', 'content': 'Keep this question'}])
+            return httpx.Response(400, json={'error': {'message': next(responses)}})
+        client = httpx.AsyncClient
+        history = [{'role': 'user', 'content': 'a' * 7000}, {'role': 'assistant', 'content': 'old reply'}]
+        with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
+                   client(transport=httpx.MockTransport(respond), **options)):
+            with self.assertRaisesRegex(llm.OllamaContextLengthError, 'vượt giới hạn ngữ cảnh'):
+                llm.ask(settings, settings.llm_target(), 'Keep this question', [], lambda _: None, history=history)
+            with self.assertRaisesRegex(ValueError, 'HTTP 400') as error:
+                llm.ask(settings, settings.llm_target(), 'Keep this question', [], lambda _: None)
+        self.assertNotIn('private text', str(error.exception))
+
     def test_ollama_stream_uses_lan_without_api_key_and_replays_history(self):
         model = OllamaTests.model
         settings = Settings(llm_provider='ollama', ollama_base_url=OllamaTests.base_url, ollama_model=model)

@@ -604,13 +604,18 @@ class Service:
             if upload and not allow_files:
                 prompt += '\n\nDùng transcript dưới đây thay cho file transcript được nhắc đến trong prompt.\n\n' + upload.read_text(encoding='utf-8')
             if inline_transcript:
+                if kind == 'chat' and settings.llm_provider == 'ollama' and len(inline_transcript) > llm.OLLAMA_TRANSCRIPT_CHARS:
+                    inline_transcript = '[Trích phần transcript gần nhất]\n' + inline_transcript[-llm.OLLAMA_TRANSCRIPT_CHARS:]
                 prompt += '\n\nDùng transcript văn bản dưới đây.\n\n<transcript>\n' + inline_transcript + '\n</transcript>'
             if kind == 'chat':
                 attach_history = payload.get('attach_history', settings.chat_attach_history)
                 if api_provider and attach_history:
                     prior = self.store.chat_context_path(cid)
                     if prior and prior.is_file():
-                        prompt += '\n\n<lich_su_chat>\n' + prior.read_text(encoding='utf-8') + '\n</lich_su_chat>'
+                        history_text = prior.read_text(encoding='utf-8')
+                        if settings.llm_provider == 'ollama' and len(history_text) > llm.OLLAMA_HISTORY_CHARS:
+                            history_text = '[Trích phần lịch sử gần nhất]\n' + history_text[-llm.OLLAMA_HISTORY_CHARS:]
+                        prompt += '\n\n<lich_su_chat>\n' + history_text + '\n</lich_su_chat>'
                 elif api_provider:
                     pairs, question = [], ''
                     prefix = API_PROVIDERS[settings.llm_provider] + ' · '
