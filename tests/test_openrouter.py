@@ -32,7 +32,7 @@ class TextProviderCases:
             self.assertEqual(response.status_code, 200, response.text)
             self.assertTrue(response.json()[flag])
             self.assertFalse(response.json()['llm_allowed'])
-            self.assertFalse(response.json()[f'{self.provider}_key_saved'])
+            self.assertFalse(response.json().get(f'{self.provider}_key_saved'))
             self.assertTrue(getattr(Settings.load(), flag))
             result = self.post(f'/api/conversations/{self.cid}/jobs', {'kind': 'chat', 'message': 'Test'})
             self.assertEqual(result.status_code, 400)
@@ -92,7 +92,7 @@ class TextProviderCases:
         received = []
 
         async def complete(key, model, messages, partial):
-            self.assertEqual((key, model), ('dummy-key', self.model))
+            self.assertEqual((key, model), ('' if self.provider == 'ollama' else 'dummy-key', self.model))
             self.assertTrue(all(isinstance(item['content'], str) for item in messages))
             prompt = messages[-1]['content']
             received.append(prompt)
@@ -218,7 +218,65 @@ class GroqTests(TextProviderCases, unittest.TestCase):
     account = {}
 
 
+class OllamaTests(TextProviderCases, unittest.TestCase):
+    provider = 'ollama'
+    model = 'local-assistant:4b'
+    base_url = 'http://192.168.1.20:11434'
+
+    def enable(self):
+        response = self.client.patch('/api/settings', headers=self.headers, json={
+            'llm_provider': self.provider, 'ollama_base_url': self.base_url, 'ollama_model': self.model,
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['ollama_base_url'], self.base_url + '/v1')
+        self.assertTrue(response.json()['llm_allowed'])
+        self.assertNotIn('ollama_key_saved', response.json())
+        settings = Settings.load()
+        settings.chatgpt_login_status = 'signed_out'
+        settings.save()
+
+    def fake_inference(self, complete):
+        async def ollama(base_url, model, messages, partial):
+            self.assertEqual(base_url, self.base_url + '/v1')
+            return await complete('', model, messages, partial)
+        return patch('web_api.llm._ollama_completion', side_effect=ollama)
+
+    def test_lan_discovery_and_url_validation(self):
+        path = '/api/ollama/models'
+        data = {'data': [{'id': self.model}, {'id': self.model}, {'id': 'qwen3.5:4b-q4_K_M'}]}
+        upstream = httpx.Response(200, json=data, request=httpx.Request('GET', self.base_url + '/v1/models'))
+        with patch('web_api.llm.httpx.get', return_value=upstream) as fetch:
+            self.assertEqual(self.client.post(path, json={'base_url': self.base_url}).status_code, 403)
+            for address in ('file:///etc/hosts', 'http://user:secret@host/v1', self.base_url + '/other'):
+                self.assertEqual(self.post(path, {'base_url': address}).status_code, 400)
+            fetch.assert_not_called()
+            response = self.post(path, {'base_url': self.base_url + '/v1/'})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual([item['id'] for item in response.json()], [self.model, 'qwen3.5:4b-q4_K_M'])
+            fetch.assert_called_once_with(self.base_url + '/v1/models', timeout=8, trust_env=False, follow_redirects=False)
+
+
 class ApiTransportTests(unittest.TestCase):
+    def test_ollama_stream_uses_lan_without_api_key_and_replays_history(self):
+        model = OllamaTests.model
+        settings = Settings(llm_provider='ollama', ollama_base_url=OllamaTests.base_url, ollama_model=model)
+        history = [{'role': 'user', 'content': 'Câu hỏi trước'}, {'role': 'assistant', 'content': 'Câu trả lời trước'}]
+
+        def respond(request):
+            self.assertEqual(str(request.url), OllamaTests.base_url + '/v1/chat/completions')
+            self.assertNotIn('authorization', request.headers)
+            self.assertEqual(json.loads(request.content), {
+                'model': model, 'stream': True, 'reasoning_effort': 'none',
+                'messages': [*history, {'role': 'user', 'content': 'Tiếp tục'}],
+            })
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Đã trả lời"}}]}\n\ndata: [DONE]\n\n')
+
+        client = httpx.AsyncClient
+        with patch('web_api.llm.httpx.AsyncClient', side_effect=lambda **options:
+                   client(transport=httpx.MockTransport(respond), **options)):
+            result = llm.ask(settings, settings.llm_target(), 'Tiếp tục', [], lambda _: None, history=history)
+        self.assertEqual(result, 'Đã trả lời')
+
     def test_streaming_transport_sends_the_selected_model_and_plain_text(self):
         def respond(request):
             self.assertEqual(str(request.url), llm.API_URL + '/chat/completions')

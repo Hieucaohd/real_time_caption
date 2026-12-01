@@ -85,10 +85,11 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 
 | Cấu hình LLM | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare` và `groq` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
+| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare`, `groq` và `ollama` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
 | `settings.openrouter_model` | `"nvidia/nemotron-3-ultra-550b-a55b:free"` | ID mô hình khi dùng OpenRouter. Người dùng có thể đổi trong Settings. |
 | `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | Model Cloudflare Workers AI mặc định. Người dùng có thể chọn model khác trong Settings. |
 | `settings.groq_model` | `"openai/gpt-oss-20b"` | Model Groq Cloud mặc định. Người dùng có thể chọn model khác trong Settings. |
+| `settings.ollama_model` | `"qwen3.5:4b-q4_K_M"` | Model Ollama LAN mặc định. Người dùng nhập Base URL của máy chủ và có thể tải danh sách model trong Settings. |
 
 Khóa OpenRouter, thông tin Cloudflare và khóa Groq được người dùng lưu trong Settings trên thiết bị.
 

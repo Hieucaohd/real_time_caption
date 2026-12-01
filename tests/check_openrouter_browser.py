@@ -15,7 +15,8 @@ from web_api.server import create_app
 
 def check_provider(provider):
     cloudflare = provider == 'cloudflare'
-    key_label = {'cloudflare': 'Cloudflare API key', 'openrouter': 'OpenRouter API key', 'groq': 'Groq API key'}[provider]
+    ollama = provider == 'ollama'
+    key_label = {'cloudflare': 'Cloudflare API key', 'openrouter': 'OpenRouter API key', 'groq': 'Groq API key'}.get(provider)
     alternate = {'cloudflare': '@cf/openai/gpt-oss-120b', 'groq': 'openai/gpt-oss-120b'}.get(provider)
     model_label = f'Mô hình {API_PROVIDERS[provider]}'
     account = '0123456789abcdef' * 2
@@ -41,14 +42,23 @@ def check_provider(provider):
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/api/openrouter/models', lambda route: route.fulfill(json=[{'id': 'vendor/test:free', 'name': 'Test model'}]))
+            page.route('**/api/ollama/models', lambda route: route.fulfill(json=[{'id': 'local-assistant:4b'}]))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
             setup = page.get_by_role('dialog', name='Thiết lập hỏi đáp', exact=True)
             setup.get_by_label('Cách gửi câu hỏi', exact=True).select_option(provider)
-            key = setup.get_by_label(key_label, exact=True)
             save = setup.get_by_role('button', name='Lưu và tiếp tục', exact=True)
-            expect(key).to_have_attribute('required', '')
             expect(save).to_be_disabled()
-            key.fill('browser-test-only')
+            if ollama:
+                expect(setup.get_by_label(model_label, exact=True)).to_have_value(default_model)
+                expect(setup.locator('input[type=password]')).to_have_count(0)
+                setup.get_by_label('Base URL Ollama LAN', exact=True).fill('http://192.168.1.20:11434')
+                setup.get_by_role('button', name='Tải model', exact=True).click()
+                expect(setup.locator('#ollama-lan-models option')).to_have_count(1)
+                setup.get_by_label(model_label, exact=True).fill('local-assistant:4b')
+            else:
+                key = setup.get_by_label(key_label, exact=True)
+                expect(key).to_have_attribute('required', '')
+                key.fill('browser-test-only')
             if cloudflare:
                 expect(save).to_be_disabled()
                 setup.get_by_label('Cloudflare Account ID', exact=True).fill(account)
@@ -65,11 +75,15 @@ def check_provider(provider):
                 expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_value(account)
             elif provider == 'groq':
                 expect(page.get_by_label('Cloudflare Account ID', exact=True)).to_have_count(0)
+            elif ollama:
+                expect(page.get_by_label('Base URL Ollama LAN', exact=True)).to_have_value('http://192.168.1.20:11434/v1')
+                expect(page.get_by_label(model_label, exact=True)).to_have_value('local-assistant:4b')
             else:
                 expect(page.get_by_role('combobox', name='Mô hình OpenRouter', exact=True)).to_have_value(DEFAULT_OPENROUTER_MODEL)
                 page.get_by_role('button', name='Tải model', exact=True).click()
                 expect(page.locator('#openrouter-models option')).to_have_count(1)
-            expect(page.get_by_label(key_label, exact=True)).to_have_value('')
+            if not ollama:
+                expect(page.get_by_label(key_label, exact=True)).to_have_value('')
             if alternate:
                 model = page.get_by_role('combobox', name=model_label, exact=True)
                 expect(model).to_have_value(alternate)
@@ -108,13 +122,16 @@ def check_provider(provider):
             # Simulate a fresh profile whose bundle preselects this provider.
             fresh = Settings.load()
             setattr(fresh, f'{provider}_setup_complete', False)
-            setattr(fresh, f'{provider}_api_key', '')
+            if ollama:
+                fresh.ollama_base_url = ''
+            else:
+                setattr(fresh, f'{provider}_api_key', '')
             if cloudflare:
                 fresh.cloudflare_account_id = ''
             fresh.save()
             page.reload()
             expect(setup.get_by_label('Cách gửi câu hỏi', exact=True)).to_have_value(provider)
-            setup.get_by_role('button', name='Thiết lập sau' if cloudflare else 'Tiếp tục chưa có khóa', exact=True).click()
+            setup.get_by_role('button', name='Thiết lập sau' if cloudflare or ollama else 'Tiếp tục chưa có khóa', exact=True).click()
             expect(setup).to_have_count(0)
             blocked_tabs = ['Chat', 'Nghiên cứu theo nhánh', 'Summary', 'New words', 'Chat realtime']
             for name in blocked_tabs:
@@ -125,7 +142,10 @@ def check_provider(provider):
             expect(nav.get_by_role('button', name='Chat', exact=True)).to_be_disabled()
             expect(setup).to_have_count(0)
             page.get_by_role('button', name='Mở Settings', exact=True).click()
-            page.get_by_label(key_label, exact=True).fill('browser-test-only')
+            if ollama:
+                page.get_by_label('Base URL Ollama LAN', exact=True).fill('http://192.168.1.20:11434/v1')
+            else:
+                page.get_by_label(key_label, exact=True).fill('browser-test-only')
             if cloudflare:
                 page.get_by_label('Cloudflare Account ID', exact=True).fill(account)
             page.get_by_role('button', name='Save settings', exact=True).click()
@@ -149,3 +169,4 @@ if __name__ == '__main__':
     check_provider('openrouter')
     check_provider('cloudflare')
     check_provider('groq')
+    check_provider('ollama')

@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+from urllib.parse import urlsplit
 import tempfile
 from dataclasses import asdict, dataclass, field, fields
 
@@ -21,7 +22,10 @@ CHATGPT_SIGNED_OUT = 'Các thao tác ChatGPT đang tắt. Sau khi đăng nhập 
 DEFAULT_OPENROUTER_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
 DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
-API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI', 'groq': 'Groq Cloud'}
+DEFAULT_OLLAMA_MODEL = 'qwen3.5:4b-q4_K_M'
+OLLAMA_MODEL_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}$'
+API_PROVIDERS = {'openrouter': 'OpenRouter', 'cloudflare': 'Cloudflare Workers AI', 'groq': 'Groq Cloud',
+                 'ollama': 'Ollama LAN'}
 # Models with documented text Chat Completions and streaming support.
 API_MODEL_CHOICES = {
     'cloudflare': {
@@ -39,6 +43,23 @@ API_MODEL_CHOICES = {
 CLOUDFLARE_ACCOUNT_ID = re.compile(r'[0-9a-fA-F]{32}')
 
 
+def ollama_base_url(value):
+    value = value.strip()
+    if not value:
+        return ''
+    try:
+        url = urlsplit(value)
+        port = url.port
+        if (len(value) <= 500 and not any(c.isspace() or ord(c) < 32 or c == '\\' for c in value)
+                and url.scheme in ('http', 'https') and url.hostname and port != 0
+                and url.username is None and '?' not in value and '#' not in value
+                and url.path.rstrip('/') in ('', '/v1')):
+            return f'{url.scheme}://{url.netloc}/v1'
+    except ValueError:
+        pass
+    raise ValueError('Nhập Base URL Ollama LAN dạng http://địa-chỉ:11434 hoặc http://địa-chỉ:11434/v1.')
+
+
 @dataclass
 class Settings:
     llm_provider: str = field(default_factory=lambda: defaults.get('settings', 'llm_provider'))
@@ -52,6 +73,9 @@ class Settings:
     groq_model: str = field(default_factory=lambda: defaults.get('settings', 'groq_model'))
     groq_api_key: str = field(default='', repr=False)
     groq_setup_complete: bool = False
+    ollama_base_url: str = ''
+    ollama_model: str = field(default_factory=lambda: defaults.get('settings', 'ollama_model'))
+    ollama_setup_complete: bool = False
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
     chatgpt_login_status: str = ''  # Device state, independent of build defaults.
     web_capture_source: str = field(default_factory=lambda: defaults.get("settings", "web_capture_source"))
@@ -134,6 +158,8 @@ class Settings:
     def llm_allowed(self) -> bool:
         if self.llm_provider not in API_PROVIDERS:
             return self.chatgpt_allowed
+        if self.llm_provider == 'ollama':
+            return bool(self.ollama_base_url and self.ollama_model)
         if self.llm_provider == 'cloudflare' and not CLOUDFLARE_ACCOUNT_ID.fullmatch(self.cloudflare_account_id):
             return False
         return bool(getattr(self, f'{self.llm_provider}_api_key').strip())
@@ -152,6 +178,8 @@ class Settings:
         if self.llm_provider == 'chatgpt':
             self.require_chatgpt()
         elif not self.llm_allowed:
+            if self.llm_provider == 'ollama':
+                raise ValueError('Lưu Base URL và model Ollama LAN trong Settings trước khi gửi.')
             credentials = ('Account ID và API key của Cloudflare Workers AI' if self.llm_provider == 'cloudflare'
                            else f'{API_PROVIDERS[self.llm_provider]} API key')
             raise ValueError(f'Lưu {credentials} trong Settings trước khi gửi.')

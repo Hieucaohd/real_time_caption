@@ -5,6 +5,7 @@
     "openrouter_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "cloudflare_model": "@cf/google/gemma-4-26b-a4b-it",
     "groq_model": "openai/gpt-oss-20b",
+    "ollama_model": "qwen3.5:4b-q4_K_M",
     "chatgpt_plan": "",
     "chatgpt_login_status": "",
     "web_capture_source": "chatgpt",

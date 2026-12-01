@@ -23,14 +23,15 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, create_model, ConfigDict
 
 from caption import paths, prompt_versions, chatgpt, defaults
-from caption.settings import API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID, Settings
+from caption.settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID,
+                              OLLAMA_MODEL_PATTERN, Settings, ollama_base_url)
 from caption.shared_access import BusyError, capture_lock
 from caption.translation import ENGINES, LANGUAGES, TranslationError
 from caption.translation_batch import batch_options
 from caption.transcript_export import last_lines
 from . import API_VERSION
 from .service import Service
-from .llm import model_catalog
+from .llm import model_catalog, ollama_models
 from .server_math import browser_markdown
 from .research_routes import router as research_router, preferences_router
 from .response_source import ResponseSourceInput
@@ -46,7 +47,7 @@ SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbi
     web_theme=(Literal['light', 'dark'] | None, None),
     **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
        if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
-                       'cloudflare_setup_complete', 'groq_setup_complete')})
+                       'cloudflare_setup_complete', 'groq_setup_complete', 'ollama_setup_complete')})
 
 
 class ChatGPTLoginCheck(BaseModel):
@@ -58,13 +59,20 @@ class ChatGPTLoginCheck(BaseModel):
 def public_settings(settings, store):
     values = asdict(settings)
     for provider in API_PROVIDERS:
-        values[f'{provider}_key_saved'] = bool(values.pop(f'{provider}_api_key').strip())
+        key = f'{provider}_api_key'
+        if key in values:
+            values[f'{provider}_key_saved'] = bool(values.pop(key).strip())
     return {**values, 'llm_allowed': settings.llm_allowed, 'web_theme': store.web_theme(),
             'api_model_choices': API_MODEL_CHOICES}
 
 
 class ConversationInput(BaseModel):
     title: str = Field(default='New conversation', min_length=1, max_length=200)
+
+
+class OllamaConnection(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    base_url: str = Field(max_length=500)
 
 
 class VocaCollectionInput(BaseModel):
@@ -362,6 +370,15 @@ def create_app(service=None):
         if svc(request).capture['active'] and any(key in values and values[key] != getattr(current, key) for key in capture_keys):
             raise ValueError('Bấm Pause và chờ chốt transcript trước khi đổi nguồn.')
         theme = values.pop('web_theme', None)
+        if 'ollama_base_url' in values:
+            values['ollama_base_url'] = ollama_base_url(values['ollama_base_url'])
+            if values['ollama_base_url'] != current.ollama_base_url:
+                credential_changes.add('ollama')
+        if 'ollama_model' in values:
+            model = values['ollama_model'].strip()
+            if not re.fullmatch(OLLAMA_MODEL_PATTERN, model):
+                raise ValueError('Nhập tên model Ollama hợp lệ, gồm cả tag nếu có.')
+            values['ollama_model'] = model
         for provider, label in API_PROVIDERS.items():
             field = f'{provider}_api_key'
             if field in values:
@@ -445,7 +462,7 @@ def create_app(service=None):
             if s.capture['active'] and current.translation_enabled:
                 s.send_google(force=True)
         saved = Settings.load()
-        checked_fields = {'llm_provider', 'cloudflare_account_id',
+        checked_fields = {'llm_provider', 'cloudflare_account_id', 'ollama_base_url',
                           *(f'{provider}_{field}' for provider in API_PROVIDERS for field in ('api_key', 'model'))} & values.keys()
         if 'llm_provider' in values and current.llm_provider in API_PROVIDERS:
             checked_fields.add(f'{current.llm_provider}_setup_complete')
@@ -456,6 +473,10 @@ def create_app(service=None):
     @app.get('/api/openrouter/models')
     def openrouter_models():
         return model_catalog()
+
+    @app.post('/api/ollama/models')
+    def list_ollama_models(body: OllamaConnection):
+        return ollama_models(body.base_url)
 
     @app.get('/api/chrome-tabs')
     def tabs(request: Request):

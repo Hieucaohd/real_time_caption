@@ -6,6 +6,7 @@ import ResponseSource from "./ResponseSource";
 import AttachmentList from "./AttachmentList";
 import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
+import OllamaSettings from "./OllamaSettings";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -99,6 +100,7 @@ async function api(path, options = {}, raw = false) {
   return raw ? response : response.json();
 }
 const post = (path, body = {}) => api(path, { method: "POST", body });
+const loadOllamaModels = base_url => post("/ollama/models", { base_url });
 const llmTabs = new Set(["chat", "summary", "research", "vocab", "realtime"]);
 const tabs = [
   ["transcript", FileText, "Transcript"],
@@ -1803,6 +1805,7 @@ function App() {
           refresh().catch((e) => setError(e.message));
         }} />}
       {needsLLMSetup && !settingsOpen && <LLMSetupDialog settings={settings}
+        loadOllamaModels={loadOllamaModels}
         setupChatGPT={async plan => {
           const result = await scanChatGPTLogin(plan, !!apiProvider);
           if (result.status === "unknown") setError(result.detail);
@@ -1977,6 +1980,8 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
                 model={draft[`${provider}_model`]} setModel={value => set(`${provider}_model`, value)} disabled={saving} />
             </div>
           )}
+          {provider === "ollama" && <OllamaSettings url={draft.ollama_base_url ?? ""} model={draft.ollama_model ?? ""}
+            disabled={saving} onChange={set} loadModels={loadOllamaModels} />}
           {apiProvider && <>
             {savedApiKey && <Toggle label={provider === "openrouter" ? "Xóa API key đã lưu" : `Xóa ${apiProvider.keyLabel} đã lưu`}
               checked={removeApiKey} disabled={saving} onChange={remove => editApiKey("", remove)} />}

@@ -3,6 +3,7 @@ from copy import deepcopy
 from functools import lru_cache
 import json
 import math
+import re
 from pathlib import Path
 from typing import get_type_hints
 
@@ -12,12 +13,13 @@ from . import paths
 def validate(data):
     # Imported lazily: Settings factories call us only after the class exists.
     from .settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS,
-                           DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, DEFAULT_OPENROUTER_MODEL, Settings)
+                           DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, DEFAULT_OLLAMA_MODEL,
+                           DEFAULT_OPENROUTER_MODEL, OLLAMA_MODEL_PATTERN, Settings)
     schemas = {
         'settings': {key: value for key, value in get_type_hints(Settings).items()
                      if key not in ('openrouter_api_key', 'openrouter_setup_complete',
                                     'cloudflare_api_key', 'cloudflare_account_id', 'cloudflare_setup_complete',
-                                    'groq_api_key', 'groq_setup_complete')},
+                                    'groq_api_key', 'groq_setup_complete', 'ollama_base_url', 'ollama_setup_complete')},
         'realtime_chat': dict(interval=int, upload_timeout_seconds=int, auto_scroll=bool,
                              prompt=(str, type(None)), power=(int, type(None)),
                              reply_power=int, summary_power=(int, type(None)), screenshot=(bool, type(None)),
@@ -43,6 +45,7 @@ def validate(data):
                                     'translation_google_web_model': '', 'llm_provider': 'chatgpt',
                                     'openrouter_model': DEFAULT_OPENROUTER_MODEL,
                                     'cloudflare_model': DEFAULT_CLOUDFLARE_MODEL, 'groq_model': DEFAULT_GROQ_MODEL,
+                                    'ollama_model': DEFAULT_OLLAMA_MODEL,
                                     **data['settings']}}
     if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
         # Older release files stored this checkbox under web.
@@ -78,6 +81,8 @@ def validate(data):
         choice('settings', f'{provider}_model', tuple(models))
     if not data['settings']['openrouter_model'].strip() or len(data['settings']['openrouter_model']) > 200:
         raise ValueError('defaults.json: invalid OpenRouter model ID')
+    if not re.fullmatch(OLLAMA_MODEL_PATTERN, data['settings']['ollama_model']):
+        raise ValueError('defaults.json: invalid Ollama model ID')
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)
     choice('settings', 'web_capture_source', ('windows', 'chatgpt'))
     choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'gemini', 'vinai'))

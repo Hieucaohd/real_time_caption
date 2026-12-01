@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from caption.settings import Settings
+from caption.settings import OLLAMA_MODEL_PATTERN, Settings
 from .server_math import browser_markdown
 from .response_source import ResponseSourceInput
 
@@ -51,8 +51,14 @@ class StoredGroqTarget(BaseModel):
     model: str = Field(max_length=200, pattern=r'^(?:[A-Za-z0-9_.-]+/)?[A-Za-z0-9_.-]+$')
 
 
+class StoredOllamaTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    provider: Literal['ollama']
+    model: str = Field(max_length=200, pattern=OLLAMA_MODEL_PATTERN)
+
+
 class StoredBranchConfig(BranchConfig):
-    llm: StoredOpenRouterTarget | StoredCloudflareTarget | StoredGroqTarget | None = None
+    llm: StoredOpenRouterTarget | StoredCloudflareTarget | StoredGroqTarget | StoredOllamaTarget | None = None
 
 
 @preferences_router.get('/defaults')

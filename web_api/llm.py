@@ -8,7 +8,7 @@ import time
 import httpx
 
 from caption import chatgpt
-from caption.settings import API_MODEL_CHOICES, API_PROVIDERS
+from caption.settings import API_MODEL_CHOICES, API_PROVIDERS, ollama_base_url
 
 API_URL = 'https://openrouter.ai/api/v1'
 CLOUDFLARE_URL = 'https://api.cloudflare.com/client/v4/accounts'
@@ -32,6 +32,11 @@ GROQ_ERRORS = {
     404: 'Groq Cloud không tìm thấy mô hình hoặc khóa chưa có quyền dùng mô hình.',
     429: 'Groq Cloud đã giới hạn lượt gọi. Thử lại sau.',
 }
+OLLAMA_ERRORS = {
+    403: 'Máy chủ Ollama từ chối truy cập. Kiểm tra máy khách có cùng mạng LAN với máy chủ.',
+    404: 'Ollama không tìm thấy model. Bấm Tải model trong Settings để xem các model trên máy chủ.',
+    502: 'Máy chủ LAN chưa kết nối được với Ollama. Kiểm tra Ollama có đang chạy trên máy chủ.',
+}
 
 
 def model_catalog():
@@ -46,6 +51,19 @@ def model_catalog():
             key=lambda model: model['name'].casefold())
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         raise ValueError('Không tải được danh sách mô hình OpenRouter. Bạn vẫn có thể nhập ID mô hình.') from None
+
+
+def ollama_models(base_url):
+    base_url = ollama_base_url(base_url)
+    if not base_url:
+        raise ValueError('Nhập Base URL Ollama LAN trước khi tải model.')
+    try:
+        response = httpx.get(f'{base_url}/models', timeout=8, trust_env=False, follow_redirects=False)
+        response.raise_for_status()
+        ids = sorted({item['id'] for item in response.json()['data'] if isinstance(item['id'], str)}, key=str.casefold)
+        return [{'id': model, 'name': model} for model in ids]
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+        raise ValueError('Không tải được model Ollama LAN. Kiểm tra Base URL, mạng LAN và trạng thái Ollama trên máy chủ.') from None
 
 
 def recent_messages(pairs):
@@ -77,14 +95,23 @@ async def _groq_completion(key, model, messages, on_partial):
     return await _stream_completion(GROQ_URL, key, model, messages, on_partial, API_PROVIDERS['groq'], GROQ_ERRORS)
 
 
-async def _stream_completion(url, key, model, messages, on_partial, label, errors):
+async def _ollama_completion(base_url, model, messages, on_partial):
+    return await _stream_completion(f'{ollama_base_url(base_url)}/chat/completions', '', model, messages, on_partial,
+                                    API_PROVIDERS['ollama'], OLLAMA_ERRORS, read_timeout=300, trust_env=False,
+                                    request_options={'reasoning_effort': 'none'})
+
+
+async def _stream_completion(url, key, model, messages, on_partial, label, errors, *,
+                             read_timeout=90, trust_env=True, request_options=None):
     answer = []
     completed = False
     last_update = 0.0
-    async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=15)) as client:
+    headers = {'Accept': 'text/event-stream'}
+    if key:
+        headers['Authorization'] = f'Bearer {key}'
+    async with httpx.AsyncClient(timeout=httpx.Timeout(read_timeout, connect=15), trust_env=trust_env) as client:
         async with client.stream('POST', url,
-                headers={'Authorization': f'Bearer {key}', 'Accept': 'text/event-stream'},
-                json={'model': model, 'messages': messages, 'stream': True}) as response:
+                headers=headers, json={'model': model, 'messages': messages, 'stream': True, **(request_options or {})}) as response:
             if response.status_code != 200:
                 raise ValueError(errors.get(response.status_code, f'{label} báo lỗi HTTP {response.status_code}.'))
             async for line in response.aiter_lines():
@@ -116,10 +143,10 @@ async def _stream_completion(url, key, model, messages, on_partial, label, error
     return result
 
 
-async def _cancellable_completion(completion, cancel):
+async def _cancellable_completion(completion, cancel, timeout=180):
     task = asyncio.create_task(completion)
     try:
-        async with asyncio.timeout(180):
+        async with asyncio.timeout(timeout):
             while not task.done():
                 if cancel and cancel.is_set():
                     raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
@@ -151,10 +178,12 @@ def ask(settings, target, prompt, attachments, on_status, *, history=(), **optio
                                                 target['model'], messages, on_partial)
         elif provider == 'groq':
             completion = _groq_completion(settings.groq_api_key, target['model'], messages, on_partial)
+        elif provider == 'ollama':
+            completion = _ollama_completion(settings.ollama_base_url, target['model'], messages, on_partial)
         else:
             completion = _completion(settings.openrouter_api_key, target['model'], messages, on_partial)
-        return asyncio.run(_cancellable_completion(completion, cancel))
+        return asyncio.run(_cancellable_completion(completion, cancel, timeout=300 if provider == 'ollama' else 180))
     except (httpx.TimeoutException, TimeoutError):
         raise ValueError(f'{label} phản hồi quá thời gian chờ. Hãy thử lại.') from None
-    except (httpx.HTTPError, json.JSONDecodeError, AttributeError, TypeError, KeyError):
+    except (httpx.HTTPError, httpx.InvalidURL, json.JSONDecodeError, AttributeError, TypeError, KeyError):
         raise ValueError(f'Không kết nối được {label} hoặc dữ liệu trả về không hợp lệ.') from None

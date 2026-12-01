@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiProviderInfo } from "./llmProviders";
+import OllamaSettings from "./OllamaSettings";
 
 const plans = [
   ["free", "Free"], ["go", "Go"], ["plus", "Plus"], ["pro", "Pro"],
@@ -42,6 +43,7 @@ export function LLMProviderField({ provider, setProvider, disabled }) {
       <option value="openrouter">OpenRouter API</option>
       <option value="cloudflare">Cloudflare Workers AI</option>
       <option value="groq">Groq Cloud</option>
+      <option value="ollama">Ollama LAN</option>
     </select>
   </label>;
 }
@@ -57,12 +59,15 @@ export function LLMModelField({ provider, options, model, setModel, disabled }) 
   </label>;
 }
 
-export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvider }) {
+export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvider, loadOllamaModels }) {
   const dialog = useRef(null);
   const [provider, setProvider] = useState(settings.llm_provider || "chatgpt");
   const [plan, setPlan] = useState(settings.chatgpt_plan || "");
   const [apiKey, setApiKey] = useState("");
   const [accountId, setAccountId] = useState(settings.cloudflare_account_id || "");
+  const [ollama, setOllama] = useState({
+    ollama_base_url: settings.ollama_base_url || "", ollama_model: settings.ollama_model || "",
+  });
   const [selectedModels, setSelectedModels] = useState({});
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
   const apiProvider = apiProviderInfo(provider);
@@ -70,8 +75,11 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
   const model = selectedModels[provider] ?? settings[`${provider}_model`];
   const cloudflare = provider === "cloudflare";
   const hasKey = !!settings[`${provider}_key_saved`];
-  const credentialsSaved = hasKey && (!cloudflare || !!settings.cloudflare_account_id);
-  const canSave = apiProvider ? (hasKey || !!apiKey.trim()) && (!cloudflare || !!accountId.trim()) : !!plan;
+  const local = provider === "ollama";
+  const credentialsSaved = local ? !!(settings.ollama_base_url && settings.ollama_model)
+    : hasKey && (!cloudflare || !!settings.cloudflare_account_id);
+  const canSave = local ? !!(ollama.ollama_base_url.trim() && ollama.ollama_model.trim())
+    : apiProvider ? (hasKey || !!apiKey.trim()) && (!cloudflare || !!accountId.trim()) : !!plan;
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
@@ -86,8 +94,11 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
         const values = { llm_provider: provider };
         if (modelOptions && Object.hasOwn(modelOptions, model)) values[`${provider}_model`] = model;
         if (!skip) {
-          if (apiKey.trim()) values[`${provider}_api_key`] = apiKey.trim();
-          if (cloudflare) values.cloudflare_account_id = accountId.trim();
+          if (local) Object.assign(values, ollama);
+          else {
+            if (apiKey.trim()) values[`${provider}_api_key`] = apiKey.trim();
+            if (cloudflare) values.cloudflare_account_id = accountId.trim();
+          }
         }
         await setupApiProvider(values);
       }
@@ -109,12 +120,14 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
             <input autoComplete="off" spellCheck={false} required maxLength={32}
               value={accountId} disabled={saving} onChange={e => setAccountId(e.target.value)} />
           </label>}
-          <label className="field">
+          {local ? <OllamaSettings url={ollama.ollama_base_url} model={ollama.ollama_model} disabled={saving}
+            onChange={(key, value) => setOllama(old => ({ ...old, [key]: value }))} loadModels={loadOllamaModels} />
+            : <label className="field">
             <span>{apiProvider.keyLabel}</span>
             <input type="password" autoComplete="new-password" required={!hasKey} maxLength={512}
               value={apiKey} disabled={saving} onChange={e => setApiKey(e.target.value)}
               placeholder={hasKey ? "Đã lưu khóa · nhập để thay" : "Nhập API key"} />
-          </label>
+          </label>}
           {!credentialsSaved && <p className="muted">Bạn vẫn có thể dùng Transcript và Translation. Các tab hỏi đáp sẽ mở khi bạn lưu {apiProvider.credentials}.</p>}
         </> : <>
           <ChatGPTPlanField plan={plan} setPlan={setPlan} disabled={saving} />
@@ -126,7 +139,7 @@ export default function LLMSetupDialog({ settings, setupChatGPT, setupApiProvide
       <div className="modal-foot">
         <span role="status">{saving ? (apiProvider ? "Đang lưu cài đặt…" : "Đang kiểm tra đăng nhập trên Chrome…") : ""}</span>
         {apiProvider && !credentialsSaved && <button type="button" onClick={() => finish(true)} disabled={saving}>
-          {cloudflare ? "Thiết lập sau" : "Tiếp tục chưa có khóa"}
+          {cloudflare || local ? "Thiết lập sau" : "Tiếp tục chưa có khóa"}
         </button>}
         <button type="submit" className="primary" disabled={saving || !canSave}>
           Lưu và tiếp tục
