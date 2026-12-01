@@ -1,7 +1,7 @@
 from functools import lru_cache
 
 from fastapi import APIRouter, Request, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from caption import defaults
 from .server_math import browser_markdown
@@ -50,8 +50,14 @@ class RealtimeConfig(BaseModel):
     attach_transcript: bool = True
     attach_history: bool = False
     screenshot: bool = True
-    auto_scroll: bool = Field(default_factory=lambda: defaults.get('realtime_chat', 'auto_scroll'))
+    chat_auto_scroll: bool = Field(default_factory=lambda: defaults.get('realtime_chat', 'chat_auto_scroll'))
+    summary_auto_scroll: bool = Field(default_factory=lambda: defaults.get('realtime_chat', 'summary_auto_scroll'))
     new_chat: bool = False
+
+    @model_validator(mode='before')
+    @classmethod
+    def migrate_scroll_preference(cls, values):
+        return defaults.realtime_scroll_preferences(values) if isinstance(values, dict) else values
 
 
 class RealtimeMessage(BaseModel):

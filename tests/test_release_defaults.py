@@ -59,7 +59,8 @@ class ReleaseDefaultsTests(unittest.TestCase):
     def test_database_preferences_and_realtime_configs_override_release_defaults(self):
         self.document['web'].update(theme='dark', initial_tab='realtime')
         self.document['livecaptions'].update(microphone=True, language='English (United States)')
-        self.document['realtime_chat'].update(interval=45, auto_scroll=False, power=0, reply_power=1, summary_power=2,
+        self.document['realtime_chat'].update(interval=45, chat_auto_scroll=False, summary_auto_scroll=True,
+                                              power=0, reply_power=1, summary_power=2,
                                               actions_template_name='Gợi ý họp', actions_prompt='Return actions JSON')
         self.document['research'].update(ancestor_depth=3, screenshot=True, tab_mode='branch')
         self.write()
@@ -75,7 +76,8 @@ class ReleaseDefaultsTests(unittest.TestCase):
         rt = self.client.get(base).json()
         self.assertEqual((rt['config']['interval'], rt['config']['power'], rt['config']['reply_power'],
                           rt['config']['summary_power']), (45, 0, 1, 2))
-        self.assertFalse(rt['auto_scroll'])
+        self.assertFalse(rt['config']['chat_auto_scroll'])
+        self.assertTrue(rt['config']['summary_auto_scroll'])
         # API model defaults must not overwrite omitted release values.
         response = self.client.put(base + '/settings', headers=self.headers, json={'interval':60})
         self.assertEqual(response.status_code, 200, response.text)
@@ -94,15 +96,20 @@ class ReleaseDefaultsTests(unittest.TestCase):
 
     def test_legacy_release_defaults_keep_realtime_auto_scroll(self):
         realtime = self.document['realtime_chat']
-        for key in ('auto_scroll', 'actions_template_name', 'summary_template_name'):
+        for key in ('chat_auto_scroll', 'summary_auto_scroll', 'actions_template_name', 'summary_template_name'):
             realtime.pop(key)
         self.document['web']['realtime_auto_scroll'] = False
         self.write()
-        self.assertFalse(self.service.realtime_chat.state(self.cid)['auto_scroll'])
+        config = self.service.realtime_chat.state(self.cid)['config']
+        self.assertFalse(config['chat_auto_scroll'])
+        self.assertFalse(config['summary_auto_scroll'])
         self.assertEqual(defaults.get('realtime_chat', 'actions_template_name'), '')
         realtime['auto_scroll'] = True
+        realtime['chat_auto_scroll'] = False
         self.write()
-        self.assertTrue(self.service.realtime_chat.state(self.cid)['auto_scroll'])
+        config = self.service.realtime_chat.state(self.cid)['config']
+        self.assertFalse(config['chat_auto_scroll'])
+        self.assertTrue(config['summary_auto_scroll'])
 
     def test_popup_first_write_keeps_other_release_defaults_and_saved_values(self):
         self.document['realtime_popup'].update(font_size=9, opacity=70)

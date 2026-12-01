@@ -57,7 +57,10 @@ def main():
             expect(page.get_by_label('realtime transcript lines', exact=True)).to_have_count(0)
             for label in ('Đính kèm transcript', 'Đính kèm lịch sử chat', 'New ChatGPT chat'):
                 expect(panel.get_by_label(label, exact=True)).to_have_count(0)
-            panel.get_by_label('Tự cuộn', exact=True).uncheck()
+            follow_chat = panel.get_by_label('Tự cuộn Chat', exact=True)
+            follow_summary = panel.get_by_label('Tự cuộn Tóm tắt', exact=True)
+            follow_chat.uncheck()
+            follow_summary.check()
             panel.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(panel.get_by_role('status')).to_contain_text('Đã lưu')
             panel.locator('.chat-settings > summary').click()
@@ -145,6 +148,40 @@ def main():
                 fixture.rt.status(fixture.cid, lane, status='waiting', error_code='')
             expect(panel.get_by_role('alert')).to_have_count(0)
 
+            # Verify actual scroll positions as the lanes receive separate updates.
+            page.set_viewport_size({'width':1440, 'height':1000})
+            chat_scroll = panel.locator('.chat-scroll')
+            summary_scroll = panel.locator('.rt-summaries')
+            def append_reply(kind, title):
+                event = fixture.rt.store.create(fixture.cid, kind)
+                fixture.rt.store.update(event, 'done', title + '\n\n' + 'A paragraph that can be scrolled.\n\n' * 40)
+
+            def wait_at_bottom(selector):
+                page.wait_for_function('''selector => {
+                    const box = document.querySelector(selector);
+                    return box.scrollTop > 0 && box.scrollHeight - box.clientHeight - box.scrollTop < 2;
+                }''', arg=selector)
+
+            append_reply('chat', 'Long chat')
+            append_reply('summary', 'Long summary')
+            expect(chat_scroll).to_contain_text('Long chat')
+            wait_at_bottom('.rt-summaries')
+            assert chat_scroll.evaluate('box => box.scrollTop') == 0
+            follow_chat.check()
+            wait_at_bottom('.chat-scroll')
+            chat_scroll.evaluate('box => { box.scrollTop = 0 }')
+            append_reply('summary', 'Summary-only update')
+            expect(summary_scroll).to_contain_text('Summary-only update')
+            wait_at_bottom('.rt-summaries')
+            assert chat_scroll.evaluate('box => box.scrollTop') == 0
+            follow_summary.uncheck()
+            summary_scroll.evaluate('box => { box.scrollTop = 0 }')
+            append_reply('chat', 'Chat update')
+            append_reply('summary', 'Summary with follow off')
+            expect(summary_scroll).to_contain_text('Summary with follow off')
+            wait_at_bottom('.chat-scroll')
+            assert summary_scroll.evaluate('box => box.scrollTop') == 0
+
             # Existing replies use the same renderer and normalization in both tabs.
             markdown = r'''## Markdown parity
 
@@ -193,7 +230,8 @@ tex = r"\(literal\)"
             naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
             expect(page.get_by_role('heading', name='Realtime defaults', exact=True)).to_be_visible()
             page.get_by_role('button', name='Chat realtime', exact=True).click()
-            expect(panel.get_by_label('Tự cuộn', exact=True)).not_to_be_checked()
+            expect(follow_chat).not_to_be_checked()
+            expect(follow_summary).to_be_checked()
             expect(panel.locator('.chat-scroll .message.bot')).to_have_count(0)
             panel.locator('.chat-settings > summary').click()
             expect(page.get_by_label('Chu kỳ Chat realtime', exact=True)).to_have_value('5')

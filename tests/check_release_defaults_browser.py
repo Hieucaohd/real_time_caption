@@ -15,7 +15,8 @@ def main():
     fixture = ReleaseDefaultsTests()
     fixture.setUp()
     fixture.document['web'].update(initial_tab='realtime', theme='dark')
-    fixture.document['realtime_chat'].update(interval=45, auto_scroll=False, power=0, reply_power=-1, summary_power=2,
+    fixture.document['realtime_chat'].update(interval=45, chat_auto_scroll=False, summary_auto_scroll=True,
+                                            power=0, reply_power=-1, summary_power=2,
                                             actions_template_name='Gợi ý cho cuộc họp', summary_template_name='Tóm tắt quyết định')
     fixture.document['realtime_popup']['font_size'] = 9
     fixture.write()
@@ -38,7 +39,8 @@ def main():
             panel = page.locator('.realtime-chat')
             expect(panel).to_be_visible()
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
-            expect(panel.get_by_label('Tự cuộn', exact=True)).not_to_be_checked()
+            expect(panel.get_by_label('Tự cuộn Chat', exact=True)).not_to_be_checked()
+            expect(panel.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_checked()
             panel.locator('summary').click()
             expect(page.get_by_label('Chu kỳ Chat realtime', exact=True)).to_have_value('45')
             expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value('0')
@@ -53,7 +55,8 @@ def main():
             page.goto(base + '/?realtime_popup=' + fixture.cid)
             expect(page.get_by_label('Cỡ chữ popup', exact=True)).to_have_value('9')
             expect(page.locator('.realtime-popup')).to_have_css('--rt-popup-font-size', '9px')
-            expect(page.get_by_label('Tự cuộn', exact=True)).not_to_be_checked()
+            expect(page.get_by_label('Tự cuộn Chat', exact=True)).not_to_be_checked()
+            expect(page.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_checked()
             assert not errors, errors
             browser.close()
         print('Custom release defaults reach main UI and popup; polling preserves user navigation.')

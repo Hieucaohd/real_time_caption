@@ -10,6 +10,16 @@ from typing import get_type_hints
 from . import paths
 
 
+def realtime_scroll_preferences(config):
+    """Give both lanes the old shared setting when no individual choice exists."""
+    config = dict(config)
+    if 'auto_scroll' in config:
+        previous = config.pop('auto_scroll')
+        config.setdefault('chat_auto_scroll', previous)
+        config.setdefault('summary_auto_scroll', previous)
+    return config
+
+
 def validate(data):
     # Imported lazily: Settings factories call us only after the class exists.
     from .settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS,
@@ -20,7 +30,7 @@ def validate(data):
                      if key not in ('openrouter_api_key', 'openrouter_setup_complete',
                                     'cloudflare_api_key', 'cloudflare_account_id', 'cloudflare_setup_complete',
                                     'groq_api_key', 'groq_setup_complete', 'ollama_base_url', 'ollama_setup_complete')},
-        'realtime_chat': dict(interval=int, upload_timeout_seconds=int, auto_scroll=bool,
+        'realtime_chat': dict(interval=int, upload_timeout_seconds=int, chat_auto_scroll=bool, summary_auto_scroll=bool,
                              prompt=(str, type(None)), power=(int, type(None)),
                              reply_power=int, summary_power=(int, type(None)), screenshot=(bool, type(None)),
                              actions_template_name=str, summary_template_name=str,
@@ -53,7 +63,7 @@ def validate(data):
         realtime_chat = {'actions_template_name': '', 'summary_template_name': '', **data['realtime_chat']}
         if 'realtime_auto_scroll' in web:
             realtime_chat.setdefault('auto_scroll', web.pop('realtime_auto_scroll'))
-        data = {**data, 'web': web, 'realtime_chat': realtime_chat}
+        data = {**data, 'web': web, 'realtime_chat': realtime_scroll_preferences(realtime_chat)}
     for section, schema in schemas.items():
         values = data[section]
         if not isinstance(values, dict) or set(values) != set(schema):

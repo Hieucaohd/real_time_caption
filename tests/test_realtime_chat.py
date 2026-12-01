@@ -554,7 +554,7 @@ class RealtimeChatTests(unittest.TestCase):
             return response.json()['id']
 
         untouched = new_conversation('Before saving')
-        preferences = dict(interval=75, auto_scroll=False, reply_power=2,
+        preferences = dict(interval=75, chat_auto_scroll=False, summary_auto_scroll=True, reply_power=2,
                            actions_template='Meeting', actions_prompt='Return suggestions for the meeting')
         response = self.client.put(self.base + '/settings', headers=self.headers, json=preferences)
         self.assertEqual(response.status_code, 200, response.text)
@@ -566,7 +566,8 @@ class RealtimeChatTests(unittest.TestCase):
         self.assertNotIn('summary_tab', saved)
         self.assertEqual(cursors, {'actions': {}, 'summary': {}})
         state = self.rt.state(next_cid)
-        self.assertFalse(state['auto_scroll'])
+        self.assertFalse(state['config']['chat_auto_scroll'])
+        self.assertTrue(state['config']['summary_auto_scroll'])
         self.assertFalse(state['running'])
         self.assertEqual(state['events'], [])
         self.assertEqual(state['config']['selected_tab'], '')
@@ -584,6 +585,17 @@ class RealtimeChatTests(unittest.TestCase):
         self.assertEqual(latest['interval'], 95)
         self.assertEqual(latest['actions_template'], 'Meeting')
         self.assertEqual(self.rt.state(self.cid)['config']['interval'], 120)
+
+    def test_old_shared_scroll_setting_is_inherited_until_each_lane_is_saved(self):
+        self.rt.store.save(self.cid, {'auto_scroll': False})
+        config = self.rt.state(self.cid)['config']
+        self.assertFalse(config['chat_auto_scroll'])
+        self.assertFalse(config['summary_auto_scroll'])
+        result = self.client.put(self.base + '/settings', headers=self.headers, json={'summary_auto_scroll': True})
+        self.assertEqual(result.status_code, 200, result.text)
+        config = self.rt.state(self.cid)['config']
+        self.assertFalse(config['chat_auto_scroll'])
+        self.assertTrue(config['summary_auto_scroll'])
 
     def test_independent_power_for_suggestions_manual_chat_and_summary(self):
         self.config.update(power=2, reply_power=1, summary_power=0)

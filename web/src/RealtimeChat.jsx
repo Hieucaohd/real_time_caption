@@ -19,7 +19,8 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const [message, setMessage] = useState(""), [files, setFiles] = useState([]);
-  const [editingPrompt, setEditingPrompt] = useState(false), [follow, setFollow] = useState(true);
+  const [editingPrompt, setEditingPrompt] = useState(false);
+  const [followChat, setFollowChat] = useState(true), [followSummary, setFollowSummary] = useState(true);
   const [older, setOlder] = useState([]), [moreHistory, setMoreHistory] = useState(true);
   const initialized = useRef(false), sending = useRef(false), alive = useRef(true);
   const input = useRef(null), fileInput = useRef(null), chatScroll = useRef(null), summaryScroll = useRef(null);
@@ -28,7 +29,10 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     const result = await api(base);
     if (!alive.current) return;
     setState(result);
-    if (!initialized.current) setFollow(result.auto_scroll ?? true);
+    if (!initialized.current) {
+      setFollowChat(result.config.chat_auto_scroll ?? result.auto_scroll ?? true);
+      setFollowSummary(result.config.summary_auto_scroll ?? result.auto_scroll ?? true);
+    }
     if (popup || !initialized.current) { initialized.current = true; setConfig(result.config); }
   }
   useEffect(() => {
@@ -44,8 +48,11 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const events = [...new Map([...older, ...(state?.events || [])].map(event => [event.id, event])).values()].sort((a, b) => a.id - b.id);
   const chat = events.filter(event => event.kind === "chat");
   const summaries = events.filter(event => event.kind === "summary" && event.status === "done");
+  const latestChat = chat.at(-1), latestSummary = summaries.at(-1);
   const lastSuggestion = events.filter(event => event.kind === "actions" && event.status === "done").at(-1);
   const lanes = state?.lanes || {};
+  const chatPartial = lanes.actions?.kind === "chat" ? lanes.actions.partial : "";
+  const summaryPartial = lanes.summary?.status === "working" ? lanes.summary.partial : "";
   const working = Object.values(lanes).some(lane => lane.status === "working");
   const active = !!state?.running || working || chat.some(e => e.status === "queued");
   const chatgptAllowed = chatgptEnabled && state?.chatgpt_allowed !== false;
@@ -61,9 +68,11 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   }
   useEffect(() => { if (settingsLocked) setEditingPrompt(false); }, [settingsLocked]);
   useLayoutEffect(() => {
-    if (follow) for (const ref of [chatScroll, summaryScroll])
-      if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [follow, chat.at(-1)?.answer, chat.length, summaries.length, lanes.actions?.partial, lanes.summary?.partial]);
+    if (followChat && chatScroll.current) chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
+  }, [followChat, latestChat?.id, latestChat?.answer, latestChat?.status, latestChat?.detail, chatPartial, lastSuggestion?.id]);
+  useLayoutEffect(() => {
+    if (followSummary && summaryScroll.current) summaryScroll.current.scrollTop = summaryScroll.current.scrollHeight;
+  }, [followSummary, latestSummary?.id, latestSummary?.answer, summaryPartial]);
   useLayoutEffect(() => {
     const area = input.current;
     if (area) { area.style.height = "auto"; area.style.height = Math.min(area.scrollHeight, 180) + "px"; }
@@ -77,7 +86,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   }
   async function save(remember = true) {
     const saved = await api(base + (remember ? "/settings" : "/settings?remember=false"), {
-      method: "PUT", body: remember ? { ...config, auto_scroll: follow } : config,
+      method: "PUT", body: remember ? { ...config, chat_auto_scroll: followChat, summary_auto_scroll: followSummary } : config,
     });
     setConfig(saved);
     if (remember) setNotice("Đã lưu cài đặt Chat realtime cho cuộc hội thoại này và các cuộc hội thoại mới.");
@@ -121,9 +130,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     <div className="rt-toolbar">
       <strong><MessageSquare size={17} /> Chat realtime</strong>
       <span className="muted">{state.running ? `Đang theo dõi · ${config.interval} giây/lượt` : "Đã dừng"}</span>
-      <label className="toggle"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Tự cuộn</label>
       {state.events.length === 200 && moreHistory && <button disabled={busy} onClick={() => action(async () => {
-        setFollow(false);
         const result = await api(base + '/history?before=' + events[0].id);
         setOlder([...result, ...events]); setMoreHistory(result.length === 200);
       })}>Tải lịch sử trước</button>}
@@ -172,7 +179,11 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     <div className="rt-columns">
       <section className="rt-chat-column" aria-label="Hỏi đáp realtime">
         <div className="rt-suggestions">
-          <div className="rt-lane-status"><strong>Gợi ý hành động</strong><small>{lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện"}</small></div>
+          <div className="rt-lane-status">
+            <strong>Gợi ý hành động</strong><small>{lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện"}</small>
+            <label className="toggle"><input type="checkbox" aria-label="Tự cuộn Chat" checked={followChat}
+              onChange={e => setFollowChat(e.target.checked)} />Tự cuộn</label>
+          </div>
           <div className="rt-action-buttons">{state.actions.map(item => <button key={item.id} title={item.prompt} disabled={!chatgptAllowed || actionsTabFull || busy || uploading} onClick={() => send(item.id)}>{item.label}</button>)}</div>
           {state.actions.length > 0 && answerSource(lastSuggestion)}
           {!state.actions.length && <small className="muted">Gợi ý sẽ xuất hiện khi {providerLabel} nhận transcript mới.</small>}
@@ -195,7 +206,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
               {["error", "cancelled", "interrupted"].includes(event.status) && <button onClick={() => { setMessage(event.question); setFiles(attachments(event.files)); input.current?.focus(); }}>Dùng lại câu hỏi</button>}
             </article>
           </React.Fragment>)}
-          {lanes.actions?.kind === "chat" && lanes.actions?.partial && <article className="message bot preview"><pre>{lanes.actions.partial}</pre></article>}
+          {chatPartial && <article className="message bot preview"><pre>{chatPartial}</pre></article>}
         </div>
         <div className="composer chat-composer">
           {attachmentsAllowed ? <AttachmentList cid={cid} files={files} disabled={busy || uploading}
@@ -215,11 +226,15 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         </div>
       </section>
       <section className="rt-summary-column" aria-label="Tóm tắt realtime">
-        <div className="rt-lane-status"><strong>Tóm tắt cuộc trò chuyện</strong><small>{lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật"}</small></div>
+        <div className="rt-lane-status">
+          <strong>Tóm tắt cuộc trò chuyện</strong><small>{lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật"}</small>
+          <label className="toggle"><input type="checkbox" aria-label="Tự cuộn Tóm tắt" checked={followSummary}
+            onChange={e => setFollowSummary(e.target.checked)} />Tự cuộn</label>
+        </div>
         <div className="rt-summaries scroll" ref={summaryScroll}>
           {!summaries.length && <p className="muted rt-empty">Mỗi lượt thêm một bản tóm tắt phần mới. Nội dung được lưu vào cuộc hội thoại.</p>}
           {summaries.map(event => <article className="rt-summary" key={event.id}><time>{stamp(event.created_at)}</time><Md text={event.markdown ?? event.answer} />{answerSource(event)}</article>)}
-          {lanes.summary?.status === "working" && lanes.summary?.partial && <article className="rt-summary preview"><pre className="partial">{lanes.summary.partial}</pre></article>}
+          {summaryPartial && <article className="rt-summary preview"><pre className="partial">{summaryPartial}</pre></article>}
         </div>
       </section>
     </div>

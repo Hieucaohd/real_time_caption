@@ -15,7 +15,8 @@ from .realtime_chat_store import RealtimeChatStore, transcript_delta
 from . import llm
 
 log = logging.getLogger(__name__)
-PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot', 'auto_scroll',
+PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot',
+               'chat_auto_scroll', 'summary_auto_scroll',
                'actions_prompt', 'summary_prompt', 'actions_template', 'summary_template')
 _JSON_SPACE_ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z]+);')
 
@@ -144,7 +145,7 @@ class RealtimeChat:
         suggestions = self.store.latest_actions(cid)
         settings = Settings.load()
         with self.lock:
-            return dict(config=config, auto_scroll=config['auto_scroll'], running=self.active == cid, preparing=self.preparing,
+            return dict(config=config, running=self.active == cid, preparing=self.preparing,
                 settings_locked=self.settings_locked(cid), chatgpt_allowed=settings.llm_allowed,
                 llm_provider=settings.llm_provider, llm_model=settings.llm_target()['model'],
                 openrouter_model=settings.openrouter_model,

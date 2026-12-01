@@ -1,6 +1,7 @@
 """Conversation-scoped realtime chat state and history in the shared SQLite DB."""
 import json
 from datetime import datetime
+from caption.defaults import realtime_scroll_preferences
 from caption.settings import API_PROVIDERS
 
 
@@ -49,7 +50,7 @@ class RealtimeChatStore:
                 cursors[lane] = saved.get(provider, {})
             else:
                 cursors[lane] = {key: value for key, value in saved.items() if key not in API_PROVIDERS}
-        return {**defaults, **json.loads(row['config'])}, cursors
+        return {**defaults, **realtime_scroll_preferences(json.loads(row['config']))}, cursors
 
     def tab_keys(self):
         """Reserve both lanes across conversations, including stopped/saved sessions."""

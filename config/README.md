@@ -22,7 +22,7 @@ Ví dụ kiểm tra một bản đã build, thay tên EXE bằng phiên bản th
 .\dist\RealTimeCaptionWeb-v1.2.3.exe --data-dir D:\rtc-test-defaults
 ```
 
-Ứng dụng ưu tiên lựa chọn đã lưu trong `settings.json` hoặc database. Mặc định chỉ điền vào những trường chưa có; thay EXE không tự ghi đè lựa chọn của người dùng. Những nút chọn giao diện chưa có cơ chế lưu riêng, như tab mở đầu hoặc tự cuộn Chat realtime, lấy mặc định lúc mở giao diện.
+Ứng dụng ưu tiên lựa chọn đã lưu trong `settings.json` hoặc database. Mặc định chỉ điền vào những trường chưa có. Các tùy chọn giao diện như tab mở đầu lấy mặc định lúc mở giao diện.
 
 Khi chạy từ source, khởi động lại backend sau khi sửa file. Chỉ refresh Chrome không làm backend đọc lại cấu hình. Với EXE, cần build lại: app đọc file bên trong bundle, không lấy `config/defaults.json` từ thư mục dữ liệu `RTC_DATA_DIR`.
 
@@ -179,12 +179,13 @@ Các mã trên được app chấp nhận; từng engine còn có giới hạn r
 
 ## Chat realtime
 
-Nhóm này đặt giá trị ban đầu cho tab **Chat realtime**. Khi bấm **Lưu cài đặt**, app lưu cho cuộc hội thoại hiện tại và dùng bộ đó để khởi tạo các cuộc hội thoại được tạo tiếp theo trên web. Mỗi cuộc hội thoại giữ bộ cài đặt của mình. App tự quản lý hai tab ChatGPT và chỉ gửi lượt tự động khi có transcript mới. Cỡ chữ, độ trong suốt và kích thước cửa sổ nằm trong nhóm `realtime_popup`. Đặt `web.initial_tab` thành `"realtime"` nếu muốn mở thẳng vào tab này.
+Nhóm này đặt giá trị ban đầu cho tab **Chat realtime**. Khi bấm **Lưu cài đặt**, app lưu cho cuộc hội thoại hiện tại và dùng bộ đó để khởi tạo các cuộc hội thoại được tạo tiếp theo trên web. Popup đọc hai lựa chọn tự cuộn đã lưu khi mở. Giá trị chung từ bản cũ (`realtime_chat.auto_scroll` hoặc `web.realtime_auto_scroll`) được áp dụng cho mỗi cột chưa có lựa chọn riêng. App tự quản lý hai tab ChatGPT và chỉ gửi lượt tự động khi có transcript mới. Cỡ chữ, độ trong suốt và kích thước cửa sổ nằm trong nhóm `realtime_popup`. Đặt `web.initial_tab` thành `"realtime"` nếu muốn mở thẳng vào tab này.
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `realtime_chat.interval` | `30` | Số nguyên 5–3600 giây. Khoảng giữa các lượt kiểm tra/gửi cập nhật tự động cho gợi ý và tóm tắt. |
-| `realtime_chat.auto_scroll` | `true` | Trạng thái **Tự cuộn** khi mở Chat realtime ở cửa sổ chính hoặc popup. Bấm **Lưu cài đặt** trong tab chính để ghi lựa chọn. File cũ dùng `web.realtime_auto_scroll` vẫn được đọc. |
+| `realtime_chat.chat_auto_scroll` | `true` | Tự cuộn cột hỏi đáp xuống cuối khi có câu hỏi hoặc câu trả lời mới. |
+| `realtime_chat.summary_auto_scroll` | `true` | Tự cuộn cột tóm tắt xuống cuối khi có nội dung mới. |
 | `realtime_chat.upload_timeout_seconds` | `600` | Số nguyên 30–1800 giây. Tổng thời gian chờ file/ảnh xuất hiện và ChatGPT sẵn sàng gửi trong Chat realtime, mặc định 10 phút. App cập nhật trạng thái chờ mỗi 5 giây và cho phép Stop. Áp dụng trực tiếp từ bản build cho cả hội thoại đã lưu; không đổi thời gian chờ câu trả lời hoặc timeout của Chat thường. |
 | `realtime_chat.prompt` | `null` | Tên mẫu trong `prompts/chat/` dành cho câu hỏi/action người dùng gửi. `null` kế thừa `settings.chat_prompt`; `""` chọn mẫu mới nhất. Không phải prompt sinh danh sách gợi ý. |
 | `realtime_chat.power` | `0` (Instant) | Power của lượt lấy gợi ý tự động. Chọn số nguyên -1–2, hoặc `null` để kế thừa `settings.chat_chatgpt_power`. |

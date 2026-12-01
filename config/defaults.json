@@ -70,7 +70,8 @@
   "realtime_chat": {
     "upload_timeout_seconds": 600,
     "interval": 30,
-    "auto_scroll": true,
+    "chat_auto_scroll": true,
+    "summary_auto_scroll": true,
     "prompt": null,
     "power": -1,
     "reply_power": -1,
