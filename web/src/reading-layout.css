@@ -92,13 +92,13 @@
 .workspace-top .source-tag {
   display: none;
 }
-.compact-workspace main > nav {
+.compact-workspace .workspace-tabs > nav {
   padding: 0 14px;
   gap: 18px;
   flex-shrink: 0;
   overflow-x: auto;
 }
-.compact-workspace main > nav button {
+.compact-workspace .workspace-tabs > nav button {
   padding: 9px 0;
   font-size: 12px;
 }
@@ -343,7 +343,7 @@
     font-size: 0;
     gap: 0;
   }
-  .compact-workspace main > nav {
+  .compact-workspace .workspace-tabs > nav {
     padding: 0 8px;
     gap: 14px;
   }

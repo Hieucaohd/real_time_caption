@@ -8,6 +8,7 @@ import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, 
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import OllamaSettings from "./OllamaSettings";
 import LLMTabSettings from "./LLMTabSettings";
+import JobNotifications from "./JobNotifications";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -103,6 +104,7 @@ async function api(path, options = {}, raw = false) {
 const post = (path, body = {}) => api(path, { method: "POST", body });
 const loadOllamaModels = base_url => post("/ollama/models", { base_url });
 const llmTabs = new Set(["chat", "summary", "research", "vocab", "realtime"]);
+const notificationTabs = new Set(["chat", "summary", "vocab"]);
 const tabs = [
   ["transcript", FileText, "Transcript"],
   ["chat", MessageSquare, "Chat"],
@@ -186,6 +188,7 @@ function App() {
     [query, setQuery] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
+  const [viewedJobs, setViewedJobs] = useState(() => new Set());
   const tab = tabLocked(selectedTab) ? "transcript" : selectedTab;
   const target = targetFor(tab);
   const apiProvider = apiProviderInfo(target.provider);
@@ -291,6 +294,13 @@ function App() {
         (tab === "translation" && j.kind.startsWith("translation-")) ||
         (tab === "vocab" && j.kind === "voca-save")),
   );
+  const jobActions = {
+    onCancel: job => action(() => post(`/jobs/${job.id}/cancel`)),
+    onRetry: job => action(() => post(`/jobs/${job.id}/retry`, job.error_code === "chatgpt_tab_closed"
+      ? { selected_tab: chatConfigRef.current.selected_tab } : undefined)),
+    canRetry: job => !busyJob && (!llmTabs.has(job.kind) || targetFor(job.kind).allowed)
+      && (job.error_code !== "chatgpt_tab_closed" || !!chatSelectedTab),
+  };
   const messages = detail?.messages || [];
   const translationFollow = translationFollowOverride ?? settings.translation_auto_scroll ?? true;
   const savedLanguages = detail?.conversation?.id === cid ? detail.translation_languages : null;
@@ -1046,22 +1056,27 @@ function App() {
             </Button>
           </div>
         </div>
-        <nav>
-          {tabs.map(([key, Icon, label]) => (
-            <button
-              key={key}
-              className={key === tab ? "active" : ""}
-              disabled={tabLocked(key)}
-              onClick={() => {
-                if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
-                else setTab(key);
-              }}
-            >
-              <Icon size={17} />
-              {label}
-            </button>
-          ))}
-        </nav>
+        <div className="workspace-tabs">
+          <nav>
+            {tabs.map(([key, Icon, label]) => (
+              <button
+                key={key}
+                className={key === tab ? "active" : ""}
+                disabled={tabLocked(key)}
+                onClick={() => {
+                  if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
+                  else setTab(key);
+                }}
+              >
+                <Icon size={17} />
+                {label}
+              </button>
+            ))}
+          </nav>
+          {cid && notificationTabs.has(tab) && <JobNotifications key={`${cid}:${tab}`} jobs={jobs}
+            label={tabs.find(([key]) => key === tab)[2]} viewed={viewedJobs}
+            markViewed={items => setViewedJobs(old => new Set([...old, ...items.map(job => job.id)]))} {...jobActions} />}
+        </div>
         {tab === "chat" && !apiProvider && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
           <div role="status" className="alert">
             {chatTabWarning}
@@ -1763,44 +1778,20 @@ function App() {
                 </div>
               </>
             )}
-            {!!jobs.length && (
+            {tab === "translation" && !!jobs.length && (
               <div className="job-list">
-                {jobs.slice(-3).map((j) => (
-                  <div className={"job " + j.status} key={j.id}>
+                {jobs.slice(-3).map(job => (
+                  <div className={`job ${job.status}`} key={job.id}>
                     <span className="job-dot" />
                     <div>
-                      <strong>
-                        {j.kind} · {j.status}
-                      </strong>
-                      <small>
-                        {j.error || j.detail}
-                        {j.status === "done" &&
-                        j.kind.startsWith("translation-")
-                          ? ": " + j.result
-                          : ""}
-                      </small>
+                      <strong>{job.kind} · {job.status}</strong>
+                      <small>{job.error || job.detail}{job.status === "done" ? `: ${job.result}` : ""}</small>
                     </div>
-                    {["working", "queued"].includes(j.status) ? (
-                      <Button
-                        onClick={() =>
-                          action(() => post("/jobs/" + j.id + "/cancel"))
-                        }
-                      >
-                        Cancel
-                      </Button>
-                    ) : ["error", "cancelled"].includes(j.status) ? (
-                      <Button
-                        disabled={!!busyJob || (llmTabs.has(j.kind) && !targetFor(j.kind).allowed) || (j.error_code === "chatgpt_tab_closed" && !chatSelectedTab)}
-                        onClick={() =>
-                          action(() => post("/jobs/" + j.id + "/retry",
-                            j.error_code === "chatgpt_tab_closed" ? { selected_tab: chatConfigRef.current.selected_tab } : undefined))
-                        }
-                      >
-                        Retry
-                      </Button>
-                    ) : (
-                      <Check size={16} />
-                    )}
+                    {["working", "queued"].includes(job.status) ? (
+                      <Button onClick={() => jobActions.onCancel(job)}>Cancel</Button>
+                    ) : ["error", "cancelled"].includes(job.status) ? (
+                      <Button disabled={!jobActions.canRetry(job)} onClick={() => jobActions.onRetry(job)}>Retry</Button>
+                    ) : <Check size={16} />}
                   </div>
                 ))}
               </div>

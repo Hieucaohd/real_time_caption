@@ -48,7 +48,13 @@ def main():
             page.get_by_label('chat Power', exact=True).select_option('2')
             page.locator('.chat-composer textarea').fill('Keep my question for manual retry')
             page.get_by_role('button', name='Send', exact=True).click()
-            expect(page.locator('.job.error')).to_contain_text('hiện tại đang chọn tab này: First ChatGPT')
+            chat_bell = page.get_by_role('button', name='Thông báo Chat', exact=True)
+            expect(chat_bell.locator('.job-notification-badge')).to_have_text('1')
+            expect(page.locator('.workspace .job')).to_have_count(0)
+            chat_bell.click()
+            chat_notifications = page.get_by_role('dialog', name='Thông báo Chat', exact=True)
+            expect(chat_notifications.locator('.job.error')).to_contain_text('hiện tại đang chọn tab này: First ChatGPT')
+            expect(chat_bell.locator('.job-notification-badge')).to_have_count(0)
             expect(chosen).to_have_value('first')
             expect(page.get_by_label('chat Power', exact=True)).to_have_value('2')
             assert Settings.load().chatgpt_selected_tab == 'first'
@@ -56,9 +62,12 @@ def main():
             ask.assert_called_once(); assert scan.call_count == 2
             assert len(fixture.service.jobs) == 1
             # Manual choice overrides the recovered tab only when Retry is clicked.
+            page.get_by_label('Câu hỏi Chat', exact=True).click()
+            expect(chat_notifications).to_have_count(0)  # Clicking outside closes the list.
             chosen.select_option('second')
-            page.get_by_role('button', name='Retry', exact=True).click()
-            expect(page.locator('.job.done')).to_contain_text('Completed')
+            chat_bell.click()
+            chat_notifications.get_by_role('button', name='Thử lại', exact=True).click()
+            expect(chat_notifications.get_by_role('listitem').first).to_contain_text('Chat · Hoàn tất')
             assert ask.call_count == 2
             assert ask.call_args.kwargs['selected_tab'] == 'second'
             assert [m.role for m in fixture.service.store.messages(fixture.cid)] == ['user', 'bot']
@@ -85,8 +94,45 @@ def main():
                 expect(chosen).to_be_enabled()
                 expect(chosen).to_have_value('first')
                 assert scan.call_count == 4
+
+            stop_summary = threading.Event()
+            with fixture.service.lock:
+                for kind, job_id, status, detail in [
+                    ('summary', 'demo-summary', 'working', 'Đang viết tóm tắt'),
+                    ('vocab', 'demo-words', 'done', 'Đã giải thích từ'),
+                    ('voca-save', 'demo-voca', 'done', 'Đã lưu từ vào Voca'),
+                ]:
+                    fixture.service.jobs[job_id] = dict(id=job_id, kind=kind, status=status, detail=detail, conversation_id=fixture.cid)
+                fixture.service.job_cancel['demo-summary'] = stop_summary
+            nav = page.locator('nav')
+            nav.get_by_role('button', name='Summary', exact=True).click()
+            summary_bell = page.get_by_role('button', name='Thông báo Summary', exact=True)
+            expect(summary_bell.locator('.job-notification-running')).to_be_visible()
+            summary_bell.click()
+            summary_notifications = page.get_by_role('dialog', name='Thông báo Summary', exact=True)
+            expect(summary_notifications.get_by_role('listitem')).to_have_count(1)
+            expect(page.locator('.workspace .job')).to_have_count(0)
+            with page.expect_response('**/jobs/demo-summary/cancel'):
+                summary_notifications.get_by_role('button', name='Hủy', exact=True).click()
+            assert stop_summary.is_set()
+            page.keyboard.press('Escape')
+            expect(summary_notifications).to_have_count(0)
+            expect(summary_bell).to_be_focused()
+            nav.get_by_role('button', name='New words', exact=True).click()
+            words_bell = page.get_by_role('button', name='Thông báo New words', exact=True)
+            expect(words_bell.locator('.job-notification-badge')).to_have_text('2')
+            words_bell.click()
+            words_notifications = page.get_by_role('dialog', name='Thông báo New words', exact=True)
+            expect(words_notifications.get_by_role('listitem')).to_have_count(2)
+            expect(words_notifications.get_by_role('listitem').first).to_contain_text('Đã lưu từ vào Voca')
+            expect(words_notifications.get_by_role('listitem').last).to_contain_text('Đã giải thích từ')
+            expect(page.locator('.workspace .job')).to_have_count(0)
+            page.set_viewport_size({'width': 620, 'height': 800})
+            page.evaluate("document.documentElement.dataset.theme = 'dark'")
+            expect(words_notifications).to_be_in_viewport(ratio=1)
+            assert not errors, errors
             browser.close()
-            print('Chat tab closed after entry: visible first-tab fallback, manual Retry and reload passed.')
+            print('Chat recovery, notifications per tab, unread counts, Cancel, Retry, Escape and compact layout passed.')
     finally:
         server.should_exit = True; thread.join(10); fixture.tearDown()
 
