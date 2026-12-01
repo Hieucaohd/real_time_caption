@@ -76,6 +76,7 @@ export default function ResearchTab({
   focus,
   goChat,
   readingFocus = false,
+  uiDefaults,
 }) {
   const storageKey = "rtc-research-" + cid;
   const [nodes, setNodes] = useState([]),
@@ -88,14 +89,15 @@ export default function ResearchTab({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const [showHidden, setShowHidden] = useState(false);
+  const [showHidden, setShowHidden] = useState(uiDefaults?.research_show_hidden ?? false);
   const [hoveredChildren, setHoveredChildren] = useState([]);
   const [changingBranch, setChangingBranch] = useState(false);
   const [savingMark, setSavingMark] = useState(false);
   const [openingNode, setOpeningNode] = useState("");
   const openingRef = useRef(false);
-  const [graphExpanded, setGraphExpanded] = useState(false);
-  const [readerExpanded, setReaderExpanded] = useState(false);
+  const [researchView, setResearchView] = useState(uiDefaults?.research_view ?? "split");
+  const graphExpanded = researchView === "graph";
+  const readerExpanded = researchView === "answer";
   const [menu, setMenu] = useState(null),
     [draft, setDraft] = useState(null);
   const [preparingDraft, setPreparingDraft] = useState(false);
@@ -394,8 +396,7 @@ export default function ResearchTab({
             className="reader-expand"
             aria-pressed={readerExpanded}
             onClick={() => {
-              setReaderExpanded((v) => !v);
-              setGraphExpanded(false);
+              setResearchView(readerExpanded ? "split" : "answer");
             }}
           >
             {readerExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
@@ -493,7 +494,7 @@ export default function ResearchTab({
               highlightedIds={hoveredChildren}
               onSelect={(id) => {
                 select(id);
-                setGraphExpanded(false);
+                setResearchView(view => view === "graph" ? "split" : view);
               }}
               statusOf={statusOf}
               onOpenChatGPT={browserAllowed ? openChatGPT : undefined}
@@ -501,7 +502,7 @@ export default function ResearchTab({
               api={api}
               base={base}
               expanded={graphExpanded}
-              onExpand={() => setGraphExpanded((v) => !v)}
+              onExpand={() => setResearchView(graphExpanded ? "split" : "graph")}
             />
           </div>
           <div className="research-reader">

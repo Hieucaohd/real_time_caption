@@ -56,13 +56,45 @@ class ReleaseDefaultsTests(unittest.TestCase):
         self.assertFalse(current.vocab_new_chat)
         self.assertFalse(current.vocab_save_voca)
 
+    def test_release_tab_provider_settings_apply_and_can_be_reset_to_general_settings(self):
+        self.document['settings'].update(llm_provider='chatgpt',
+            ollama_base_url='http://ollama.test:11434', cloudflare_account_id='a' * 32,
+            llm_tab_overrides={'chat': None, 'summary': {'provider': 'ollama', 'model': 'custom:4b'},
+                               'vocab': {'provider': 'cloudflare'}})
+        self.write()
+        settings.SETTINGS_PATH.unlink()
+        public = self.client.get('/api/bootstrap').json()['settings']
+        self.assertEqual(public['ollama_base_url'], 'http://ollama.test:11434/v1')
+        self.assertEqual(public['cloudflare_account_id'], 'a' * 32)
+        self.assertEqual(public['llm_tab_targets']['summary'], {'provider': 'ollama', 'model': 'custom:4b', 'allowed': True})
+        self.assertEqual(public['llm_tab_targets']['vocab']['model'], public['cloudflare_model'])
+        self.assertFalse(public['llm_tab_targets']['vocab']['allowed'])
+        self.assertEqual(public['llm_tab_targets']['chat']['provider'], 'chatgpt')
+        response = self.client.put('/api/settings/llm-tabs/summary', headers=self.headers, json={'provider': ''})
+        self.assertEqual(response.status_code, 200, response.text)
+        saved = settings.Settings.load()
+        self.assertEqual(saved.for_llm_tab('summary').llm_provider, 'chatgpt')
+        self.assertEqual(saved.for_llm_tab('vocab').llm_provider, 'cloudflare')
+
+    def test_legacy_config_without_the_added_fields_still_loads(self):
+        for key in ('llm_tab_overrides', 'ollama_base_url', 'cloudflare_account_id', 'transcript_export_max_lines'):
+            del self.document['settings'][key]
+        del self.document['research']['batch_questions']
+        for key in ('research_show_hidden', 'research_view'):
+            del self.document['web'][key]
+        self.write()
+        self.assertEqual(defaults.get('settings', 'llm_tab_overrides'), {})
+        self.assertEqual(defaults.get('settings', 'transcript_export_max_lines'), 0)
+        self.assertFalse(defaults.get('research', 'batch_questions'))
+        self.assertEqual(defaults.get('web', 'research_view'), 'split')
+
     def test_database_preferences_and_realtime_configs_override_release_defaults(self):
         self.document['web'].update(theme='dark', initial_tab='realtime')
         self.document['livecaptions'].update(microphone=True, language='English (United States)')
         self.document['realtime_chat'].update(interval=45, chat_auto_scroll=False, summary_auto_scroll=True,
                                               power=0, reply_power=1, summary_power=2,
                                               actions_template_name='Gợi ý họp', actions_prompt='Return actions JSON')
-        self.document['research'].update(ancestor_depth=3, screenshot=True, tab_mode='branch')
+        self.document['research'].update(ancestor_depth=3, screenshot=True, tab_mode='branch', batch_questions=True)
         self.write()
         boot = self.client.get('/api/bootstrap').json()
         self.assertEqual(boot['settings']['web_theme'], 'dark')
@@ -90,9 +122,11 @@ class ReleaseDefaultsTests(unittest.TestCase):
                          {'name': '', 'label': 'Gợi ý họp', 'text': 'Return actions JSON'})
         store = self.service.research.store
         self.assertEqual(store.defaults()['ancestor_depth'], 3)
-        store.save_defaults({'ancestor_depth':1, 'screenshot':False})
+        self.assertTrue(store.defaults()['batch_questions'])
+        store.save_defaults({'ancestor_depth':1, 'screenshot':False, 'batch_questions': False})
         self.assertEqual(store.defaults()['ancestor_depth'], 1)
         self.assertFalse(store.defaults()['screenshot'])
+        self.assertFalse(store.defaults()['batch_questions'])
 
     def test_legacy_release_defaults_keep_realtime_auto_scroll(self):
         realtime = self.document['realtime_chat']
@@ -146,7 +180,12 @@ class ReleaseDefaultsTests(unittest.TestCase):
                                     ('realtime_chat','interval',2),
                                     ('realtime_chat','upload_timeout_seconds',0),
                                     ('realtime_chat','upload_timeout_seconds',1801),
-                                    ('research','tab_mode','both'),
+                                    ('research','tab_mode','both'), ('web','research_view','both'),
+                                    ('settings','ollama_base_url','file:///C:/example'),
+                                    ('settings','cloudflare_account_id','bad-id'),
+                                    ('settings','transcript_export_max_lines',-1),
+                                    ('settings','llm_tab_overrides',{'chat': {'provider': 'ollama', 'model': 'invalid name'}}),
+                                    ('settings','llm_tab_overrides',{'translation': None}),
                                     ('web','theme','blue')]:
             with self.subTest(section=section, key=key):
                 data = json.loads(json.dumps(self.document))

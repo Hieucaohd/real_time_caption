@@ -30,7 +30,7 @@ export default function BranchComposer({
   }));
   const ancestorDepth = config.ancestor_depth ?? 0;
   const selectedAncestors = ancestorDepth === -1 ? ancestors : ancestorDepth > 0 ? ancestors.slice(-ancestorDepth) : [];
-  const [batch, setBatch] = useState(false);
+  const batch = config.batch_questions ?? false;
   const [files, setFiles] = useState(draft.files || []);
   const [uploads, setUploads] = useState(0);
   const [sending, setSending] = useState(false);
@@ -438,7 +438,7 @@ export default function BranchComposer({
                 type="checkbox"
                 checked={batch}
                 disabled={sending}
-                onChange={(e) => setBatch(e.target.checked)}
+                onChange={(e) => setConfig(old => ({ ...old, batch_questions: e.target.checked }))}
               />
               Tạo nhiều nhánh: mỗi dòng là một câu hỏi
             </label>

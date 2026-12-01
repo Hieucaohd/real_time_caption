@@ -58,11 +58,12 @@ Khi chạy từ source, khởi động lại backend sau khi sửa file. Chỉ r
 | --- | --- | --- |
 | `settings.chatgpt_plan` | `""` | Gói người dùng khai báo trong web Settings. Bỏ trống để hỏi khi mở app. `"free"` tắt file và ảnh trong các lượt gửi từ web, đồng thời giới hạn 10 lượt gửi qua app cho mỗi tab Chrome. |
 | `settings.chatgpt_login_status` | `""` | Khóa được giữ để tương thích với file config cũ. Để trống khi build. App lưu trạng thái dựa trên lần kiểm tra Chrome khi thiết lập lần đầu hoặc khi bấm **Kiểm tra trên Chrome** trong Settings. Chỉ trạng thái đã xác nhận đăng nhập mới bật các thao tác ChatGPT. |
-| `settings.web_capture_source` | `"windows"` | Nguồn thu của web: `"windows"` đọc Windows Live Captions; `"chatgpt"` đọc chữ từ micro Dictate trong tab ChatGPT riêng. Chỉ chọn một nguồn. |
+| `settings.web_capture_source` | `"chatgpt"` | `"windows"` đọc Windows Live Captions. `"chatgpt"` đọc chữ từ micro Dictate trong tab ChatGPT riêng sau khi xác nhận đăng nhập. |
 | `settings.device_label` | `""` | Chuỗi tên thiết bị/nguồn được chọn ở native app. Rỗng để app chọn theo danh sách thiết bị có sẵn. Không chọn micro Chrome hay thay `web_capture_source`. |
 | `settings.model` | `"small.en"` | Model Whisper của native khi thu âm trực tiếp. Các lựa chọn có sẵn gồm `tiny.en`, `base.en`, `small.en`, `medium.en`, `distil-large-v3`, `large-v3-turbo`; còn có thể nhập tên model phù hợp. Không ảnh hưởng Windows Live Captions hoặc ChatGPT Dictate. Bộ kiểm tra chỉ kiểm tra đây là chuỗi. |
 | `settings.compute` | `"auto"` | Thiết bị chạy Whisper ở native. Giao diện hỗ trợ `"auto"`, `"cuda"`, `"cpu"`. Khả năng dùng CUDA phụ thuộc máy và thư viện cài đặt. Không chọn thiết bị cho Chrome Translator. |
 | `settings.always_on_top` | `false` | Giữ cửa sổ chính của native nổi trên các ứng dụng khác. Không điều khiển tab Chrome hay popup Chat realtime. |
+| `settings.transcript_export_max_lines` | `0` | Số dòng mặc định khi tải transcript trên web và native. Nhập số nguyên từ 0 đến 1.000.000. `0` tải toàn bộ. |
 
 ### Popup transcript
 
@@ -85,17 +86,20 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 
 | Cấu hình LLM | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `settings.llm_provider` | `"chatgpt"` | `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare`, `groq` và `ollama` gửi văn bản qua API. Áp dụng cho Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime trên web. |
+| `settings.llm_provider` | `"chatgpt"` | Nhà cung cấp chung trên web. `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare`, `groq` và `ollama` gửi văn bản qua API. |
+| `settings.llm_tab_overrides` | `{}` sau khi đọc các giá trị `null` | Cấu hình ban đầu của `chat`, `research`, `summary`, `vocab`, `realtime`. Mỗi tab nhận `null` để dùng Settings chung hoặc một object có `provider` và `model`. `model` rỗng hoặc được bỏ qua sẽ dùng model chung của nhà cung cấp đã chọn. |
 | `settings.openrouter_model` | `"nvidia/nemotron-3-ultra-550b-a55b:free"` | ID mô hình khi dùng OpenRouter. Người dùng có thể đổi trong Settings. |
+| `settings.cloudflare_account_id` | `""` | Account ID Cloudflare, rỗng hoặc gồm 32 ký tự thập lục phân. Chỉ điền trước khi build nếu bản phát hành dùng cùng tài khoản. |
 | `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | Model Cloudflare Workers AI mặc định. Người dùng có thể chọn model khác trong Settings. |
 | `settings.groq_model` | `"openai/gpt-oss-20b"` | Model Groq Cloud mặc định. Người dùng có thể chọn model khác trong Settings. |
+| `settings.ollama_base_url` | `""` | URL máy chủ Ollama dùng chung. Chấp nhận `http://ten-may:11434` hoặc địa chỉ có `/v1`. Để rỗng nếu mỗi thiết bị dùng máy chủ riêng. |
 | `settings.ollama_model` | `"qwen3.5:4b-q4_K_M"` | Model Ollama LAN mặc định. Người dùng nhập Base URL của máy chủ và có thể tải danh sách model trong Settings. |
 
 Khi dùng Ollama LAN, app chia prompt dài thành nhiều lượt, giữ ghi chú từ các lượt và tổng hợp thành một câu trả lời.
 
 Trong Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime, mở **Cài đặt nâng cao** để chọn nhà cung cấp và model riêng cho tab. Lựa chọn lưu trên thiết bị và áp dụng cho các cuộc hội thoại trong tab đó. **Dùng Settings chung** khôi phục nhà cung cấp và model chung. Khóa API, Account ID, Base URL và trạng thái đăng nhập được quản lý trong Settings.
 
-Khóa OpenRouter, thông tin Cloudflare và khóa Groq được người dùng lưu trong Settings trên thiết bị.
+Ví dụ đặt Summary dùng Ollama với model chung, điền `"summary": {"provider": "ollama", "model": ""}` trong `settings.llm_tab_overrides`. Khóa API OpenRouter, Cloudflare và Groq được lưu trên từng thiết bị. App dùng trạng thái đăng nhập ChatGPT đã kiểm tra trên Chrome.
 
 Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - default"`. `""` chọn mẫu mới nhất. Nếu tên đã chọn không tồn tại, cơ chế tìm mẫu hiện tại cũng quay về mẫu mới nhất; nếu thư mục không có mẫu thì yêu cầu không gửi được.
 
@@ -103,7 +107,7 @@ Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - de
 | --- | --- | --- |
 | `settings.summary_new_chat` | `true` | Bắt đầu cuộc hội thoại ChatGPT mới khi gửi yêu cầu Summary. `false` tiếp tục cuộc hội thoại đang mở trong tab được chọn. |
 | `settings.summary_attach_transcript` | `true` | Đính kèm transcript vào yêu cầu Summary. |
-| `settings.summary_max_lines` | `300` | Số nguyên 0–1.000.000. Số dòng transcript gần nhất dùng cho Summary khi đính kèm; `0` lấy tất cả. |
+| `settings.summary_max_lines` | `0` | Số nguyên 0–1.000.000. Số dòng transcript gần nhất dùng cho Summary khi đính kèm. `0` lấy tất cả. |
 | `settings.summary_prompt` | `""` | Tên mẫu trong `prompts/summarize/`. Đây là mẫu Summary thông thường, không phải prompt tóm tắt của Chat realtime. |
 | `settings.summary_chatgpt_power` | `-1` | Power cho Summary, theo bảng Power dùng chung. |
 | `settings.summary_chatgpt_selected_tab` | `""` | Mã nội bộ của tab ChatGPT dùng cho Summary. Để rỗng trong bản phát hành; mã tab ở máy phát triển không có ý nghĩa trên máy người dùng. |
@@ -114,7 +118,7 @@ Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - de
 | `settings.chat_attach_transcript` | `true` | Đính kèm transcript vào yêu cầu Chat. Người dùng có thể đổi trước khi gửi. |
 | `settings.chat_new_chat` | `false` | Tạo cuộc hội thoại mới khi gửi Chat nếu bật. Đây không phải nút mở tab thu âm riêng hay cơ chế tạo hai tab Chat realtime. |
 | `settings.chatgpt_selected_tab` | `""` | Mã `window.name` nội bộ của tab ChatGPT đã chọn cho Chat; không phải URL. Để rỗng trong bản phát hành để app tìm/chọn tab trên máy người dùng. |
-| `settings.chatgpt_selected_tab_title` | `""` | Tên hiển thị của tab đã lưu, giúp hiện lựa chọn mà không quét lại danh sách. Không dùng tên này để định danh tab. Để rỗng khi phát hành. |
+| `settings.chatgpt_selected_tab_title` | `"ChatGPT"` | Nhãn hiển thị của tab. Việc chọn tab dựa trên mã tab đã lưu và danh sách tab đang mở. |
 | `settings.chat_screenshot` | `true` | Tự đính kèm ảnh chụp màn hình khi gửi Chat nếu chưa có ảnh đính kèm phù hợp. Là nguồn kế thừa cho cài đặt screenshot của Chat realtime và tạo nhánh. |
 
 ### Các trường nghiên cứu cũ trong Settings
@@ -148,11 +152,11 @@ Nếu người dùng đã lưu phương thức bị ẩn, mở Settings web sẽ
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
-| `settings.translation_engine` | `"azure"` | Một trong `azure`, `google`, `chrome`, `google_web`, `gemini`, `vinai`. `chrome` là Translator API chạy trên máy qua Chrome; `google_web` thao tác tab Google Translate. `google` là Google Cloud API, khác với `google_web`. |
+| `settings.translation_engine` | `"google_web"` | `google_web` thao tác tab Google Translate. `chrome` dùng Translator API trên máy. Các engine còn lại là `azure`, `google` (Google Cloud API), `gemini` và `vinai`. |
 | `settings.translation_google_web_model` | `""` | Mô hình trong menu dịch văn bản trên tab Google Translate. `classic` chọn Classic, `advanced` chọn Advanced, giá trị rỗng dùng lựa chọn của tab. |
-| `settings.translation_enabled` | `false` | Bật tự động dịch nội dung mới. Không tự bật thu giọng; nguồn transcript vẫn cần Start. |
+| `settings.translation_enabled` | `true` | Bật tự động dịch nội dung mới khi người dùng bắt đầu thu transcript. |
 | `settings.translation_partial` | `false` | Cho phép dịch khi câu chưa chốt, dành riêng cho Chrome Translator API. `google_web` có cơ chế đồng bộ chữ đang nói riêng, không phụ thuộc cờ này. |
-| `settings.translation_auto_scroll` | `true` | Tự cuộn phần Translation xuống cuối khi có nội dung mới. |
+| `settings.translation_auto_scroll` | `true` | Tự cuộn phần Translation xuống cuối trên web và chọn dòng mới nhất trên native. |
 | `settings.translation_view` | `"history"` | `history`: xem theo từng câu/lịch sử. `parallel`: đọc đoạn nguyên văn và bản dịch song song. Với engine `google_web`, giao diện luôn dùng `parallel`. |
 | `settings.translation_batch_size` | `1` | Số nguyên 1–50. Số câu đã chốt gom thành một nhóm dịch. Không dùng cho cơ chế nối chữ của `google_web`. |
 | `settings.translation_batch_timeout` | `5.0` | Số giây 0.1–300. Thời gian chờ tối đa để gửi nhóm chưa đủ số câu, tính từ khi bắt đầu nhóm. Không dùng cho `google_web`. |
@@ -190,9 +194,9 @@ Nhóm này đặt giá trị ban đầu cho tab **Chat realtime**. Khi bấm **L
 | `realtime_chat.summary_auto_scroll` | `true` | Tự cuộn cột tóm tắt xuống cuối khi có nội dung mới. |
 | `realtime_chat.upload_timeout_seconds` | `600` | Số nguyên 30–1800 giây. Tổng thời gian chờ file/ảnh xuất hiện và ChatGPT sẵn sàng gửi trong Chat realtime, mặc định 10 phút. App cập nhật trạng thái chờ mỗi 5 giây và cho phép Stop. Áp dụng trực tiếp từ bản build cho cả hội thoại đã lưu; không đổi thời gian chờ câu trả lời hoặc timeout của Chat thường. |
 | `realtime_chat.prompt` | `null` | Tên mẫu trong `prompts/chat/` dành cho câu hỏi/action người dùng gửi. `null` kế thừa `settings.chat_prompt`; `""` chọn mẫu mới nhất. Không phải prompt sinh danh sách gợi ý. |
-| `realtime_chat.power` | `0` (Instant) | Power của lượt lấy gợi ý tự động. Chọn số nguyên -1–2, hoặc `null` để kế thừa `settings.chat_chatgpt_power`. |
-| `realtime_chat.reply_power` | `1` (Medium) | Power khi người dùng bấm gợi ý hoặc gửi câu hỏi. Chọn số nguyên -1–2. Hội thoại cũ dùng mặc định này cho đến khi có cài đặt Hỏi đáp riêng. |
-| `realtime_chat.summary_power` | `null` | `null` lấy Power Gợi ý khi chưa lưu mức riêng. Có thể chọn số nguyên -1–2 để đặt riêng mức cho tab tóm tắt. |
+| `realtime_chat.power` | `-1` | Power của lượt lấy gợi ý tự động. Chọn số nguyên -1–2, hoặc `null` để kế thừa `settings.chat_chatgpt_power`. |
+| `realtime_chat.reply_power` | `-1` | Power khi người dùng bấm gợi ý hoặc gửi câu hỏi. Chọn số nguyên -1–2. Hội thoại cũ dùng mặc định này cho đến khi có cài đặt Hỏi đáp riêng. |
+| `realtime_chat.summary_power` | `-1` | Chọn số nguyên -1–2 để đặt riêng mức cho tab tóm tắt. `null` kế thừa Power Gợi ý khi chưa lưu mức riêng. |
 | `realtime_chat.screenshot` | `null` | `null` kế thừa `settings.chat_screenshot`; hoặc `true`/`false`. Dùng khi người dùng gửi câu hỏi/action, không chụp ảnh ở mỗi lượt tự động sinh gợi ý/tóm tắt. |
 | `realtime_chat.actions_template_name` | `""` | Tên hiển thị của mẫu Gợi ý hành động đi kèm bản build, tối đa 200 ký tự. Để trống sẽ hiện **Mặc định**. Nội dung lấy từ `actions_prompt`. |
 | `realtime_chat.actions_prompt` | Prompt gợi ý JSON trong file | Chuỗi có 1–200.000 ký tự sau khi bỏ khoảng trắng đầu/cuối. Nội dung chỉ dẫn tạo danh sách nút hành động; phải giữ cấu trúc JSON như ví dụ dưới đây. App tự nối transcript mới vào cuối. |
@@ -229,6 +233,7 @@ Các trường `null` không ghi đè cài đặt mà giao diện tạo node l�
 | `research.new_chat` | `false` | Trường tương thích với cơ chế cũ tạo cuộc hội thoại mới. Giao diện tạo node hiện đặt lại trường này thành `false` và điều khiển mở tab bằng `tab_mode`. Giữ `false`, dùng `tab_mode` cho hành vi mong muốn. |
 | `research.ancestor_depth` | `0` | Số nguyên -1–10.000. `0`: không đính kèm tổ tiên. `1`: cặp hỏi–đáp của node cha. `2`: cha và ông. `-1`: toàn bộ chuỗi tổ tiên. Nếu cây ngắn hơn giá trị đã đặt, giao diện chỉ lấy số cấp thực có. |
 | `research.tab_mode` | `"existing"` | `existing`: dùng tab ChatGPT được chọn. `new`: mở tab ChatGPT mới rồi chọn tab đó. `branch`: tạo nhánh ChatGPT từ response của node cha, cần URL cuộc hội thoại và thứ tự response hợp lệ. |
+| `research.batch_questions` | `false` | Bật sẵn **Tạo nhiều nhánh** để mỗi dòng nhập là một câu hỏi. Người dùng có thể đổi và lưu trong hộp tạo nhánh con. |
 
 ## Popup Chat realtime
 
@@ -247,11 +252,13 @@ Cỡ chữ và độ trong suốt mà người dùng đã lưu được ưu tiê
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
-| `web.theme` | `"light"` | `light` hoặc `dark`. Áp dụng khi database chưa lưu giao diện người dùng. Popup Chat realtime dùng chung theme này. |
+| `web.theme` | `"dark"` | `light` hoặc `dark`. Áp dụng khi database chưa lưu giao diện người dùng. Popup Chat realtime dùng chung theme này. |
 | `web.initial_tab` | `"transcript"` | Tab chọn khi tải giao diện chính lần đầu: `transcript`, `chat`, `research`, `summary`, `translation`, `vocab`, `realtime`. Chọn tab không tự Start thu giọng hoặc Chat realtime. |
 | `web.sidebar_hidden` | `false` | Ban đầu ẩn/hiện danh sách cuộc hội thoại bên trái. Không xóa danh sách hoặc cuộc hội thoại. |
 | `web.reading_focus` | `false` | Bật chế độ tập trung đọc khi giao diện chính tải lần đầu. Người dùng có thể bật/tắt tiếp trên giao diện. |
 | `web.transcript_auto_scroll` | `true` | Trạng thái tự cuộn ban đầu của transcript ở giao diện chính. Không thay `settings.translation_auto_scroll`. |
+| `web.research_show_hidden` | `false` | Bật sẵn **Hiện node đã ẩn** khi mở tab Nghiên cứu theo nhánh. |
+| `web.research_view` | `"split"` | Bố cục khi mở tab Nghiên cứu theo nhánh. `split` hiển thị cả hai cột, `graph` mở rộng đồ thị, `answer` mở rộng câu trả lời. |
 
 Ngoại trừ theme được lưu trong database, các mục trên là giá trị khởi tạo giao diện. App không áp lại chúng ở mỗi lần polling để tránh ghi đè thao tác của người dùng.
 
@@ -290,7 +297,8 @@ Cài đặt Live Captions đã lưu trong database được ưu tiên. Khi ngu�
   },
   "realtime_chat": {
     "interval": 15,
-    "auto_scroll": true,
+    "chat_auto_scroll": true,
+    "summary_auto_scroll": true,
     "power": 0,
     "reply_power": 1,
     "summary_power": 1

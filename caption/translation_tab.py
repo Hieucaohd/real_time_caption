@@ -60,7 +60,7 @@ class TranslationPanel(ttk.Frame):
         self.partial_var = tk.BooleanVar(value=settings.translation_partial)
         self.batch_size_var = tk.StringVar(value=str(settings.translation_batch_size))
         self.batch_timeout_var = tk.StringVar(value=str(settings.translation_batch_timeout))
-        self.follow_var = tk.BooleanVar(value=True)
+        self.follow_var = tk.BooleanVar(value=settings.translation_auto_scroll)
 
         bar = ttk.Frame(self, padding=(4, 5))
         bar.pack(fill="x")
@@ -166,6 +166,7 @@ class TranslationPanel(ttk.Frame):
         self.settings.translation_engine = self.engine()
         self.settings.translation_source, self.settings.translation_target = self.source_var.get(), self.target_var.get()
         self.settings.translation_enabled, self.settings.translation_partial = self.enabled_var.get(), self.partial_var.get()
+        self.settings.translation_auto_scroll = self.follow_var.get()
         self.settings.translation_device = self.device_var.get()
         self.settings.translation_gemini_prompt = self.prompt.get("1.0", "end-1c")
         for name, variable in self._fields.items():

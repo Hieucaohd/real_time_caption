@@ -1312,7 +1312,8 @@ class App:
             return
         count = simpledialog.askinteger(
             title, "Export the last how many transcript lines?\n0 = all lines.\nMetadata and visual word wrapping do not count as caption lines.",
-            initialvalue=getattr(self, "_download_max_lines", 0), minvalue=0, parent=self.root,
+            initialvalue=getattr(self, "_download_max_lines", self.settings.transcript_export_max_lines),
+            minvalue=0, parent=self.root,
         )
         if count is None:
             return

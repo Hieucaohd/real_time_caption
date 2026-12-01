@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, create_model, ConfigDict
 
 from caption import paths, prompt_versions, chatgpt, defaults
 from caption.settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID,
-                              LLM_TABS, Settings, ollama_base_url, validate_llm_model)
+                              LLM_TABS, Settings, llm_tab_override, ollama_base_url, validate_llm_model)
 from caption.shared_access import BusyError, capture_lock
 from caption.translation import ENGINES, LANGUAGES, TranslationError
 from caption.translation_batch import batch_options
@@ -378,9 +378,7 @@ def create_app(service=None):
                 raise BusyError('Bấm Stop và chờ Chat realtime dừng trước khi đổi cấu hình AI.')
             current = Settings.load()
             if body.provider:
-                model = body.model.strip() if body.provider in API_PROVIDERS else ''
-                current.llm_tab_overrides[tab] = dict(provider=body.provider,
-                    model=validate_llm_model(body.provider, model) if model else '')
+                current.llm_tab_overrides[tab] = llm_tab_override(body.provider, body.model)
             else:
                 current.llm_tab_overrides.pop(tab, None)
             current.save()

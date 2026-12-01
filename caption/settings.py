@@ -55,6 +55,13 @@ def validate_llm_model(provider, model):
     return model
 
 
+def llm_tab_override(provider, model=''):
+    if provider not in ('chatgpt', *API_PROVIDERS):
+        raise ValueError('Nhà cung cấp LLM không hợp lệ.')
+    model = model.strip() if provider in API_PROVIDERS else ''
+    return {'provider': provider, 'model': validate_llm_model(provider, model) if model else ''}
+
+
 def ollama_base_url(value):
     value = value.strip()
     if not value:
@@ -75,18 +82,18 @@ def ollama_base_url(value):
 @dataclass
 class Settings:
     llm_provider: str = field(default_factory=lambda: defaults.get('settings', 'llm_provider'))
-    llm_tab_overrides: dict = field(default_factory=dict)
+    llm_tab_overrides: dict = field(default_factory=lambda: defaults.get('settings', 'llm_tab_overrides'))
     openrouter_model: str = field(default_factory=lambda: defaults.get('settings', 'openrouter_model'))
     openrouter_api_key: str = field(default='', repr=False)
     openrouter_setup_complete: bool = False
     cloudflare_model: str = field(default_factory=lambda: defaults.get('settings', 'cloudflare_model'))
-    cloudflare_account_id: str = ''
+    cloudflare_account_id: str = field(default_factory=lambda: defaults.get('settings', 'cloudflare_account_id'))
     cloudflare_api_key: str = field(default='', repr=False)
     cloudflare_setup_complete: bool = False
     groq_model: str = field(default_factory=lambda: defaults.get('settings', 'groq_model'))
     groq_api_key: str = field(default='', repr=False)
     groq_setup_complete: bool = False
-    ollama_base_url: str = ''
+    ollama_base_url: str = field(default_factory=lambda: defaults.get('settings', 'ollama_base_url'))
     ollama_model: str = field(default_factory=lambda: defaults.get('settings', 'ollama_model'))
     ollama_setup_complete: bool = False
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
@@ -107,6 +114,7 @@ class Settings:
     summary_attach_transcript: bool = field(default_factory=lambda: defaults.get("settings", "summary_attach_transcript"))
     summary_max_lines: int = field(default_factory=lambda: defaults.get("settings", "summary_max_lines"))
     chat_max_lines: int = field(default_factory=lambda: defaults.get("settings", "chat_max_lines"))
+    transcript_export_max_lines: int = field(default_factory=lambda: defaults.get('settings', 'transcript_export_max_lines'))
     summary_prompt: str = field(default_factory=lambda: defaults.get("settings", "summary_prompt"))
     chat_prompt: str = field(default_factory=lambda: defaults.get("settings", "chat_prompt"))
     summary_chatgpt_power: int = field(default_factory=lambda: defaults.get("settings", "summary_chatgpt_power"))

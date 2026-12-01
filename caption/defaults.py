@@ -22,14 +22,13 @@ def realtime_scroll_preferences(config):
 
 def validate(data):
     # Imported lazily: Settings factories call us only after the class exists.
-    from .settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS,
+    from .settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID,
                            DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, DEFAULT_OLLAMA_MODEL,
-                           DEFAULT_OPENROUTER_MODEL, OLLAMA_MODEL_PATTERN, Settings)
+                           DEFAULT_OPENROUTER_MODEL, LLM_TABS, OLLAMA_MODEL_PATTERN, Settings, llm_tab_override, ollama_base_url)
     schemas = {
         'settings': {key: value for key, value in get_type_hints(Settings).items()
-                     if key not in ('llm_tab_overrides', 'openrouter_api_key', 'openrouter_setup_complete',
-                                    'cloudflare_api_key', 'cloudflare_account_id', 'cloudflare_setup_complete',
-                                    'groq_api_key', 'groq_setup_complete', 'ollama_base_url', 'ollama_setup_complete')},
+                     if key not in ('openrouter_api_key', 'openrouter_setup_complete', 'cloudflare_api_key',
+                                    'cloudflare_setup_complete', 'groq_api_key', 'groq_setup_complete', 'ollama_setup_complete')},
         'realtime_chat': dict(interval=int, upload_timeout_seconds=int, chat_auto_scroll=bool, summary_auto_scroll=bool,
                              prompt=(str, type(None)), power=(int, type(None)),
                              reply_power=int, summary_power=(int, type(None)), screenshot=(bool, type(None)),
@@ -38,10 +37,10 @@ def validate(data):
         'research': dict(prompt=(str, type(None)), power=(int, type(None)),
                          attach_transcript=(bool, type(None)), attach_history=(bool, type(None)),
                          max_lines=(int, type(None)), screenshot=(bool, type(None)),
-                         new_chat=bool, ancestor_depth=int, tab_mode=str),
+                         new_chat=bool, ancestor_depth=int, tab_mode=str, batch_questions=bool),
         'realtime_popup': dict(opacity=int, font_size=int, width=int, height=int),
         'web': dict(theme=str, initial_tab=str, sidebar_hidden=bool, reading_focus=bool,
-                    transcript_auto_scroll=bool),
+                    transcript_auto_scroll=bool, research_show_hidden=bool, research_view=str),
         'livecaptions': dict(microphone=(bool, type(None)), language=str),
         'research_graph': dict(snap=bool, wheel_zoom=bool, mode=str, move_subtree=bool),
     }
@@ -56,10 +55,14 @@ def validate(data):
                                     'openrouter_model': DEFAULT_OPENROUTER_MODEL,
                                     'cloudflare_model': DEFAULT_CLOUDFLARE_MODEL, 'groq_model': DEFAULT_GROQ_MODEL,
                                     'ollama_model': DEFAULT_OLLAMA_MODEL,
+                                    'llm_tab_overrides': {}, 'cloudflare_account_id': '', 'ollama_base_url': '',
+                                    'transcript_export_max_lines': 0,
                                     **data['settings']}}
+    if isinstance(data['research'], dict):
+        data = {**data, 'research': {'batch_questions': False, **data['research']}}
     if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
         # Older release files stored this checkbox under web.
-        web = dict(data['web'])
+        web = {'research_show_hidden': False, 'research_view': 'split', **data['web']}
         realtime_chat = {'actions_template_name': '', 'summary_template_name': '', **data['realtime_chat']}
         if 'realtime_auto_scroll' in web:
             realtime_chat.setdefault('auto_scroll', web.pop('realtime_auto_scroll'))
@@ -93,6 +96,27 @@ def validate(data):
         raise ValueError('defaults.json: invalid OpenRouter model ID')
     if not re.fullmatch(OLLAMA_MODEL_PATTERN, data['settings']['ollama_model']):
         raise ValueError('defaults.json: invalid Ollama model ID')
+    account_id = data['settings']['cloudflare_account_id'].strip()
+    if account_id and not CLOUDFLARE_ACCOUNT_ID.fullmatch(account_id):
+        raise ValueError('defaults.json: invalid settings.cloudflare_account_id')
+    try:
+        base_url = ollama_base_url(data['settings']['ollama_base_url'])
+    except ValueError as exc:
+        raise ValueError(f'defaults.json: invalid settings.ollama_base_url. {exc}') from None
+    overrides = {}
+    for tab, override in data['settings']['llm_tab_overrides'].items():
+        if tab not in LLM_TABS:
+            raise ValueError(f'defaults.json: unknown tab settings.llm_tab_overrides.{tab}')
+        if override is None:
+            continue
+        if (not isinstance(override, dict) or set(override) - {'provider', 'model'}
+                or not isinstance(override.get('provider'), str) or not isinstance(override.get('model', ''), str)):
+            raise ValueError(f'defaults.json: invalid settings.llm_tab_overrides.{tab}. Use null or an object with provider and model.')
+        try:
+            overrides[tab] = llm_tab_override(**override)
+        except ValueError as exc:
+            raise ValueError(f'defaults.json: invalid settings.llm_tab_overrides.{tab}. {exc}') from None
+    data['settings'].update(cloudflare_account_id=account_id, ollama_base_url=base_url, llm_tab_overrides=overrides)
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)
     choice('settings', 'web_capture_source', ('windows', 'chatgpt'))
     choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'gemini', 'vinai'))
@@ -105,7 +129,7 @@ def validate(data):
         raise ValueError('defaults.json: translation source and target must differ')
     for key in ('summary_chatgpt_power', 'chat_chatgpt_power', 'vocab_chatgpt_power', 'research_power'):
         between('settings', key, -1, 2)
-    for key in ('summary_max_lines', 'chat_max_lines', 'research_max_lines'):
+    for key in ('summary_max_lines', 'chat_max_lines', 'research_max_lines', 'transcript_export_max_lines'):
         between('settings', key, 0, 1_000_000)
     between('settings', 'translation_batch_size', 1, 50)
     between('settings', 'translation_batch_timeout', .1, 300)
@@ -132,6 +156,7 @@ def validate(data):
         between('realtime_popup', key, 200, 4096)
     choice('web', 'theme', ('light', 'dark'))
     choice('web', 'initial_tab', ('transcript', 'chat', 'research', 'summary', 'translation', 'vocab', 'realtime'))
+    choice('web', 'research_view', ('split', 'graph', 'answer'))
     choice('research_graph', 'mode', ('select', 'hand'))
     return data
 

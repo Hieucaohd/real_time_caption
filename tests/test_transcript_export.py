@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from caption import conversations
 from caption.gui import App
+from caption.settings import Settings
 from caption.transcript_export import last_lines
 
 
@@ -47,6 +48,7 @@ class TranscriptDownloadTests(unittest.TestCase):
         self.folder = Path(self.temp.name)
         self.target = self.folder / "download.txt"
         self.app = app = object.__new__(App)
+        app.settings = Settings(transcript_export_max_lines=42)
         app.root = Mock()
         app.session_file = Mock()
         app.session_file.read_text.return_value = TEXT
@@ -66,7 +68,7 @@ class TranscriptDownloadTests(unittest.TestCase):
         self.app.transcript.get.assert_not_called()
         self.askinteger.assert_called_once()
         self.assertEqual(self.askinteger.call_args.kwargs["minvalue"], 0)
-        self.assertEqual(self.askinteger.call_args.kwargs["initialvalue"], 0)
+        self.assertEqual(self.askinteger.call_args.kwargs["initialvalue"], 42)
         self.assertEqual(self.target.read_text(encoding="utf-8"), last_lines(TEXT, 2) + "\n")
         self.app.status_var.set.assert_called_once()
         self.showerror.assert_not_called()

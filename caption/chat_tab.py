@@ -116,7 +116,7 @@ class ChatPanel(ttk.Frame):
 
         context_bar = ttk.Frame(self, padding=(0, 1))
         context_bar.pack(fill="x")
-        self.attach_var = tk.BooleanVar(value=True)
+        self.attach_var = tk.BooleanVar(value=self.settings.chat_attach_transcript)
         ttk.Checkbutton(
             context_bar,
             text="Attach transcript",
@@ -362,6 +362,7 @@ class ChatPanel(ttk.Frame):
         self._max_lines()
         self._save_power()
         self.settings.chat_attach_history = self.history_var.get()
+        self.settings.chat_attach_transcript = self.attach_var.get()
         self.settings.chatgpt_selected_tab = self._selected_chrome_tab_key() or ""
         self._save_prompt()
 

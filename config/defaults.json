@@ -2,9 +2,18 @@
   "schema_version": 1,
   "settings": {
     "llm_provider": "chatgpt",
+    "llm_tab_overrides": {
+      "chat": null,
+      "research": null,
+      "summary": null,
+      "vocab": null,
+      "realtime": null
+    },
     "openrouter_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "cloudflare_account_id": "",
     "cloudflare_model": "@cf/google/gemma-4-26b-a4b-it",
     "groq_model": "openai/gpt-oss-20b",
+    "ollama_base_url": "",
     "ollama_model": "qwen3.5:4b-q4_K_M",
     "chatgpt_plan": "",
     "chatgpt_login_status": "",
@@ -24,6 +33,7 @@
     "summary_attach_transcript": true,
     "summary_max_lines": 0,
     "chat_max_lines": 300,
+    "transcript_export_max_lines": 0,
     "summary_prompt": "",
     "chat_prompt": "",
     "summary_chatgpt_power": -1,
@@ -91,7 +101,8 @@
     "screenshot": null,
     "new_chat": false,
     "ancestor_depth": 0,
-    "tab_mode": "existing"
+    "tab_mode": "existing",
+    "batch_questions": false
   },
   "realtime_popup": {
     "opacity": 100,
@@ -104,7 +115,9 @@
     "initial_tab": "transcript",
     "sidebar_hidden": false,
     "reading_focus": false,
-    "transcript_auto_scroll": true
+    "transcript_auto_scroll": true,
+    "research_show_hidden": false,
+    "research_view": "split"
   },
   "livecaptions": {
     "microphone": null,

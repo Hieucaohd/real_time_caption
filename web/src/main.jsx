@@ -336,6 +336,7 @@ function App() {
       setSidebarHidden(data.ui_defaults.sidebar_hidden);
       setReadingFocus(data.ui_defaults.reading_focus);
       setFollow(data.ui_defaults.transcript_auto_scroll);
+      setLastCount(data.settings.transcript_export_max_lines ?? 0);
     }
     setBoot((old) => old && revision !== settingsRevision.current ? { ...data, settings: old.settings } : data);
     let selected = cidRef.current;
@@ -1138,6 +1139,7 @@ function App() {
                 focus={researchFocus}
                 goChat={() => setTab("chat")}
                 readingFocus={readingFocus}
+                uiDefaults={boot.ui_defaults}
               />
             )}
             {tab === "transcript" && (

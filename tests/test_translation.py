@@ -612,12 +612,10 @@ class TranslationPanelTests(unittest.TestCase):
         panel._drain()
         panel.preview_label.configure.assert_not_called()
 
-    def test_defaults_do_not_enable_translation_and_settings_roundtrip(self):
+    def test_translation_reads_release_defaults_and_settings_roundtrip(self):
         original = settings.Settings()
-        self.assertFalse(original.translation_enabled)
-        self.assertFalse(original.translation_partial)
-        self.assertEqual(original.translation_batch_size, 1)
-        self.assertEqual(original.translation_batch_timeout, 5.0)
+        for field in ("translation_enabled", "translation_partial", "translation_batch_size", "translation_batch_timeout"):
+            self.assertEqual(getattr(original, field), settings.defaults.get("settings", field))
         original.translation_batch_size = 3
         original.translation_batch_timeout = 2.5
         original.translation_engine = "gemini"

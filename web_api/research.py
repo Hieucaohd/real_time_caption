@@ -45,6 +45,7 @@ class Research:
                           new_chat=False, ancestor_depth=0)
             config.update(self.store.defaults())
             config.update(payload.get('config', {}))
+            config.pop('batch_questions', None)
             if api_provider:
                 config.update(llm=target, selected_tab='', new_chat=False, screenshot=False, tab_mode='existing')
             elif not settings.llm_attachments_allowed:
