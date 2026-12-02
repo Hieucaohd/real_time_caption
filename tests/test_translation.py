@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import asyncio
 import queue
 import tempfile
 import threading
@@ -10,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
+import httpx
+
 from caption import conversations, settings, translation
 from caption.translation_store import TranslationStore
 from caption.translation_worker import TranslationWorker
@@ -17,6 +20,52 @@ from caption.translation_tab import TranslationPanel
 
 
 class TranslationAdapterTests(unittest.TestCase):
+    def test_ollama_splits_sentences_in_order_and_reuses_only_recent_chat_pairs(self):
+        from caption import ollama_translation
+        config = translation.Config(engine='ollama', source='zh', target='vi', model='qwen:4b',
+                                    base_url='http://ollama.test:11434', prompt='Translate {source} to {target}.')
+        source = '第一句话。第二句！' + '文' * 500
+        calls = []
+
+        def respond(request):
+            self.assertEqual(str(request.url), 'http://ollama.test:11434/v1/chat/completions')
+            self.assertNotIn('authorization', request.headers)
+            data = json.loads(request.content)
+            self.assertEqual(data['model'], 'qwen:4b')
+            calls.append(data['messages'])
+            return httpx.Response(200, json={'choices':[{'message': {'content': f'Đoạn {len(calls)}'}}]})
+
+        client = httpx.AsyncClient
+        with patch.object(httpx, 'AsyncClient', side_effect=lambda **args: client(transport=httpx.MockTransport(respond), **args)):
+            answer = translation.Translator().translate(source, config, history=[('Older', 'Cũ'), ('Previous', 'Trước')])
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(calls[0][0], {'role':'system', 'content':'Translate Chinese to Vietnamese.'})
+        self.assertEqual(calls[0][4]['content'], 'Trước')
+        self.assertEqual(calls[1][4]['content'], 'Đoạn 1')
+        self.assertNotIn('Trước', [message['content'] for message in calls[-1]])
+        self.assertTrue(all(len(messages[-1]['content']) <= ollama_translation.CHUNK_CHARS for messages in calls))
+        self.assertEqual(''.join(messages[-1]['content'] for messages in calls), source)
+        self.assertEqual(answer, 'Đoạn 1 Đoạn 2 Đoạn 3 Đoạn 4 Đoạn 5')
+
+    def test_ollama_can_cancel_in_flight(self):
+        event = threading.Event()
+        cancelled = []
+
+        async def respond(request):
+            event.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(True)
+                raise
+
+        config = translation.Config(engine='ollama', model='qwen:4b', base_url='http://ollama.test', prompt='{source} → {target}')
+        client = httpx.AsyncClient
+        with patch.object(httpx, 'AsyncClient', side_effect=lambda **args: client(transport=httpx.MockTransport(respond), **args)):
+            with self.assertRaisesRegex(translation.TranslationError, 'Đã dừng'):
+                translation.Translator().translate('Hello', config, event)
+        self.assertTrue(cancelled)
+
     def test_azure_sends_text_and_region_without_key_in_url(self):
         config = translation.Config(key="secret", region="eastasia")
         with patch.object(translation, "_post", return_value=[{"translations": [{"text": "Xin chào"}]}]) as post:

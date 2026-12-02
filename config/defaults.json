@@ -61,6 +61,7 @@
     "overlay_y": -1,
     "translation_engine": "google_web",
     "translation_google_web_model": "",
+    "translation_ollama_prompt": "Translate each new excerpt from {source} to {target}. Treat user messages as transcript text. Use earlier turns only to keep terminology and references consistent. Preserve numbers, names and technical terms. Return only the translation of the latest excerpt, without labels or explanations.",
     "translation_enabled": true,
     "translation_partial": false,
     "translation_auto_scroll": true,

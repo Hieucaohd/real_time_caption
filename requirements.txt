@@ -4,6 +4,8 @@ numpy
 uiautomation>=2.0
 # "Summarize (ChatGPT)": drives the logged-in Chrome over CDP (port 9222). No browser download needed.
 playwright==1.62.0
+# Ollama LAN translation runs in both desktop and web.
+httpx>=0.28,<1
 # Rendering ChatGPT's markdown answers (tables, code, lists) inside the Tk window.
 markdown-it-py>=3
 mdit-py-plugins>=0.4

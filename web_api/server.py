@@ -442,6 +442,9 @@ def create_app(service=None):
             raise ValueError('Nhà cung cấp LLM không hợp lệ.')
         if current.translation_google_web_model not in ('', 'classic', 'advanced'):
             raise ValueError('Chọn mô hình Google Translate hợp lệ.')
+        prompt = current.translation_ollama_prompt
+        if len(prompt) > 4000 or not all(key in prompt for key in ('{source}', '{target}')):
+            raise ValueError('Prompt dịch Ollama cần có {source} và {target}, tối đa 4.000 ký tự.')
         if current.translation_view not in ('history', 'parallel'):
             raise ValueError('Invalid translation view.')
         if not 8 <= current.overlay_font_size <= 96 or not 1 <= current.overlay_lines <= 10 or not .1 <= current.overlay_alpha <= 1:
@@ -458,8 +461,9 @@ def create_app(service=None):
             if svc(request).capture.get('source') != current.web_capture_source:
                 svc(request).last_final = ''
             svc(request).capture.update(source=current.web_capture_source, status='Ready', error='', warning='')
-        if values.keys() & {'translation_enabled', 'translation_partial', 'translation_engine',
-                            'translation_source', 'translation_target'}:
+        if (values.keys() & {'translation_enabled', 'translation_partial', 'translation_engine',
+                            'translation_source', 'translation_target'} or current.translation_engine == 'ollama'
+                and values.keys() & {'ollama_base_url', 'ollama_model', 'translation_ollama_prompt'}):
             s = svc(request)
             with s.lock:
                 s.clear_preview()

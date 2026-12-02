@@ -162,6 +162,17 @@ class TranslationStore:
             row = db.execute("SELECT * FROM translation_lines WHERE id=?", (line_id,)).fetchone()
             return dict(row) if row else None
 
+    def translation_context(self, conversation_id, config, before=None, limit=2):
+        """Return recent finalized source/translation pairs for this conversation and language pair."""
+        with self.connect() as db:
+            rows = db.execute('''SELECT l.source_text,t.translated_text FROM translation_lines l
+                JOIN line_translations t ON t.id=(SELECT id FROM line_translations
+                    WHERE line_id=l.id AND fingerprint=? AND status='done' AND source_text=l.source_text
+                    ORDER BY id DESC LIMIT 1)
+                WHERE l.conversation_id=? AND l.id < COALESCE(?,9223372036854775807)
+                ORDER BY l.id DESC LIMIT ?''', (config.fingerprint, conversation_id, before, limit)).fetchall()
+        return [tuple(row) for row in reversed(rows)]
+
     def save_realtime(self, conversation_id, passage_key, config, source, text):
         with self.connect() as db:
             db.execute('''INSERT INTO realtime_translations

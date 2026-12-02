@@ -8,7 +8,7 @@ from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 
-from .translation import Config, GoogleTranslationPending, TranslationError, Translator
+from .translation import Config, GoogleTranslationPending, LIVE_PREVIEW_ENGINES, TranslationError, Translator
 
 
 @dataclass
@@ -128,8 +128,8 @@ class TranslationWorker:
 
     def preview(self, conversation_id, text, config, revision):
         config.validate()
-        if config.engine != 'chrome':
-            raise TranslationError('Live preview is only available with Chrome Translator API.')
+        if config.engine not in LIVE_PREVIEW_ENGINES:
+            raise TranslationError('Live preview is only available with Chrome Translator API or Ollama LAN.')
         with self._condition:
             if not self._closed:
                 if self._paused:
@@ -243,6 +243,9 @@ class TranslationWorker:
                                       append=True, stream_key=task.line['conversation_id'] + ':' + task.config.fingerprint + (':' + task.session_key if task.session_key else ''),
                                       latest=latest, on_result=publish, cache=self._google_completed,
                                       model=task.config.google_web_model)
+                elif task.config.engine == 'ollama':
+                    history = self.store.translation_context(task.line['conversation_id'], task.config, task.line.get('id'))
+                    value = self.translator.translate(text, task.config, task.cancel, history=history)
                 else:
                     value = self.translator.translate(text, task.config, task.cancel)
             except GoogleTranslationPending as error:
@@ -278,7 +281,7 @@ class TranslationWorker:
                     # An unavailable/reloading local app tab must not cancel
                     # unrelated lines or permanently disable realtime capture.
                     # Failed lines remain in SQLite for an explicit Retry.
-                    if status == "error" and task.config.engine != 'chrome' and not task.cancel.is_set():
+                    if status == "error" and task.config.engine not in LIVE_PREVIEW_ENGINES and not task.cancel.is_set():
                         self._paused = True
                         self.cancel_all()
                 self.results.put((task, status, value))

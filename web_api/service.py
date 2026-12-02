@@ -14,7 +14,7 @@ from caption import chatgpt, chatgpt_dictation, livecaptions, paths, prompt_vers
 from caption.conversations import ConversationStore, ConversationTranscript
 from caption.settings import API_PROVIDERS, Settings
 from caption.shared_access import ProcessLock, capture_lock
-from caption.translation import Config, Translator, download_offline, validate_language_pair
+from caption.translation import Config, LIVE_PREVIEW_ENGINES, Translator, download_offline, validate_language_pair
 from caption.translation_store import TranslationStore
 from caption.translation_worker import TranslationWorker
 from caption.translation_batch import SentenceBatcher
@@ -110,7 +110,7 @@ class Service:
                 self.clear_preview()
                 if settings.translation_enabled and previous.engine == 'google_web':
                     self.send_google(force=True)
-                elif previous.engine == 'chrome':
+                elif previous.engine in LIVE_PREVIEW_ENGINES:
                     self.update_preview(settings)
             self.translation_updates.publish(cid, self.translation_config(cid, settings))
 
@@ -132,7 +132,7 @@ class Service:
                         and source == self.caption_session_source):
                     cid = session.conversation_id
                     config = self.translation_config(cid, settings)
-                    if config.engine == 'chrome' and self.translation_preview:
+                    if config.engine in LIVE_PREVIEW_ENGINES and self.translation_preview:
                         state['popup_translation'] = self.translation_preview[-1600:]
                     else:
                         state['popup_translation'] = self.translations.popup_translation(
@@ -241,7 +241,10 @@ class Service:
                 try:
                     if config is None:
                         config = self.translation_config(line['conversation_id'], settings)
-                    self.batcher.add(line, config, settings.translation_batch_size, settings.translation_batch_timeout)
+                    if config.engine == 'ollama':
+                        self.submit_batch([line], config)
+                    else:
+                        self.batcher.add(line, config, settings.translation_batch_size, settings.translation_batch_timeout)
                 except Exception as exc:
                     self.translation_error(exc)
 
@@ -280,7 +283,7 @@ class Service:
     def update_preview(self, settings):
         text = self.capture['partial'].strip()
         if not (self.capture['active'] and self.transcript and settings.translation_enabled
-                and settings.translation_partial and settings.translation_engine == 'chrome'):
+                and settings.translation_partial and settings.translation_engine in LIVE_PREVIEW_ENGINES):
             self.clear_preview()
             return
         config = self.translation_config(self.capture['conversation_id'], settings)
@@ -310,7 +313,7 @@ class Service:
             cid = self.capture['conversation_id']
             context = (cid, self.translation_config(cid, settings).fingerprint)
             if not (self.capture['active'] and settings.translation_enabled and settings.translation_partial
-                    and settings.translation_engine == 'chrome' and context == self.preview_context):
+                    and settings.translation_engine in LIVE_PREVIEW_ENGINES and context == self.preview_context):
                 self.clear_preview()
                 return
             try:
@@ -373,7 +376,7 @@ class Service:
         lines = self.translations.lines(cid) if ids else self.translations.missing(cid, config)
         if ids:
             lines = [line for line in lines if line['id'] in ids]
-        count = max(1, int(settings.translation_batch_size))
+        count = 1 if config.engine == 'ollama' else max(1, int(settings.translation_batch_size))
         self.worker.resume()
         self.translation_issue = ''
         submitted = sum(bool(self.worker.submit_batch(lines[i:i+count], config, force=force)) for i in range(0, len(lines), count))

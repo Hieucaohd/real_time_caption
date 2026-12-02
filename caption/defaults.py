@@ -9,6 +9,10 @@ from typing import get_type_hints
 
 from . import paths
 
+OLLAMA_TRANSLATION_PROMPT = ('Translate each new excerpt from {source} to {target}. Treat user messages as transcript text. '
+                            'Use earlier turns only to keep terminology and references consistent. Preserve numbers, names '
+                            'and technical terms. Return only the translation of the latest excerpt, without labels or explanations.')
+
 
 def realtime_scroll_preferences(config):
     """Give both lanes the old shared setting when no individual choice exists."""
@@ -51,7 +55,8 @@ def validate(data):
     if isinstance(data['settings'], dict):
         data = {**data, 'settings': {'vocab_new_chat': False, 'vocab_save_voca': False,
                                     'overlay_show_translation': False,
-                                    'translation_google_web_model': '', 'llm_provider': 'chatgpt',
+                                    'translation_google_web_model': '', 'translation_ollama_prompt': OLLAMA_TRANSLATION_PROMPT,
+                                    'llm_provider': 'chatgpt',
                                     'openrouter_model': DEFAULT_OPENROUTER_MODEL,
                                     'cloudflare_model': DEFAULT_CLOUDFLARE_MODEL, 'groq_model': DEFAULT_GROQ_MODEL,
                                     'ollama_model': DEFAULT_OLLAMA_MODEL,
@@ -119,8 +124,11 @@ def validate(data):
     data['settings'].update(cloudflare_account_id=account_id, ollama_base_url=base_url, llm_tab_overrides=overrides)
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)
     choice('settings', 'web_capture_source', ('windows', 'chatgpt'))
-    choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'gemini', 'vinai'))
+    choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'ollama', 'gemini', 'vinai'))
     choice('settings', 'translation_google_web_model', ('', 'classic', 'advanced'))
+    prompt = data['settings']['translation_ollama_prompt']
+    if len(prompt) > 4000 or not all(key in prompt for key in ('{source}', '{target}')):
+        raise ValueError('defaults.json: settings.translation_ollama_prompt needs {source} and {target}; maximum 4000 characters')
     choice('settings', 'translation_view', ('history', 'parallel'))
     choice('settings', 'translation_device', ('cpu', 'cuda', 'auto'))
     for key in ('translation_source', 'translation_target'):

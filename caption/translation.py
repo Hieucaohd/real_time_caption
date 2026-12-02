@@ -21,7 +21,8 @@ from pathlib import Path
 
 from .paths import MODELS_DIR
 
-ENGINES = {"azure": "Azure Translator", "google": "Google Cloud Translation", "chrome": "Chrome Translator API (trên máy)", "google_web": "Google Translate (Chrome)", "gemini": "Gemini API", "vinai": "VinAI offline"}
+ENGINES = {"azure": "Azure Translator", "google": "Google Cloud Translation", "chrome": "Chrome Translator API (trên máy)", "google_web": "Google Translate (Chrome)", "ollama": "Ollama LAN", "gemini": "Gemini API", "vinai": "VinAI offline"}
+LIVE_PREVIEW_ENGINES = frozenset(('chrome', 'ollama'))
 LANGUAGES = {"en": "English", "vi": "Vietnamese", "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "fr": "French", "de": "German", "es": "Spanish"}
 OFFLINE_REPO = "vinai/vinai-translate-en2vi-v2"
 OFFLINE_DIR = MODELS_DIR / "translation" / "vinai-en2vi-v2"
@@ -51,11 +52,15 @@ class Config:
     device: str = "cpu"
     prompt: str = ""
     google_web_model: str = ""
+    base_url: str = ""
 
     @classmethod
     def from_settings(cls, settings, languages=None):
         engine = settings.translation_engine
         source, target = languages if languages is not None else (settings.translation_source, settings.translation_target)
+        if engine == 'ollama':
+            return cls(engine, source, target, model=settings.ollama_model,
+                       prompt=settings.translation_ollama_prompt, base_url=settings.ollama_base_url)
         return cls(engine, source, target,
                    getattr(settings, f"translation_{engine}_key", ""),
                    settings.translation_azure_region if engine == "azure" else "",
@@ -79,6 +84,16 @@ class Config:
             raise TranslationError("Enter the API key for the selected engine in Settings.")
         if self.engine == 'google_web' and self.google_web_model not in ('', 'classic', 'advanced'):
             raise TranslationError('Chọn mô hình Google Translate hợp lệ.')
+        if self.engine == 'ollama':
+            from .settings import ollama_base_url, validate_llm_model
+            try:
+                if not ollama_base_url(self.base_url):
+                    raise ValueError('Lưu Base URL Ollama LAN trong Settings trước khi dịch.')
+                validate_llm_model('ollama', self.model)
+            except ValueError as exc:
+                raise TranslationError(str(exc)) from None
+            if len(self.prompt) > 4000 or not all(key in self.prompt for key in ('{source}', '{target}')):
+                raise TranslationError('Prompt dịch Ollama cần có {source} và {target}, tối đa 4.000 ký tự.')
         if self.engine == "gemini":
             if not re.fullmatch(r"[\w.-]+", self.model):
                 raise TranslationError("Enter a valid Gemini model ID.")
@@ -136,8 +151,11 @@ class Translator:
             self._chrome_worker.client = None
             self._chrome_worker.enabled = False
 
-    def translate(self, text, config: Config, cancel=None):
+    def translate(self, text, config: Config, cancel=None, *, history=()):
         config.validate()
+        if config.engine == 'ollama':
+            from .ollama_translation import translate
+            return translate(text, config, cancel, history)
         if config.engine == "chrome":
             if getattr(self._chrome_worker, 'enabled', False):
                 from .chrome_translate import Client

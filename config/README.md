@@ -146,22 +146,23 @@ Sáu trường sau vẫn còn trong cấu trúc dữ liệu để tương thích
 
 ### Translation
 
-Trên giao diện web hiện chỉ cho chọn `chrome` và `google_web`. Azure, Google Cloud, Gemini và VinAI vẫn được giữ trong backend/cài đặt dùng chung nhưng đã ẩn khỏi Settings web. **Giá trị trong file hiện vẫn là `translation_engine: "azure"`**; nếu bản phát hành web cần mặc định một phương thức đang hiển thị, hãy đổi thành `"chrome"` hoặc `"google_web"` trước khi build.
+Trên web có thể chọn Google Translate (`google_web`), Chrome Translator API (`chrome`) hoặc Ollama LAN (`ollama`). Azure, Google Cloud, Gemini và VinAI vẫn có trong cài đặt dùng chung và được ẩn khỏi Settings web.
 
 Nếu người dùng đã lưu phương thức bị ẩn, mở Settings web sẽ hiện lời nhắc chọn phương thức. Chỉ mở hoặc lưu cài đặt không liên quan không tự chuyển engine đó.
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
-| `settings.translation_engine` | `"google_web"` | `google_web` thao tác tab Google Translate. `chrome` dùng Translator API trên máy. Các engine còn lại là `azure`, `google` (Google Cloud API), `gemini` và `vinai`. |
+| `settings.translation_engine` | `"google_web"` | `ollama` dịch qua API của máy chủ Ollama, dùng `settings.ollama_base_url` và `settings.ollama_model`. Các phương thức khác gồm `google_web`, `chrome`, `azure`, `google`, `gemini` và `vinai`. |
 | `settings.translation_google_web_model` | `""` | Mô hình trong menu dịch văn bản trên tab Google Translate. `classic` chọn Classic, `advanced` chọn Advanced, giá trị rỗng dùng lựa chọn của tab. |
 | `settings.translation_enabled` | `true` | Bật tự động dịch nội dung mới khi người dùng bắt đầu thu transcript. |
-| `settings.translation_partial` | `false` | Cho phép dịch khi câu chưa chốt, dành riêng cho Chrome Translator API. `google_web` có cơ chế đồng bộ chữ đang nói riêng, không phụ thuộc cờ này. |
+| `settings.translation_partial` | `false` | Cho phép Chrome Translator API và Ollama LAN dịch khi câu chưa chốt. `google_web` luôn đồng bộ phần chữ đang nói khi chạy tự động. |
 | `settings.translation_auto_scroll` | `true` | Tự cuộn phần Translation xuống cuối trên web và chọn dòng mới nhất trên native. |
 | `settings.translation_view` | `"history"` | `history`: xem theo từng câu/lịch sử. `parallel`: đọc đoạn nguyên văn và bản dịch song song. Với engine `google_web`, giao diện luôn dùng `parallel`. |
-| `settings.translation_batch_size` | `1` | Số nguyên 1–50. Số câu đã chốt gom thành một nhóm dịch. Không dùng cho cơ chế nối chữ của `google_web`. |
-| `settings.translation_batch_timeout` | `5.0` | Số giây 0.1–300. Thời gian chờ tối đa để gửi nhóm chưa đủ số câu, tính từ khi bắt đầu nhóm. Không dùng cho `google_web`. |
+| `settings.translation_batch_size` | `1` | Số nguyên 1–50. Số câu đã chốt gom thành một nhóm dịch. `google_web` và `ollama` xử lý riêng theo luồng realtime. |
+| `settings.translation_batch_timeout` | `5.0` | Số giây 0.1–300. Thời gian chờ tối đa để gửi nhóm chưa đủ số câu, tính từ khi bắt đầu nhóm. `google_web` và `ollama` xử lý riêng theo luồng realtime. |
 | `settings.translation_source` | `"en"` | Mã ngôn ngữ nguồn mặc định. Cuộc hội thoại web đã lưu cặp ngôn ngữ dùng giá trị riêng trong SQLite. |
 | `settings.translation_target` | `"vi"` | Mã ngôn ngữ đích mặc định, phải khác nguồn. Cuộc hội thoại web mới lấy cặp được lưu gần nhất trong tab Translation. |
+| `settings.translation_ollama_prompt` | Prompt dịch sang `{target}` từ `{source}` | Prompt hệ thống cho Ollama, tối đa 4.000 ký tự và cần có cả `{source}` lẫn `{target}`. Transcript được gửi trong tin nhắn riêng, từng đoạn tối đa 240 ký tự, kèm tối đa hai cặp nguyên văn và bản dịch gần nhất làm ngữ cảnh. |
 | `settings.translation_azure_key` | `""` | API key Azure Translator; cấu hình đã ẩn trên web. |
 | `settings.translation_azure_region` | `""` | Region đi kèm tài nguyên Azure; cấu hình đã ẩn trên web. |
 | `settings.translation_google_key` | `""` | API key Google Cloud Translation; không dùng cho tab Google Translate. Đã ẩn trên web. |

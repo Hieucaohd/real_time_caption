@@ -157,6 +157,18 @@ def main():
             expect(right.locator('p[lang]')).to_have_text('Rephrased synchronized paragraph. Added translation.')
             page.get_by_role('button', name='Settings', exact=True).click()
             expect(page.get_by_role('spinbutton', name='Số câu mỗi nhóm', exact=True)).to_have_count(0)
+            page.get_by_label('Phương thức dịch', exact=True).select_option('ollama')
+            page.get_by_label('Base URL Ollama LAN', exact=True).fill('http://192.168.1.10:11434')
+            prompt = 'Dịch từ {source} sang {target}. Chỉ trả bản dịch.'
+            page.get_by_label('Prompt dịch Ollama', exact=True).fill(prompt)
+            modal = page.locator('.modal-backdrop')
+            expect(modal.get_by_role('checkbox', name='Dịch ngay khi đang nói')).to_be_checked()
+            page.get_by_role('button', name='Save settings', exact=True).click()
+            expect(modal).to_have_count(0)
+            saved = Settings.load()
+            assert saved.translation_engine == 'ollama' and saved.translation_partial
+            assert saved.translation_ollama_prompt == prompt
+            expect(page.get_by_role('checkbox', name='Dịch ngay khi đang nói')).to_be_checked()
             assert not errors, errors
             browser.close()
             print('Parallel reading: realtime source order, batches, live preview, scroll on/off, saved settings/reload, dark/narrow layout passed.')

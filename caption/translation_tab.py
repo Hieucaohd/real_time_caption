@@ -18,11 +18,13 @@ FIELDS = {
     "google": [("translation_google_key", "API key (Basic v2)", True)],
     "google_web": [],
     "chrome": [],
+    "ollama": [("ollama_base_url", "Base URL", False), ("ollama_model", "Model ID", False)],
     "gemini": [("translation_gemini_key", "API key", True), ("translation_gemini_model", "Model ID", False)],
     "vinai": [],
 }
 NOTES = {
     "chrome": "On-device Chrome Translator API. Open the web app in Chrome 9222 and initialize the language pair in its Settings first. Live preview translates unfinished speech; finalized translations are saved normally.",
+    "ollama": "Ollama LAN translates short sections using the selected language pair and recent translations for context. Live preview translates unfinished speech.",
     "azure": "Cloud: sends transcript text to Microsoft. Configure a Translator resource/key and region. Quota depends on your plan.",
     "google": "Cloud: sends text to Google Cloud Translation Basic v2. Enable the API in the project that owns this key. Billing/quota depends on the project.",
     "google_web": "No API key. Sends live speech without waiting for finalized sentences. Each Start/Continue translates only new speech; old transcript is not resent. Appends source in Chrome 9222 and mirrors Google's current translation, including rewrites, in the app and SQLite. At 5,000 characters another tab continues. After saving the translation, old app-managed Translate tabs close; completed translations remain in the app. Batch size/wait are ignored. Text is sent to Google.",
@@ -72,7 +74,7 @@ class TranslationPanel(ttk.Frame):
         ttk.Checkbutton(bar, text="Auto translate", variable=self.enabled_var, command=self._toggle_enabled).pack(side="left", padx=4)
         options = ttk.Frame(self, padding=(4, 0))
         options.pack(fill="x")
-        self.partial_button = ttk.Checkbutton(options, text="Live preview (Chrome only)", variable=self.partial_var, command=self._options_changed)
+        self.partial_button = ttk.Checkbutton(options, text="Live preview (Chrome / Ollama)", variable=self.partial_var, command=self._options_changed)
         self.partial_button.pack(side="left")
         ttk.Checkbutton(options, text="Follow latest", variable=self.follow_var).pack(side="left", padx=8)
         self.status = tk.StringVar(value="Translation is off. Configure an engine, then enable Auto translate.")
@@ -108,6 +110,11 @@ class TranslationPanel(ttk.Frame):
                 self.prompt = tk.Text(page, height=3, wrap="word", font=("Segoe UI", 10))
                 self.prompt.insert("1.0", settings.translation_gemini_prompt)
                 self.prompt.pack(fill="x")
+            if key == "ollama":
+                ttk.Label(page, text="Prompt ({source}, {target})").pack(anchor="w")
+                self.ollama_prompt = tk.Text(page, height=3, wrap="word", font=("Segoe UI", 10))
+                self.ollama_prompt.insert("1.0", settings.translation_ollama_prompt)
+                self.ollama_prompt.pack(fill="x")
             if key == "vinai":
                 row = ttk.Frame(page)
                 row.pack(fill="x", pady=3)
@@ -169,6 +176,7 @@ class TranslationPanel(ttk.Frame):
         self.settings.translation_auto_scroll = self.follow_var.get()
         self.settings.translation_device = self.device_var.get()
         self.settings.translation_gemini_prompt = self.prompt.get("1.0", "end-1c")
+        self.settings.translation_ollama_prompt = self.ollama_prompt.get("1.0", "end-1c")
         for name, variable in self._fields.items():
             setattr(self.settings, name, variable.get().strip())
 
@@ -200,7 +208,7 @@ class TranslationPanel(ttk.Frame):
             self.config_frame.pack(fill="x", before=self.actions_frame)
 
     def _engine_changed(self):
-        self.partial_button.configure(state='normal' if self.engine() == 'chrome' else 'disabled')
+        self.partial_button.configure(state='normal' if self.engine() in translation.LIVE_PREVIEW_ENGINES else 'disabled')
         self.flush_pending()
         self.invalidate_preview()
         for page in self._config_pages.values():
@@ -253,7 +261,7 @@ class TranslationPanel(ttk.Frame):
         if session:
             session.partial = text
             self._queue_google(session)
-        if not text.strip() or not self.enabled_var.get() or not self.partial_var.get() or self.engine() != 'chrome':
+        if not text.strip() or not self.enabled_var.get() or not self.partial_var.get() or self.engine() not in translation.LIVE_PREVIEW_ENGINES:
             self.invalidate_preview()
             return
         if transcript.conversation_id != self._get_conversation_id():
@@ -324,6 +332,9 @@ class TranslationPanel(ttk.Frame):
                 if self.enabled_var.get() and not self._closed:
                     config = self.config()
                     if config.engine == 'google_web':
+                        continue
+                    if config.engine == 'ollama':
+                        self._submit_batch([line], config)
                         continue
                     count, timeout = self.batch_options()
                     self.batcher.add(line, config, count, timeout)
@@ -459,7 +470,7 @@ class TranslationPanel(ttk.Frame):
                 self.worker.sync_google(self._get_conversation_id(), config, force=True)
                 self.status.set('Synchronizing the full transcript with Google Translate…')
                 return
-            size, _ = self.batch_options()
+            size = 1 if config.engine == 'ollama' else self.batch_options()[0]
             for start in range(0, len(lines), size):
                 group = lines[start:start + size]
                 if self.worker.submit_batch(group, config):
@@ -528,7 +539,9 @@ class TranslationPanel(ttk.Frame):
                 task, status, value = self.worker.results.get_nowait()
             except queue.Empty:
                 break
-            if status == "error":
+            if status == "error" and task.config.engine == 'ollama':
+                self.status.set(value)
+            elif status == "error":
                 self.batcher.clear()
                 self.enabled_var.set(False)
                 self.invalidate_preview()

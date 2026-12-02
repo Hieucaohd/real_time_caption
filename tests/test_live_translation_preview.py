@@ -48,6 +48,36 @@ class LivePreviewTests(unittest.TestCase):
             self.assertEqual(self.service.capture['error'], '')
             self.assertEqual(len(self.service.translations.lines(self.cid)), 2)
 
+    def test_ollama_uses_conversation_languages_and_saves_live_and_final_results(self):
+        current = Settings.load()
+        current.ollama_base_url = 'http://ollama.test:11434/v1'
+        current.overlay_show_translation = True
+        current.translation_batch_size = 5
+        current.save()
+        self.service.save_translation_languages(self.cid, 'fr', 'vi')
+        self.enable('ollama')
+        config = self.service.translation_config(self.cid)
+        calls = []
+
+        def translate(text, used, cancel, *, history):
+            self.assertEqual((used.engine, used.source, used.target), ('ollama', 'fr', 'vi'))
+            calls.append((text, history))
+            return 'Dịch ' + text
+
+        with patch.object(self.service.worker.translator, 'translate', side_effect=translate):
+            self.service.on_caption(Event('final', 'Une phrase.', end_of_utterance=True))
+            self.wait_until(lambda: self.service.translations.reading(self.cid, config)['translated_lines'] == 1)
+            self.service.on_caption(Event('partial', 'La suite'))
+            self.wait_until(lambda: self.service.translation_preview == 'Dịch La suite')
+            self.assertEqual(self.client.get('/api/capture/state').json()['popup_translation'], 'Dịch La suite')
+            self.assertEqual(calls[-1], ('La suite', [('Une phrase.', 'Dịch Une phrase.')]))
+            self.service.on_caption(Event('final', 'La suite.', end_of_utterance=True))
+            self.wait_until(lambda: self.service.translations.reading(self.cid, config)['translated_lines'] == 2)
+            stored = TranslationStore(self.service.store.db_path).reading(self.cid, config)
+            self.assertEqual([part['text'] for part in stored['segments']], ['Dịch Une phrase.', 'Dịch La suite.'])
+            self.assertEqual([part['text'] for part in stored['realtime']], ['Dịch La suite'])
+            self.post('/api/capture/pause')
+
     def enable(self, engine='chrome'):
         current = Settings.load()
         current.translation_engine = engine

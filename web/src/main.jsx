@@ -103,6 +103,8 @@ async function api(path, options = {}, raw = false) {
 }
 const post = (path, body = {}) => api(path, { method: "POST", body });
 const loadOllamaModels = base_url => post("/ollama/models", { base_url });
+const webTranslationEngines = ["chrome", "google_web", "ollama"];
+const supportsLiveTranslation = engine => engine === "chrome" || engine === "ollama";
 const llmTabs = new Set(["chat", "summary", "research", "vocab", "realtime"]);
 const notificationTabs = new Set(["chat", "summary", "vocab"]);
 const tabs = [
@@ -1506,7 +1508,7 @@ function App() {
                         finally { setTranslationFollowOverride(null); }
                       }}
                     />
-                    {settings.translation_engine === "chrome" && <Toggle
+                    {supportsLiveTranslation(settings.translation_engine) && <Toggle
                       label="Dịch ngay khi đang nói"
                       checked={settings.translation_partial}
                       onChange={(v) => action(() => changeSettings({ translation_partial: v }))}
@@ -1561,7 +1563,7 @@ function App() {
                   <TranslationReading cid={cid} lines={detail?.lines || []} reading={googleReading ?? detail?.translation_reading}
                     capture={boot.capture} follow={translationFollow}
                     source={translationLanguages.source} target={translationLanguages.target}
-                    showRealtime={settings.translation_engine === "chrome" && settings.translation_partial} />
+                    showRealtime={supportsLiveTranslation(settings.translation_engine) && settings.translation_partial} />
                 ) : <div className="translation-grid">
                   <div className="translation-lines scroll" ref={translationLinesScroll}>
                     {!detail?.lines.length && (
@@ -1632,7 +1634,7 @@ function App() {
                     ) : (
                       <p className="muted">Chọn một câu để xem và dịch lại.</p>
                     )}
-                    {settings.translation_engine === "chrome" && settings.translation_partial &&
+                    {supportsLiveTranslation(settings.translation_engine) && settings.translation_partial &&
                       boot.capture.conversation_id === cid && boot.translation_preview && (
                       <div className="partial" aria-label="Bản dịch tạm">
                         <small>Bản dịch tạm · Câu chưa kết thúc</small>
@@ -1886,7 +1888,7 @@ function Attachments({ message, cid }) {
 }
 
 function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) {
-  const webEngines = ["chrome", "google_web"];
+  const webEngines = webTranslationEngines;
   const baseline = useRef(settings);
   const [draft, setDraft] = useState({ ...settings });
   const [apiKeys, setApiKeys] = useState({});
@@ -2057,7 +2059,11 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
               <select
                 aria-label="Phương thức dịch"
                 value={webEngines.includes(draft.translation_engine) ? draft.translation_engine : ""}
-                onChange={(e) => set("translation_engine", e.target.value)}
+                onChange={(e) => {
+                  const engine = e.target.value;
+                  set("translation_engine", engine);
+                  if (engine === "ollama") set("translation_partial", true);
+                }}
               >
                 {!webEngines.includes(draft.translation_engine) && <option value="" disabled>Chọn phương thức dịch</option>}
                 {Object.entries(boot.engines).filter(([k]) => webEngines.includes(k)).map(([k, v]) => (
@@ -2074,11 +2080,20 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
               "number",
             )}
           </div>
-          {draft.translation_engine === "chrome" && <Toggle
+          {supportsLiveTranslation(draft.translation_engine) && <Toggle
             label="Dịch ngay khi đang nói"
             checked={draft.translation_partial}
             onChange={(v) => set("translation_partial", v)}
           />}
+          {draft.translation_engine === "ollama" && <>
+            {provider !== "ollama" && <OllamaSettings url={draft.ollama_base_url ?? ""} model={draft.ollama_model ?? ""}
+              disabled={saving} onChange={set} loadModels={loadOllamaModels} />}
+            <Field label="Prompt dịch Ollama">
+              <textarea aria-label="Prompt dịch Ollama" rows={3} maxLength={4000} disabled={saving} value={draft.translation_ollama_prompt ?? ""}
+                onChange={(e) => set("translation_ollama_prompt", e.target.value)} />
+            </Field>
+            <p className="muted">Giữ {"{source}"} và {"{target}"} trong prompt. App gửi từng đoạn ngắn và dùng vài lượt dịch gần nhất để giữ nhất quán thuật ngữ.</p>
+          </>}
           {draft.translation_engine === "google_web" && <p className="muted">
             Không cần API key. App tự mở hoặc dùng lại tab Google Translate trong Chrome 9222,
             nối chữ mới vào cuối ô nguồn và đồng bộ trực tiếp ô dịch về app. Khi Google sửa câu,
