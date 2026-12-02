@@ -14,7 +14,7 @@ const stamp = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-di
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
 const powerLabel = power => ["Giữ nguyên", "Instant", "Medium", "High"][(power ?? -1) + 1];
 
-export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, llmProvider, openSettings, onBranch, advancedSettings }) {
+export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, providerSettingsReady = true, llmProvider, openSettings, onBranch, advancedSettings }) {
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -146,7 +146,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         }
       })}>{active ? <Square size={16} /> : <Play size={16} />}{active ? "Stop" : "Start"}</button>
     </div>
-    {!chatgptAllowed && (apiProvider
+    {providerSettingsReady && !chatgptAllowed && (apiProvider
       ? <p className="alert">Lưu {apiProvider.credentials} trong Settings để dùng Chat realtime.</p>
       : <SignedOutNotice openSettings={openSettings} />)}
     {!popup && <details className="chat-settings">

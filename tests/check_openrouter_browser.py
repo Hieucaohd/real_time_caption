@@ -108,6 +108,24 @@ def check_provider(provider):
             nav.get_by_role('button', name='Summary', exact=True).click()
             expect(page.get_by_role('button', name='Summarize', exact=True)).to_be_enabled()
             expect(page.get_by_label('summary ChatGPT tab', exact=True)).to_have_count(0)
+            if ollama:
+                detail_path = f'**/api/conversations/{fixture.cid}'
+
+                def legacy_detail(route):
+                    response = route.fetch()
+                    data = response.json()
+                    data.pop('llm_tab_targets')
+                    data.pop('llm_tab_overrides')
+                    route.fulfill(response=response, json=data)
+
+                page.route(detail_path, legacy_detail)
+                outdated = page.get_by_text('Backend đang chạy bản cũ.', exact=False)
+                expect(outdated).to_be_visible()
+                expect(page.get_by_text('Lưu Base URL và tên model Ollama LAN trong Settings để gửi câu hỏi.', exact=True)).to_have_count(0)
+                expect(page.get_by_role('button', name='Summarize', exact=True)).to_be_disabled()
+                page.unroute(detail_path, legacy_detail)
+                expect(outdated).to_have_count(0)
+                expect(page.get_by_role('button', name='Summarize', exact=True)).to_be_enabled()
             nav.get_by_role('button', name='New words', exact=True).click()
             page.locator('.vocab-input textarea').fill('hello')
             expect(page.get_by_role('button', name='Translate words', exact=True)).to_be_enabled()

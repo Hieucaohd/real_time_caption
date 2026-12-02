@@ -187,7 +187,8 @@ function App() {
     localStorage.getItem("rtc-conversation") || "",
   );
   const conversationReady = !!cid && detail?.conversation?.id === cid;
-  const llmPreferences = conversationReady ? detail : null;
+  const llmPreferences = conversationReady && detail.llm_tab_targets ? detail : null;
+  const llmBackendOutdated = conversationReady && !llmPreferences;
   const targetFor = key => llmPreferences?.llm_tab_targets?.[key] || (cid && llmTabs.has(key)
     ? { ...globalTarget, allowed: false } : globalTarget);
   const tabLocked = key => globalProviderLocked && llmTabs.has(key) && !llmPreferences?.llm_tab_overrides?.[key];
@@ -267,7 +268,7 @@ function App() {
   const needsLLMSetup = globalProvider
     ? settings[`${settings.llm_provider}_setup_complete`] === false
     : needsChatGPTProfile;
-  const canCheckChatTab = !!boot && conversationReady && !needsChatGPTProfile && chatgptAllowed && targetFor("chat").provider === "chatgpt";
+  const canCheckChatTab = !!boot && !!llmPreferences && !needsChatGPTProfile && chatgptAllowed && targetFor("chat").provider === "chatgpt";
   const attachmentsAllowed = !apiProvider && chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
@@ -1106,19 +1107,22 @@ function App() {
             <button onClick={() => setChatTabWarning("")} aria-label="Đóng thông báo tab ChatGPT"><X size={16} /></button>
           </div>
         )}
-        {globalProviderLocked && !needsLLMSetup && !llmTabs.has(tab) && <>
+        {llmBackendOutdated && (llmTabs.has(tab) || globalProviderLocked) && <div className="alert" role="status">
+          Backend đang chạy bản cũ. Hãy khởi động lại backend để dùng cấu hình AI theo cuộc hội thoại.
+        </div>}
+        {globalProviderLocked && !llmBackendOutdated && !needsLLMSetup && !llmTabs.has(tab) && <>
           <div className="alert" role="status">
             Các tab dùng Settings chung đang khóa. Lưu {globalProvider.credentials} để mở lại.
             <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
           </div>
-          {conversationReady && <LLMTabSettings key={cid} tabs={llmTabChoices} settings={settings} preferences={llmPreferences}
+          {llmPreferences && <LLMTabSettings key={cid} tabs={llmTabChoices} settings={settings} preferences={llmPreferences}
             save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
         </>}
-        {apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" && <div className="alert" role="status">
+        {llmPreferences && apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" && <div className="alert" role="status">
           Lưu {apiProvider.credentials} trong Settings để gửi câu hỏi.
           <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
         </div>}
-        {!apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" &&
+        {llmPreferences && !apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" &&
           <SignedOutNotice openSettings={() => setSettingsOpen(true)} />}
         {busyJob?.kind === "research" && tab !== "research" && (
           <div className="research-notice">
@@ -1156,7 +1160,7 @@ function App() {
           />
         ) : (
           <div className="workspace">
-            {conversationReady && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings key={`${cid}:${tab}`} tab={tab} tabs={llmTabChoices}
+            {llmPreferences && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings key={`${cid}:${tab}`} tab={tab} tabs={llmTabChoices}
               settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
             {tab === "research" && (
               <ResearchTab
@@ -1246,8 +1250,8 @@ function App() {
               </>
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
-              chatgptEnabled={llmAllowed} llmProvider={target.provider} openSettings={() => setSettingsOpen(true)}
-              advancedSettings={locked => conversationReady && <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
+              chatgptEnabled={llmAllowed} providerSettingsReady={!!llmPreferences} llmProvider={target.provider} openSettings={() => setSettingsOpen(true)}
+              advancedSettings={locked => llmPreferences && <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
                 settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
               onBranch={async eventId => {
                 const node = await post(`/conversations/${cid}/research/import-realtime/${eventId}`);
