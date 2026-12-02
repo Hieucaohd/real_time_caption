@@ -2,13 +2,6 @@
   "schema_version": 1,
   "settings": {
     "llm_provider": "chatgpt",
-    "llm_tab_overrides": {
-      "chat": null,
-      "research": null,
-      "summary": null,
-      "vocab": null,
-      "realtime": null
-    },
     "openrouter_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "cloudflare_account_id": "",
     "cloudflare_model": "@cf/google/gemma-4-26b-a4b-it",

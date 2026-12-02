@@ -87,7 +87,6 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 | Cấu hình LLM | Mặc định | Ý nghĩa |
 | --- | --- | --- |
 | `settings.llm_provider` | `"chatgpt"` | Nhà cung cấp chung trên web. `chatgpt` gửi qua tab Chrome. `openrouter`, `cloudflare`, `groq` và `ollama` gửi văn bản qua API. |
-| `settings.llm_tab_overrides` | `{}` sau khi đọc các giá trị `null` | Cấu hình ban đầu của `chat`, `research`, `summary`, `vocab`, `realtime`. Mỗi tab nhận `null` để dùng Settings chung hoặc một object có `provider` và `model`. `model` rỗng hoặc được bỏ qua sẽ dùng model chung của nhà cung cấp đã chọn. |
 | `settings.openrouter_model` | `"nvidia/nemotron-3-ultra-550b-a55b:free"` | ID mô hình khi dùng OpenRouter. Người dùng có thể đổi trong Settings. |
 | `settings.cloudflare_account_id` | `""` | Account ID Cloudflare, rỗng hoặc gồm 32 ký tự thập lục phân. Chỉ điền trước khi build nếu bản phát hành dùng cùng tài khoản. |
 | `settings.cloudflare_model` | `"@cf/google/gemma-4-26b-a4b-it"` | Model Cloudflare Workers AI mặc định. Người dùng có thể chọn model khác trong Settings. |
@@ -99,7 +98,7 @@ Khi dùng Ollama LAN, app chia prompt dài thành nhiều lượt, giữ ghi ch�
 
 Trong Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime, mở **Cài đặt nâng cao** để chọn nhà cung cấp và model riêng cho tab. Lựa chọn lưu trên thiết bị và áp dụng cho các cuộc hội thoại trong tab đó. **Dùng Settings chung** khôi phục nhà cung cấp và model chung. Khóa API, Account ID, Base URL và trạng thái đăng nhập được quản lý trong Settings.
 
-Ví dụ đặt Summary dùng Ollama với model chung, điền `"summary": {"provider": "ollama", "model": ""}` trong `settings.llm_tab_overrides`. Khóa API OpenRouter, Cloudflare và Groq được lưu trên từng thiết bị. App dùng trạng thái đăng nhập ChatGPT đã kiểm tra trên Chrome.
+Cấu hình nhà cung cấp và model trong **Cài đặt nâng cao** của mỗi tab được lưu theo cuộc hội thoại trong SQLite. Cuộc hội thoại mới dùng Settings chung. Các cấu hình theo tab lưu chung trong phiên bản cũ thiếu thông tin để xác định cuộc hội thoại nên cần chọn lại ở cuộc hội thoại tương ứng. Khóa API OpenRouter, Cloudflare và Groq được lưu trên từng thiết bị. App dùng trạng thái đăng nhập ChatGPT đã kiểm tra trên Chrome.
 
 Tên mẫu prompt là tên file **không có đuôi `.txt`**, ví dụ `"v1 - default"`. `""` chọn mẫu mới nhất. Nếu tên đã chọn không tồn tại, cơ chế tìm mẫu hiện tại cũng quay về mẫu mới nhất; nếu thư mục không có mẫu thì yêu cầu không gửi được.
 

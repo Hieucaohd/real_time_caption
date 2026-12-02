@@ -82,7 +82,6 @@ def ollama_base_url(value):
 @dataclass
 class Settings:
     llm_provider: str = field(default_factory=lambda: defaults.get('settings', 'llm_provider'))
-    llm_tab_overrides: dict = field(default_factory=lambda: defaults.get('settings', 'llm_tab_overrides'))
     openrouter_model: str = field(default_factory=lambda: defaults.get('settings', 'openrouter_model'))
     openrouter_api_key: str = field(default='', repr=False)
     openrouter_setup_complete: bool = False
@@ -194,10 +193,6 @@ class Settings:
         model = getattr(self, f'{self.llm_provider}_model') if self.llm_provider in API_PROVIDERS else ''
         return {'provider': self.llm_provider, 'model': model}
 
-    def for_llm_tab(self, tab):
-        override = self.llm_tab_overrides.get(tab)
-        return self.for_llm_target(override) if override else self
-
     def for_llm_target(self, target):
         provider, model = target['provider'], target.get('model', '')
         if provider not in ('chatgpt', *API_PROVIDERS):
@@ -248,13 +243,6 @@ class Settings:
         provider = data.get('llm_provider')
         if isinstance(provider, str) and provider in API_PROVIDERS:
             data.setdefault(f'{provider}_setup_complete', True)
-        overrides = data.get('llm_tab_overrides')
-        if isinstance(overrides, dict):
-            data['llm_tab_overrides'] = {tab: value for tab, value in overrides.items()
-                if tab in LLM_TABS and isinstance(value, dict) and value.get('provider') in ('chatgpt', *API_PROVIDERS)
-                and isinstance(value.get('model', ''), str)}
-        else:
-            data.pop('llm_tab_overrides', None)
         known = {f.name for f in fields(cls)}
         result = cls(**{k: v for k, v in data.items() if k in known})
         result._baseline = asdict(result)

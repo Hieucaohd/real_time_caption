@@ -32,7 +32,7 @@ class Research:
             parent = self.store.get(cid, pid)
             if parent['status'] != 'done':
                 raise ValueError('Wait for the parent answer before creating its children.')
-            settings = Settings.load().for_llm_tab('research')
+            settings = self.service.llm_settings(cid, 'research')
             settings.require_llm()
             target = settings.llm_target()
             api_provider = target['provider'] != 'chatgpt'
@@ -174,7 +174,7 @@ class Research:
                 raise ValueError('Only failed, cancelled or interrupted branches can be retried.')
             config = node['config']
             target = config.get('llm', {'provider': 'chatgpt', 'model': ''})
-            Settings.load().for_llm_tab('research').require_llm(target)
+            self.service.llm_settings(cid, 'research').require_llm(target)
             if selected_tab and target['provider'] == 'chatgpt':
                 config['selected_tab'] = selected_tab
             return self.store.update(cid, nid, status='queued', detail='', partial='', config=config)

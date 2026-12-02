@@ -139,6 +139,13 @@ class ConversationStore:
                     path TEXT NOT NULL,
                     PRIMARY KEY(message_id, position)
                 );
+                CREATE TABLE IF NOT EXISTS conversation_llm_tabs (
+                    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                    tab TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    PRIMARY KEY(conversation_id, tab)
+                );
                 CREATE TABLE IF NOT EXISTS web_preferences (
                     id INTEGER PRIMARY KEY CHECK (id = 1),
                     theme TEXT NOT NULL CHECK (theme IN ('light', 'dark'))
@@ -214,6 +221,21 @@ class ConversationStore:
                                 (collection_id, conversation_id))
             if not result.rowcount:
                 raise KeyError(conversation_id)
+
+    def llm_tab_overrides(self, conversation_id: str) -> dict:
+        with self._connect() as db:
+            rows = db.execute('SELECT tab, provider, model FROM conversation_llm_tabs WHERE conversation_id=?',
+                              (conversation_id,)).fetchall()
+        return {row['tab']: {'provider': row['provider'], 'model': row['model']} for row in rows}
+
+    def save_llm_tab(self, conversation_id: str, tab: str, override: dict | None) -> None:
+        with self._connect() as db:
+            if override is None:
+                db.execute('DELETE FROM conversation_llm_tabs WHERE conversation_id=? AND tab=?', (conversation_id, tab))
+            else:
+                db.execute('''INSERT INTO conversation_llm_tabs(conversation_id, tab, provider, model) VALUES (?,?,?,?)
+                    ON CONFLICT(conversation_id, tab) DO UPDATE SET provider=excluded.provider, model=excluded.model''',
+                    (conversation_id, tab, override['provider'], override['model']))
 
     def create(self, source: str, title: str | None = None, created_at: datetime | None = None,
                *, initialize: Callable[[sqlite3.Connection, str], None] | None = None) -> Conversation:

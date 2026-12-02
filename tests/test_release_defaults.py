@@ -56,7 +56,7 @@ class ReleaseDefaultsTests(unittest.TestCase):
         self.assertFalse(current.vocab_new_chat)
         self.assertFalse(current.vocab_save_voca)
 
-    def test_release_tab_provider_settings_apply_and_can_be_reset_to_general_settings(self):
+    def test_legacy_global_tab_overrides_are_not_applied_to_conversations(self):
         self.document['settings'].update(llm_provider='chatgpt',
             ollama_base_url='http://ollama.test:11434', cloudflare_account_id='a' * 32,
             llm_tab_overrides={'chat': None, 'summary': {'provider': 'ollama', 'model': 'custom:4b'},
@@ -66,24 +66,21 @@ class ReleaseDefaultsTests(unittest.TestCase):
         public = self.client.get('/api/bootstrap').json()['settings']
         self.assertEqual(public['ollama_base_url'], 'http://ollama.test:11434/v1')
         self.assertEqual(public['cloudflare_account_id'], 'a' * 32)
-        self.assertEqual(public['llm_tab_targets']['summary'], {'provider': 'ollama', 'model': 'custom:4b', 'allowed': True})
-        self.assertEqual(public['llm_tab_targets']['vocab']['model'], public['cloudflare_model'])
-        self.assertFalse(public['llm_tab_targets']['vocab']['allowed'])
-        self.assertEqual(public['llm_tab_targets']['chat']['provider'], 'chatgpt')
-        response = self.client.put('/api/settings/llm-tabs/summary', headers=self.headers, json={'provider': ''})
-        self.assertEqual(response.status_code, 200, response.text)
-        saved = settings.Settings.load()
-        self.assertEqual(saved.for_llm_tab('summary').llm_provider, 'chatgpt')
-        self.assertEqual(saved.for_llm_tab('vocab').llm_provider, 'cloudflare')
+        saved = json.loads(settings.SETTINGS_PATH.read_text(encoding='utf-8')) if settings.SETTINGS_PATH.exists() else {}
+        saved['llm_tab_overrides'] = {'summary': {'provider': 'ollama', 'model': 'custom:4b'}}
+        settings.SETTINGS_PATH.write_text(json.dumps(saved), encoding='utf-8')
+        detail = self.client.get(f'/api/conversations/{self.cid}').json()
+        self.assertEqual(detail['llm_tab_overrides'], {})
+        self.assertEqual(detail['llm_tab_targets']['summary']['provider'], 'chatgpt')
+        self.assertEqual(detail['llm_tab_targets']['vocab']['provider'], 'chatgpt')
 
     def test_legacy_config_without_the_added_fields_still_loads(self):
-        for key in ('llm_tab_overrides', 'ollama_base_url', 'cloudflare_account_id', 'transcript_export_max_lines'):
+        for key in ('ollama_base_url', 'cloudflare_account_id', 'transcript_export_max_lines'):
             del self.document['settings'][key]
         del self.document['research']['batch_questions']
         for key in ('research_show_hidden', 'research_view'):
             del self.document['web'][key]
         self.write()
-        self.assertEqual(defaults.get('settings', 'llm_tab_overrides'), {})
         self.assertEqual(defaults.get('settings', 'transcript_export_max_lines'), 0)
         self.assertFalse(defaults.get('research', 'batch_questions'))
         self.assertEqual(defaults.get('web', 'research_view'), 'split')
@@ -184,8 +181,6 @@ class ReleaseDefaultsTests(unittest.TestCase):
                                     ('settings','ollama_base_url','file:///C:/example'),
                                     ('settings','cloudflare_account_id','bad-id'),
                                     ('settings','transcript_export_max_lines',-1),
-                                    ('settings','llm_tab_overrides',{'chat': {'provider': 'ollama', 'model': 'invalid name'}}),
-                                    ('settings','llm_tab_overrides',{'translation': None}),
                                     ('web','theme','blue')]:
             with self.subTest(section=section, key=key):
                 data = json.loads(json.dumps(self.document))

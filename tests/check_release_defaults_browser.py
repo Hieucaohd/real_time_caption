@@ -17,11 +17,11 @@ def main():
     fixture = ReleaseDefaultsTests()
     fixture.setUp()
     fixture.document['web'].update(initial_tab='realtime', theme='dark', research_show_hidden=True, research_view='answer')
-    fixture.document['settings'].update(transcript_export_max_lines=42, ollama_base_url='http://ollama.test:11434',
-                                       llm_tab_overrides={'research': {'provider': 'ollama'}})
+    fixture.document['settings'].update(transcript_export_max_lines=42, ollama_base_url='http://ollama.test:11434')
+    fixture.service.store.save_llm_tab(fixture.cid, 'research', {'provider': 'ollama', 'model': ''})
     fixture.document['research']['batch_questions'] = True
     saved = json.loads(settings.SETTINGS_PATH.read_text(encoding='utf-8'))
-    for key in ('transcript_export_max_lines', 'ollama_base_url', 'llm_tab_overrides'):
+    for key in ('transcript_export_max_lines', 'ollama_base_url'):
         saved.pop(key, None)
     settings.SETTINGS_PATH.write_text(json.dumps(saved), encoding='utf-8')
     mid = fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'A research answer')

@@ -88,11 +88,13 @@ class ConversationArchiveTests(unittest.TestCase):
 
     def test_roundtrip_to_second_device_preserves_all_conversation_data(self):
         self.store.set_voca_collection(self.cid, 'lesson-collection')
+        self.store.save_llm_tab(self.cid, 'summary', {'provider': 'ollama', 'model': 'study:4b'})
         self.service.translations.save_languages(self.cid, 'zh', 'vi')
         google_config = Config(engine='google_web')
         self.service.translations.append_google(self.cid, google_config, 'Second part', 'Live translation',
                                                'capture-session', self.lines[0]['origin'])
         other = self.store.create('Other', 'Unrelated private conversation')
+        self.store.save_llm_tab(other.id, 'chat', {'provider': 'ollama', 'model': 'private:4b'})
         (other.folder / 'private.txt').write_text('Do not export', encoding='utf-8')
         package = self.exported()
         with zipfile.ZipFile(BytesIO(package)) as archive:
@@ -100,6 +102,7 @@ class ConversationArchiveTests(unittest.TestCase):
             self.assertNotIn('private.txt', '\n'.join(archive.namelist()))
             self.assertNotIn('Do not export', json.dumps(manifest))
             self.assertNotIn('research_preferences', manifest)
+            self.assertEqual([row['model'] for row in manifest['conversation_llm_tabs']], ['study:4b'])
             for node in manifest['research_nodes']:
                 self.assertNotIn(str(self.root), node['request'])
         original_nodes = {node['id'] for node in self.research.list(self.cid)}
@@ -113,6 +116,7 @@ class ConversationArchiveTests(unittest.TestCase):
             self.assertEqual(imported.status, 'paused')
             self.assertEqual(imported.created_at, self.conv.created_at)
             self.assertEqual(imported.voca_collection_id, 'lesson-collection')
+            self.assertEqual(target.llm_tab_overrides(imported.id), self.store.llm_tab_overrides(self.cid))
             self.assertEqual(translations.language_pair(imported.id), ('zh', 'vi'))
             for name in ('transcript.txt','transcript-0002.txt','summaries.md','attachments/ảnh.png'):
                 self.assertEqual((imported.folder / name).read_bytes(), (self.folder / self.conv.folder_name / name).read_bytes())

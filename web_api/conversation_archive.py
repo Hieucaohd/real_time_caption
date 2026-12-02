@@ -14,6 +14,7 @@ import uuid
 import zipfile
 
 from caption import conversations
+from caption.settings import LLM_TABS, llm_tab_override
 from caption.shared_access import capture_lock, ProcessLock
 from caption.translation import LANGUAGES
 from .research_routes import StoredBranchConfig, GraphLayoutPatch, ReadingMark
@@ -26,7 +27,7 @@ MAX_MANIFEST = 32 * 1024 * 1024
 MAX_FILES = 10000
 TABLES = ('chat_messages', 'chat_attachments', 'research_nodes', 'research_node_assets',
           'research_graph_layouts', 'translation_lines', 'line_translations', 'realtime_translations',
-          'realtime_chat_settings', 'realtime_chat_events', 'translation_languages')
+          'realtime_chat_settings', 'realtime_chat_events', 'translation_languages', 'conversation_llm_tabs')
 
 
 def safe_name(name):
@@ -78,6 +79,8 @@ def export_conversation(service, cid, destination):
             'files': {}}
         if 'translation_languages' in tables and (languages := rows('SELECT * FROM translation_languages WHERE conversation_id=?')):
             data['translation_languages'] = languages
+        if overrides := rows('SELECT * FROM conversation_llm_tabs WHERE conversation_id=? ORDER BY tab'):
+            data['conversation_llm_tabs'] = overrides
         total = 0
         with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
             def write(name, source):
@@ -191,6 +194,7 @@ def _unpack(archive, stage):
     data.setdefault('realtime_chat_settings', [])
     data.setdefault('realtime_chat_events', [])
     data.setdefault('translation_languages', [])
+    data.setdefault('conversation_llm_tabs', [])
     if set(data) != {'format', 'version', 'conversation', 'files', *TABLES}:
         raise ValueError('Cấu trúc gói hội thoại không hợp lệ.')
     if not isinstance(data['files'], dict) or set(data['files']) != set(infos) - {'manifest.json'}:
@@ -254,6 +258,14 @@ def _restore(store, data, stage, final, publication):
     with store._connect() as db:
         db.execute('BEGIN IMMEDIATE')
         _insert(db, 'conversations', conv)
+        tabs = set()
+        for item in data['conversation_llm_tabs']:
+            tab, provider, model = item.get('tab'), item.get('provider'), item.get('model')
+            if (tab not in LLM_TABS or tab in tabs or not isinstance(provider, str) or not isinstance(model, str)
+                    or set(item) != {'conversation_id', 'tab', 'provider', 'model'}):
+                raise ValueError('Cấu hình AI của tab trong gói hội thoại không hợp lệ.')
+            tabs.add(tab)
+            _insert(db, 'conversation_llm_tabs', {'conversation_id': cid, 'tab': tab, **llm_tab_override(provider, model)})
         for item in data['translation_languages']:
             source, target = item.get('source'), item.get('target')
             if (not isinstance(source, str) or not isinstance(target, str)

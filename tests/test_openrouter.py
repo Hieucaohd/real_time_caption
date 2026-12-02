@@ -184,13 +184,22 @@ class OpenRouterTests(TextProviderCases, unittest.TestCase):
         settings.chatgpt_login_status = 'signed_in'
         settings.save()
         base = f'/api/conversations/{self.cid}'
-        override_path = '/api/settings/llm-tabs/'
+        override_path = base + '/llm-tabs/'
         for tab in ('summary', 'vocab', 'research', 'realtime'):
             selected = self.client.put(override_path + tab, headers=self.headers,
                 json={'provider': 'openrouter', 'model': f'test/{tab}:free'})
             self.assertEqual(selected.status_code, 200, selected.text)
-            self.assertEqual(selected.json()['llm_provider'], 'chatgpt')
+            self.assertEqual(selected.json()['llm_tab_targets']['chat']['provider'], 'chatgpt')
             self.assertNotIn('dummy-key', selected.text)
+        other = self.post('/api/conversations', {'title': 'Other lesson'}).json()['id']
+        other_base = f'/api/conversations/{other}'
+        detail = self.client.get(other_base).json()
+        self.assertEqual(detail['llm_tab_overrides'], {})
+        self.assertEqual(detail['llm_tab_targets']['summary']['provider'], 'chatgpt')
+        self.assertEqual(Settings.load().llm_provider, 'chatgpt')
+        other_chat = self.client.put(other_base + '/llm-tabs/chat', headers=self.headers,
+                                     json={'provider': 'openrouter'})
+        self.assertEqual(other_chat.json()['llm_tab_targets']['chat']['model'], self.model)
         transcript = self.service.conversation(self.cid).folder / 'transcript.txt'
         transcript.write_text('[2026-01-01 00:00:00] Transcript to route.\n', encoding='utf-8')
         path = base + '/files'
@@ -225,10 +234,21 @@ class OpenRouterTests(TextProviderCases, unittest.TestCase):
             self.assertEqual(started.json()['llm_model'], 'test/realtime:free')
             locked = self.client.put(override_path + 'realtime', headers=self.headers, json={'provider': ''})
             self.assertEqual(locked.status_code, 409, locked.text)
+            unrelated = self.client.put(other_base + '/llm-tabs/realtime', headers=self.headers,
+                                        json={'provider': 'openrouter', 'model': 'test/other:free'})
+            self.assertEqual(unrelated.status_code, 200, unrelated.text)
+            self.assertEqual(self.client.get(base + '/realtime-chat').json()['llm_model'], 'test/realtime:free')
+            changed = self.client.patch('/api/settings', headers=self.headers, json={'openrouter_model': 'test/changed:free'})
+            self.assertEqual(changed.status_code, 200, changed.text)
+            self.assertTrue(self.client.get(base + '/realtime-chat').json()['running'])
+            job = self.post(other_base + '/jobs', {'kind': 'chat', 'message': 'API question'})
+            self.assertEqual(job.status_code, 200, job.text)
+            self.assertEqual(self.wait_job(job.json()['id'])['status'], 'done')
+            browser.assert_called_once()
             self.until(lambda: calls.count('test/realtime:free') >= 2)
             self.post(base + '/realtime-chat/stop')
 
-        self.assertEqual(set(calls), {f'test/{tab}:free' for tab in ('summary', 'vocab', 'research', 'realtime')})
+        self.assertEqual(set(calls), {f'test/{tab}:free' for tab in ('summary', 'vocab', 'research', 'realtime', 'changed')})
         invalid = self.client.put(override_path + 'summary', headers=self.headers,
                                   json={'provider': 'ollama', 'model': 'new line\n'})
         # Check both validation and restoring the inherited provider.
@@ -236,7 +256,8 @@ class OpenRouterTests(TextProviderCases, unittest.TestCase):
         inherited = self.client.put(override_path + 'summary', headers=self.headers, json={'provider': ''})
         self.assertEqual(inherited.status_code, 200, inherited.text)
         self.assertEqual(inherited.json()['llm_tab_targets']['summary']['provider'], 'chatgpt')
-        self.assertNotIn('summary', Settings.load().llm_tab_overrides)
+        self.assertNotIn('summary', self.client.get(base).json()['llm_tab_overrides'])
+        self.assertEqual(self.client.get(other_base).json()['llm_tab_targets']['realtime']['model'], 'test/other:free')
 
 
 class CloudflareTests(TextProviderCases, unittest.TestCase):

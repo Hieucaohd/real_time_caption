@@ -9,7 +9,7 @@ import sys
 import tempfile
 import uuid
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal, get_type_hints
 from urllib.parse import urlparse
@@ -46,7 +46,7 @@ DIST = ROOT / 'web' / 'dist'
 SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbid', strict=True),
     web_theme=(Literal['light', 'dark'] | None, None),
     **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
-       if name not in ('llm_tab_overrides', 'chatgpt_login_status', 'openrouter_setup_complete',
+       if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
                        'cloudflare_setup_complete', 'groq_setup_complete', 'ollama_setup_complete')})
 
 
@@ -62,10 +62,16 @@ def public_settings(settings, store):
         key = f'{provider}_api_key'
         if key in values:
             values[f'{provider}_key_saved'] = bool(values.pop(key).strip())
-    scoped = {tab: settings.for_llm_tab(tab) for tab in LLM_TABS}
     return {**values, 'llm_allowed': settings.llm_allowed, 'web_theme': store.web_theme(),
-            'llm_tab_targets': {tab: {**config.llm_target(), 'allowed': config.llm_allowed} for tab, config in scoped.items()},
             'api_model_choices': API_MODEL_CHOICES}
+
+
+def conversation_llm_settings(cid, store):
+    settings = Settings.load()
+    overrides = store.llm_tab_overrides(cid)
+    scoped = {tab: settings.for_llm_target(overrides[tab]) if tab in overrides else settings for tab in LLM_TABS}
+    return {'llm_tab_overrides': overrides,
+            'llm_tab_targets': {tab: {**config.llm_target(), 'allowed': config.llm_allowed} for tab, config in scoped.items()}}
 
 
 class ConversationInput(BaseModel):
@@ -233,7 +239,8 @@ def create_app(service=None):
         lines = s.translations.lines(cid, config)
         return {'conversation': asdict(s.conversation(cid)), 'transcript': transcript.read_text(),
                 'messages': messages, 'lines': lines, 'translation_languages': {'source': config.source, 'target': config.target},
-                'translation_reading': s.translations.reading(cid, config, lines=lines)}
+                'translation_reading': s.translations.reading(cid, config, lines=lines),
+                **conversation_llm_settings(cid, s.store)}
 
     @app.put('/api/conversations/{cid}/translation-languages')
     def save_translation_languages(cid: str, body: TranslationLanguages, request: Request):
@@ -331,7 +338,7 @@ def create_app(service=None):
     @app.post('/api/conversations/{cid}/files')
     async def upload(cid: str, request: Request, file: UploadFile, ai_tab: Literal['chat', 'research', 'summary', 'vocab', 'realtime'] = 'chat'):
         try:
-            Settings.load().for_llm_tab(ai_tab).require_llm_attachments()
+            svc(request).llm_settings(cid, ai_tab).require_llm_attachments()
         except ValueError:
             await file.close()
             raise
@@ -356,7 +363,7 @@ def create_app(service=None):
 
     @app.post('/api/conversations/{cid}/screenshot')
     def screenshot(cid: str, request: Request, ai_tab: Literal['chat', 'research', 'summary', 'vocab', 'realtime'] = 'chat'):
-        Settings.load().for_llm_tab(ai_tab).require_llm_attachments()
+        svc(request).llm_settings(cid, ai_tab).require_llm_attachments()
         from PIL import ImageGrab
         from caption.screenshot import save
         path = save(ImageGrab.grab(), svc(request).conversation(cid).screenshots_dir)
@@ -367,29 +374,23 @@ def create_app(service=None):
         with svc(request).lock:
             return save_settings(body.model_dump(exclude_none=True), request)
 
-    @app.put('/api/settings/llm-tabs/{tab}')
-    def llm_tab_settings(tab: str, body: LLMTabInput, request: Request):
-        if tab not in LLM_TABS or body.provider not in ('', 'chatgpt', *API_PROVIDERS):
+    @app.put('/api/conversations/{cid}/llm-tabs/{tab}')
+    def llm_tab_settings(cid: str, tab: str, body: LLMTabInput, request: Request):
+        if tab not in LLM_TABS:
             raise ValueError('Cấu hình AI cho tab không hợp lệ.')
+        override = llm_tab_override(body.provider, body.model) if body.provider else None
         service = svc(request)
         realtime = service.realtime_chat
         with service.lock, realtime.lock:
-            if tab == 'realtime' and realtime.provider_locked():
+            service.conversation(cid)
+            if tab == 'realtime' and realtime.settings_locked(cid):
                 raise BusyError('Bấm Stop và chờ Chat realtime dừng trước khi đổi cấu hình AI.')
-            current = Settings.load()
-            if body.provider:
-                current.llm_tab_overrides[tab] = llm_tab_override(body.provider, body.model)
-            else:
-                current.llm_tab_overrides.pop(tab, None)
-            current.save()
-            saved = Settings.load()
-            if saved.llm_tab_overrides != current.llm_tab_overrides:
-                raise ValueError('Không lưu được cấu hình AI cho tab. Hãy thử lại.')
-            return public_settings(saved, service.store)
+            service.store.save_llm_tab(cid, tab, override)
+            return conversation_llm_settings(cid, service.store)
 
     def save_settings(values, request):
         current = Settings.load()
-        previous_target = current.for_llm_tab('realtime').llm_target()
+        previous = replace(current)
         credential_changes = set()
         previous_google_model = current.translation_google_web_model
         if 'chatgpt_plan' in values and values['chatgpt_plan'] not in CHATGPT_PLANS:
@@ -452,9 +453,7 @@ def create_app(service=None):
         if values.get('llm_provider') in API_PROVIDERS:
             setattr(current, f'{current.llm_provider}_setup_complete', True)
         current.save()
-        realtime_target = current.for_llm_tab('realtime').llm_target()
-        if previous_target != realtime_target or realtime_target['provider'] in credential_changes:
-            svc(request).realtime_chat.stop()
+        svc(request).realtime_chat.stop_for_llm_change(previous, current, credential_changes)
         if 'chatgpt_login_status' in values and not current.chatgpt_allowed:
             svc(request).stop_chatgpt()
         if 'web_capture_source' in values and not svc(request).capture['active']:

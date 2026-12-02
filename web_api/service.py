@@ -382,10 +382,15 @@ class Service:
         submitted = sum(bool(self.worker.submit_batch(lines[i:i+count], config, force=force)) for i in range(0, len(lines), count))
         return {'batches': submitted, 'lines': len(lines)}
 
+    def llm_settings(self, cid, tab, settings=None):
+        settings = settings if settings is not None else Settings.load()
+        override = self.store.llm_tab_overrides(cid).get(tab)
+        return settings.for_llm_target(override) if override else settings
+
     def create_job(self, cid, kind, payload):
         with self.lock:
             if kind in CHATGPT_JOB_KINDS:
-                settings = Settings.load().for_llm_tab(kind)
+                settings = self.llm_settings(cid, kind)
                 target = payload.get('_llm') or settings.llm_target()
                 settings.require_llm(target)
                 if payload.get('files'):
@@ -507,8 +512,8 @@ class Service:
 
     def stop_chatgpt(self):
         with self.lock:
-            if Settings.load().for_llm_tab('realtime').llm_provider == 'chatgpt':
-                self.realtime_chat.stop()
+            settings = Settings.load()
+            self.realtime_chat.stop_for_llm_change(settings, settings, {'chatgpt'})
             for jid, job in self.jobs.items():
                 if (job.get('llm_provider') == 'chatgpt' and job['kind'] in CHATGPT_JOB_KINDS
                         and job['status'] in ('working', 'queued')):

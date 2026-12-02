@@ -194,8 +194,8 @@ def node(cid: str, nid: str, request: Request):
 def capture_answer(cid: str, nid: str, request: Request):
     from .screen import capture_research_answer
 
-    Settings.load().for_llm_tab('research').require_llm_attachments()
     manager = research(request, cid)
+    manager.service.llm_settings(cid, 'research').require_llm_attachments()
     node = manager.store.get(cid, nid)
     if node['status'] != 'done' or not node['answer'].strip():
         raise ValueError('Chờ node cha trả lời xong trước khi chụp ảnh.')

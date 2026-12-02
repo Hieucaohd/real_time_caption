@@ -28,7 +28,7 @@ def validate(data):
     # Imported lazily: Settings factories call us only after the class exists.
     from .settings import (API_MODEL_CHOICES, API_PROVIDERS, CHATGPT_LOGIN_STATUSES, CHATGPT_PLANS, CLOUDFLARE_ACCOUNT_ID,
                            DEFAULT_CLOUDFLARE_MODEL, DEFAULT_GROQ_MODEL, DEFAULT_OLLAMA_MODEL,
-                           DEFAULT_OPENROUTER_MODEL, LLM_TABS, OLLAMA_MODEL_PATTERN, Settings, llm_tab_override, ollama_base_url)
+                           DEFAULT_OPENROUTER_MODEL, OLLAMA_MODEL_PATTERN, Settings, ollama_base_url)
     schemas = {
         'settings': {key: value for key, value in get_type_hints(Settings).items()
                      if key not in ('openrouter_api_key', 'openrouter_setup_complete', 'cloudflare_api_key',
@@ -53,6 +53,9 @@ def validate(data):
     if type(data['schema_version']) is not int or data['schema_version'] != 1:
         raise ValueError('defaults.json: schema_version must be 1')
     if isinstance(data['settings'], dict):
+        settings = dict(data['settings'])
+        # Older bundles stored these choices globally. They have no conversation ID.
+        settings.pop('llm_tab_overrides', None)
         data = {**data, 'settings': {'vocab_new_chat': False, 'vocab_save_voca': False,
                                     'overlay_show_translation': False,
                                     'translation_google_web_model': '', 'translation_ollama_prompt': OLLAMA_TRANSLATION_PROMPT,
@@ -60,9 +63,9 @@ def validate(data):
                                     'openrouter_model': DEFAULT_OPENROUTER_MODEL,
                                     'cloudflare_model': DEFAULT_CLOUDFLARE_MODEL, 'groq_model': DEFAULT_GROQ_MODEL,
                                     'ollama_model': DEFAULT_OLLAMA_MODEL,
-                                    'llm_tab_overrides': {}, 'cloudflare_account_id': '', 'ollama_base_url': '',
+                                    'cloudflare_account_id': '', 'ollama_base_url': '',
                                     'transcript_export_max_lines': 0,
-                                    **data['settings']}}
+                                    **settings}}
     if isinstance(data['research'], dict):
         data = {**data, 'research': {'batch_questions': False, **data['research']}}
     if isinstance(data['web'], dict) and isinstance(data['realtime_chat'], dict):
@@ -108,20 +111,7 @@ def validate(data):
         base_url = ollama_base_url(data['settings']['ollama_base_url'])
     except ValueError as exc:
         raise ValueError(f'defaults.json: invalid settings.ollama_base_url. {exc}') from None
-    overrides = {}
-    for tab, override in data['settings']['llm_tab_overrides'].items():
-        if tab not in LLM_TABS:
-            raise ValueError(f'defaults.json: unknown tab settings.llm_tab_overrides.{tab}')
-        if override is None:
-            continue
-        if (not isinstance(override, dict) or set(override) - {'provider', 'model'}
-                or not isinstance(override.get('provider'), str) or not isinstance(override.get('model', ''), str)):
-            raise ValueError(f'defaults.json: invalid settings.llm_tab_overrides.{tab}. Use null or an object with provider and model.')
-        try:
-            overrides[tab] = llm_tab_override(**override)
-        except ValueError as exc:
-            raise ValueError(f'defaults.json: invalid settings.llm_tab_overrides.{tab}. {exc}') from None
-    data['settings'].update(cloudflare_account_id=account_id, ollama_base_url=base_url, llm_tab_overrides=overrides)
+    data['settings'].update(cloudflare_account_id=account_id, ollama_base_url=base_url)
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)
     choice('settings', 'web_capture_source', ('windows', 'chatgpt'))
     choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'ollama', 'gemini', 'vinai'))

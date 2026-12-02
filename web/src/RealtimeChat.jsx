@@ -127,7 +127,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   }
   if (!config) return <div className="rt-loading">{error || "Đang tải Chat realtime…"}</div>;
   return <div className="realtime-chat">
-    {advancedSettings?.(active || busy || !!state.provider_locked)}
+    {advancedSettings?.(active || busy || !!state.settings_locked)}
     <div className="rt-toolbar">
       <strong><MessageSquare size={17} /> Chat realtime</strong>
       <span className="muted">{state.running ? `Đang theo dõi · ${config.interval} giây/lượt` : "Đã dừng"}</span>

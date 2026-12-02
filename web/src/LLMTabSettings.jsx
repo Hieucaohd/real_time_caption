@@ -3,10 +3,10 @@ import { ChevronDown, Save, Settings2 } from "lucide-react";
 import { LLMProviderField } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
 
-export default function LLMTabSettings({ tab, tabs, settings, save, openSettings, locked = false }) {
+export default function LLMTabSettings({ tab, tabs, settings, preferences, save, openSettings, locked = false }) {
   const [selectedTab, setSelectedTab] = useState(tabs[0][0]);
   const scope = tab || selectedTab;
-  const saved = settings.llm_tab_overrides?.[scope] || { provider: "", model: "" };
+  const saved = preferences.llm_tab_overrides?.[scope] || { provider: "", model: "" };
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -14,7 +14,7 @@ export default function LLMTabSettings({ tab, tabs, settings, save, openSettings
   const provider = apiProviderInfo(value.provider);
   const models = settings.api_model_choices?.[value.provider];
   const defaultModel = settings[`${value.provider}_model`];
-  const effective = settings.llm_tab_targets?.[scope];
+  const effective = preferences.llm_tab_targets?.[scope];
   const readOnly = locked || saving;
   const disabled = readOnly || (value.provider === saved.provider && value.model === saved.model);
 
@@ -36,6 +36,7 @@ export default function LLMTabSettings({ tab, tabs, settings, save, openSettings
   return <details className="llm-tab-settings">
     <summary><Settings2 size={14} /><strong>Cài đặt nâng cao</strong><ChevronDown className="settings-chevron" size={15} /></summary>
     <form className="llm-tab-form" onSubmit={submit}>
+      <p className="muted">Cấu hình AI này áp dụng cho tab trong cuộc hội thoại hiện tại.</p>
       <div className="form-grid">
         {!tab && <label className="field"><span>Tab hỏi đáp</span>
           <select value={selectedTab} disabled={saving} onChange={event => {

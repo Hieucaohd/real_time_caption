@@ -179,14 +179,18 @@ function App() {
     model: settings[`${settings.llm_provider}_model`],
     allowed: globalProvider ? (settings.llm_allowed ?? settings[`${settings.llm_provider}_key_saved`]) : chatgptAllowed,
   };
-  const targetFor = key => settings.llm_tab_targets?.[key] || globalTarget;
   const globalProviderLocked = !!globalProvider && !globalTarget.allowed;
-  const tabLocked = key => globalProviderLocked && llmTabs.has(key) && !settings.llm_tab_overrides?.[key];
   const settingsRevision = useRef(0);
   const translationRevision = useRef(0);
+  const llmRevision = useRef(0);
   const [cid, setCid] = useState(
     localStorage.getItem("rtc-conversation") || "",
   );
+  const conversationReady = !!cid && detail?.conversation?.id === cid;
+  const llmPreferences = conversationReady ? detail : null;
+  const targetFor = key => llmPreferences?.llm_tab_targets?.[key] || (cid && llmTabs.has(key)
+    ? { ...globalTarget, allowed: false } : globalTarget);
+  const tabLocked = key => globalProviderLocked && llmTabs.has(key) && !llmPreferences?.llm_tab_overrides?.[key];
   const cidRef = useRef(cid);
   const uiInitialized = useRef(false);
   cidRef.current = cid;
@@ -263,7 +267,7 @@ function App() {
   const needsLLMSetup = globalProvider
     ? settings[`${settings.llm_provider}_setup_complete`] === false
     : needsChatGPTProfile;
-  const canCheckChatTab = !!boot && !!cid && !needsChatGPTProfile && chatgptAllowed && targetFor("chat").provider === "chatgpt";
+  const canCheckChatTab = !!boot && conversationReady && !needsChatGPTProfile && chatgptAllowed && targetFor("chat").provider === "chatgpt";
   const attachmentsAllowed = !apiProvider && chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
@@ -362,8 +366,11 @@ function App() {
     }
     if (selected) {
       const languagesRevision = translationRevision.current;
+      const targetRevision = llmRevision.current;
+      const globalRevision = settingsRevision.current;
       const result = await api("/conversations/" + selected);
-      if (cidRef.current === selected && translationRevision.current === languagesRevision) setDetail(result);
+      if (cidRef.current === selected && translationRevision.current === languagesRevision
+          && llmRevision.current === targetRevision && settingsRevision.current === globalRevision) setDetail(result);
     }
     for (const job of data.jobs) {
       if (job.kind === "chat" && job.status === "error" && job.tab_recovery && !jobSeen.current.has(job.id)) {
@@ -457,10 +464,19 @@ function App() {
     return updated;
   }
   async function saveTabLLM(scope, values) {
-    const updated = await api(`/settings/llm-tabs/${scope}`, { method: "PUT", body: values });
-    settingsRevision.current += 1;
-    setBoot(old => ({ ...old, settings: updated }));
-    setNotice("Đã lưu cấu hình AI cho tab.");
+    const updated = await api(`/conversations/${cid}/llm-tabs/${scope}`, { method: "PUT", body: values });
+    if (cidRef.current === cid) {
+      llmRevision.current += 1;
+      setDetail(old => {
+        if (old?.conversation?.id !== cid) return old;
+        const overrides = { ...old.llm_tab_overrides };
+        if (updated.llm_tab_overrides[scope]) overrides[scope] = updated.llm_tab_overrides[scope];
+        else delete overrides[scope];
+        return { ...old, llm_tab_overrides: overrides,
+          llm_tab_targets: { ...old.llm_tab_targets, [scope]: updated.llm_tab_targets[scope] } };
+      });
+      setNotice("Đã lưu cấu hình AI cho cuộc hội thoại này.");
+    }
   }
   async function scanChatGPTLogin(plan, selectProvider = false) {
     const values = plan ? { chatgpt_plan: plan } : {};
@@ -1095,8 +1111,8 @@ function App() {
             Các tab dùng Settings chung đang khóa. Lưu {globalProvider.credentials} để mở lại.
             <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
           </div>
-          <LLMTabSettings tabs={llmTabChoices} settings={settings}
-            save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />
+          {conversationReady && <LLMTabSettings key={cid} tabs={llmTabChoices} settings={settings} preferences={llmPreferences}
+            save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
         </>}
         {apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" && <div className="alert" role="status">
           Lưu {apiProvider.credentials} trong Settings để gửi câu hỏi.
@@ -1140,8 +1156,8 @@ function App() {
           />
         ) : (
           <div className="workspace">
-            {llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings key={tab} tab={tab} tabs={llmTabChoices}
-              settings={settings} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
+            {conversationReady && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings key={`${cid}:${tab}`} tab={tab} tabs={llmTabChoices}
+              settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
             {tab === "research" && (
               <ResearchTab
                 key={cid}
@@ -1231,8 +1247,8 @@ function App() {
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
               chatgptEnabled={llmAllowed} llmProvider={target.provider} openSettings={() => setSettingsOpen(true)}
-              advancedSettings={locked => <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
-                settings={settings} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
+              advancedSettings={locked => conversationReady && <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
+                settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
               onBranch={async eventId => {
                 const node = await post(`/conversations/${cid}/research/import-realtime/${eventId}`);
                 openResearchNode(node.id);
