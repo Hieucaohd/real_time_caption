@@ -758,6 +758,29 @@ pre {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.vocab-exports { position: relative; }
+.vocab-exports > summary { list-style: none; }
+.vocab-exports > summary::-webkit-details-marker { display: none; }
+.vocab-export-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 10;
+  width: min(345px, calc(100vw - 30px));
+  max-height: min(240px, 45dvh);
+  margin: 0;
+  padding: 4px 11px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised, #fff);
+  box-shadow: 0 6px 16px #0002;
+}
+.vocab-export-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; }
+.vocab-export-list li + li { border-top: 1px solid var(--line); }
+.vocab-export-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.vocab-export-list li small { display: block; color: var(--muted); }
+.vocab-export-list a { font-size: 11px; }
 .voca-collection select {
   width: min(240px, 50vw);
 }

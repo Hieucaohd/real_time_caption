@@ -28,6 +28,10 @@ def check_provider(provider):
     settings.save()
     mid = fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'A parent answer.')
     fixture.service.research.store.import_answer(fixture.cid, mid)
+    if provider == 'openrouter':
+        fixture.service.store.add_message(fixture.cid, 'bot', 'Vocabulary', '[{"word":"volume","translation":"thể tích"}]', kind='vocab')
+        fixture.service.store.add_message(fixture.cid, 'bot', 'Vocabulary', '[{"word":"density","translation":"mật độ"}]', kind='vocab')
+        fixture.service.store.add_message(fixture.cid, 'bot', 'Vocabulary', '[null, {"word":" "}]', kind='vocab')
     server = uvicorn.Server(uvicorn.Config(create_app(fixture.service), host='127.0.0.1', port=0, log_level='error'))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -107,6 +111,21 @@ def check_provider(provider):
             nav.get_by_role('button', name='New words', exact=True).click()
             page.locator('.vocab-input textarea').fill('hello')
             expect(page.get_by_role('button', name='Translate words', exact=True)).to_be_enabled()
+            if provider == 'openrouter':
+                cards = page.locator('.vocab-cards .vocab-card')
+                expect(cards).to_have_count(2)
+                expect(cards.locator('h3')).to_have_text(['volume', 'density'])
+                exports = page.locator('.vocab-export-list')
+                expect(exports).to_be_hidden()
+                page.get_by_text('Xuất từ vựng', exact=True).click()
+                expect(exports.get_by_role('listitem')).to_have_count(2)
+                latest = exports.get_by_role('listitem').first
+                expect(latest).to_contain_text('density')
+                with page.expect_download() as report:
+                    latest.get_by_role('link', name='MD', exact=True).click()
+                assert '## density' in report.value.path().read_text(encoding='utf-8')
+                expect(latest.get_by_role('link', name='DOCX', exact=True)).to_be_visible()
+                expect(latest.get_by_role('link', name='PDF', exact=True)).to_be_visible()
             nav.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')

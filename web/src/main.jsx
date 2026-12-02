@@ -162,6 +162,10 @@ const stamp = (text) =>
       })
     : "";
 
+const vocabularyWords = (value) => Array.isArray(value)
+  ? value.filter((item) => typeof item?.word === "string" && item.word.trim())
+  : [];
+
 function App() {
   const [boot, setBoot] = useState(null),
     [detail, setDetail] = useState(null);
@@ -869,16 +873,17 @@ function App() {
       </fieldset>
     );
   }
-  const savedVocab = messages
-    .filter((m) => m.kind === "vocab" && m.role === "bot")
-    .flatMap((m) => {
-      try {
-        return JSON.parse(m.content);
-      } catch {
-        return [];
-      }
-    });
-  const displayWords = vocabResult.length ? vocabResult : savedVocab;
+  const vocabBatches = tab === "vocab" && detail?.conversation?.id === cid ? messages.flatMap((message) => {
+    if (message.kind !== "vocab" || message.role !== "bot") return [];
+    try {
+      const words = vocabularyWords(JSON.parse(message.content));
+      return words.length ? [{ id: message.id, createdAt: message.created_at, words }] : [];
+    } catch {
+      return [];
+    }
+  }) : [];
+  const latestVocab = vocabularyWords(vocabResult);
+  const displayWords = latestVocab.length ? latestVocab : vocabBatches.flatMap((batch) => batch.words);
 
   if (!boot)
     return (
@@ -1725,29 +1730,27 @@ function App() {
                     >
                       Save to Voca
                     </Button>
+                    {!!vocabBatches.length && <details className="vocab-exports" key={cid}>
+                      <summary className="button"><Download size={16} /> Xuất từ vựng</summary>
+                      <ul className="vocab-export-list scroll" aria-label="Các lượt từ vựng đã lưu">
+                        {[...vocabBatches].reverse().map((batch) => (
+                          <li key={batch.id}>
+                            <span>
+                              <strong>{batch.words[0].word}{batch.words.length > 1 && ` +${batch.words.length - 1}`}</strong>
+                              <small>{stamp(batch.createdAt)}</small>
+                            </span>
+                            <div className="inline">
+                              {["md", "docx", "pdf"].map((format) => (
+                                <a key={format} href={download(format, batch.id)} download>{format.toUpperCase()}</a>
+                              ))}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>}
                   </div>
                 </div>
                 <div className="vocab-cards scroll">
-                  {messages
-                    .filter((m) => m.kind === "vocab" && m.role === "bot")
-                    .map((m) => (
-                      <div className="vocab-card" key={"export-" + m.id}>
-                        <small>
-                          Vocabulary · {stamp(m.created_at)} · #{m.id}
-                        </small>
-                        <div className="answer-actions">
-                          {["md", "docx", "pdf"].map((format) => (
-                            <a
-                              key={format}
-                              href={download(format, m.id)}
-                              download
-                            >
-                              {format.toUpperCase()}
-                            </a>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
                   {!displayWords.length && (
                     <Empty
                       icon={BookOpen}
