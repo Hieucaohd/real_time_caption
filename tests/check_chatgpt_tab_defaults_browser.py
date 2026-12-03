@@ -211,7 +211,7 @@ def main():
             expect(power).to_have_value('2')
             expect(lines).to_have_value('24')
 
-            new_words = page.get_by_role('button', name='New words', exact=True)
+            new_words = page.get_by_role('button', name='Vocabulary', exact=True)
             new_words.click()
             vocab_power = page.get_by_label('vocab Power', exact=True)
             vocab_new_chat = page.get_by_role('checkbox', name='New ChatGPT chat', exact=True)
@@ -229,8 +229,8 @@ def main():
             assert draft_settings.vocab_chatgpt_power == previous_vocab.vocab_chatgpt_power
             assert draft_settings.vocab_new_chat == previous_vocab.vocab_new_chat
             assert draft_settings.vocab_save_voca == previous_vocab.vocab_save_voca
-            page.get_by_role('button', name='Lưu cài đặt New words', exact=True).click()
-            expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt New words')
+            page.get_by_role('button', name='Lưu cài đặt Vocabulary', exact=True).click()
+            expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt Vocabulary')
             saved_vocab = Settings.load()
             assert saved_vocab.vocab_chatgpt_power == 1
             assert saved_vocab.vocab_new_chat and saved_vocab.vocab_save_voca
@@ -309,7 +309,7 @@ def main():
             assert Settings.load().voca_collection_id == ''
             assert not errors, errors
             browser.close()
-            print('Chat tab validation, child defaults, and Chat, Summary and New words settings passed.')
+            print('Chat tab validation, child defaults, and Chat, Summary and Vocabulary settings passed.')
     finally:
         server.should_exit = True; thread.join(timeout=10); fixture.tearDown()
 

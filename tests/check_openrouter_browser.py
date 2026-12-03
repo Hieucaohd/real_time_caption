@@ -126,7 +126,7 @@ def check_provider(provider):
                 page.unroute(detail_path, legacy_detail)
                 expect(outdated).to_have_count(0)
                 expect(page.get_by_role('button', name='Summarize', exact=True)).to_be_enabled()
-            nav.get_by_role('button', name='New words', exact=True).click()
+            nav.get_by_role('button', name='Vocabulary', exact=True).click()
             page.locator('.vocab-input textarea').fill('hello')
             expect(page.get_by_role('button', name='Translate words', exact=True)).to_be_enabled()
             if provider == 'openrouter':
@@ -202,7 +202,7 @@ def check_provider(provider):
             expect(setup.get_by_label('Cách gửi câu hỏi', exact=True)).to_have_value(provider)
             setup.get_by_role('button', name='Thiết lập sau' if cloudflare or ollama else 'Tiếp tục chưa có khóa', exact=True).click()
             expect(setup).to_have_count(0)
-            blocked_tabs = ['Chat', 'Nghiên cứu theo nhánh', 'Summary', 'New words', 'Chat realtime']
+            blocked_tabs = ['Chat', 'Nghiên cứu theo nhánh', 'Summary', 'Vocabulary', 'Chat realtime']
             for name in blocked_tabs:
                 expect(nav.get_by_role('button', name=name, exact=True)).to_be_disabled()
             nav.get_by_role('button', name='Translation', exact=True).click()

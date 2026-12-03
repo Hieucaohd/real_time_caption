@@ -40,6 +40,7 @@ import {
   Copy,
   MessageSquare,
   BookOpen,
+  BookA,
   Languages,
   FileText,
   PanelTop,
@@ -115,7 +116,7 @@ const tabs = [
   ["research", GitBranch, "Nghiên cứu theo nhánh"],
   ["summary", BookOpen, "Summary"],
   ["translation", Languages, "Translation"],
-  ["vocab", Plus, "New words"],
+  ["vocab", BookA, "Vocabulary"],
   ["realtime", MessageSquare, "Chat realtime"],
 ];
 const llmTabChoices = tabs.filter(([key]) => llmTabs.has(key));
@@ -660,7 +661,7 @@ function App() {
     try {
       await changeSettings(savedVocabPreferences(vocabConfig));
       setVocabDraft({});
-      setNotice("Đã lưu cài đặt New words cho các cuộc hội thoại mới.");
+      setNotice("Đã lưu cài đặt Vocabulary cho các cuộc hội thoại mới.");
     } catch (e) { setError(e.message); }
     finally { setSavingVocab(false); }
   }
@@ -1706,7 +1707,7 @@ function App() {
                       disabled={savingVocab}
                     />
                     <Button type="button" icon={Save} disabled={savingVocab} onClick={saveVocabSettings}>
-                      {savingVocab ? "Đang lưu…" : "Lưu cài đặt New words"}
+                      {savingVocab ? "Đang lưu…" : "Lưu cài đặt Vocabulary"}
                     </Button>
                     <Button
                       icon={Settings2}

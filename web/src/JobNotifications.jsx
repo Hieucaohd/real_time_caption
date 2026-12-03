@@ -12,7 +12,7 @@ const states = {
 const labels = {
   chat: "Chat",
   summary: "Summary",
-  vocab: "New words",
+  vocab: "Vocabulary",
   "voca-save": "Lưu vào Voca",
 };
 const inProgress = status => status === "queued" || status === "working";

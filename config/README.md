@@ -96,7 +96,7 @@ Nhóm `overlay_*` dành cho cửa sổ phụ đề của native và popup transc
 
 Khi dùng Ollama LAN, app chia prompt dài thành nhiều lượt, giữ ghi chú từ các lượt và tổng hợp thành một câu trả lời.
 
-Trong Chat, Nghiên cứu theo nhánh, Summary, New words và Chat realtime, mở **Cài đặt nâng cao** để chọn nhà cung cấp và model riêng cho tab. Lựa chọn lưu trên thiết bị và áp dụng cho các cuộc hội thoại trong tab đó. **Dùng Settings chung** khôi phục nhà cung cấp và model chung. Khóa API, Account ID, Base URL và trạng thái đăng nhập được quản lý trong Settings.
+Trong Chat, Nghiên cứu theo nhánh, Summary, Vocabulary và Chat realtime, mở **Cài đặt nâng cao** để chọn nhà cung cấp và model riêng cho tab. **Dùng Settings chung** khôi phục nhà cung cấp và model chung. Khóa API, Account ID, Base URL và trạng thái đăng nhập được quản lý trong Settings.
 
 Cấu hình nhà cung cấp và model trong **Cài đặt nâng cao** của mỗi tab được lưu theo cuộc hội thoại trong SQLite. Cuộc hội thoại mới dùng Settings chung. Các cấu hình theo tab lưu chung trong phiên bản cũ thiếu thông tin để xác định cuộc hội thoại nên cần chọn lại ở cuộc hội thoại tương ứng. Khóa API OpenRouter, Cloudflare và Groq được lưu trên từng thiết bị. App dùng trạng thái đăng nhập ChatGPT đã kiểm tra trên Chrome.
 
@@ -133,15 +133,15 @@ Sáu trường sau vẫn còn trong cấu trúc dữ liệu để tương thích
 | `settings.research_screenshot` | `false` | Cờ screenshot cũ, không phải `research.screenshot`. |
 | `settings.research_instructions` | `""` | Chuỗi chỉ dẫn nghiên cứu cũ. Luồng hiện tại dùng mẫu prompt Chat và câu hỏi của người dùng. |
 
-### New words và Voca
+### Vocabulary và Voca
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `settings.vocab_chatgpt_power` | `-1` | Power khi xử lý từ vựng qua ChatGPT. |
-| `settings.vocab_new_chat` | `false` | Tạo cuộc hội thoại ChatGPT mới khi dịch từ trong tab New words của web app. |
+| `settings.vocab_new_chat` | `false` | Tạo cuộc hội thoại ChatGPT mới khi dịch từ trong tab Vocabulary của web app. |
 | `settings.vocab_save_voca` | `false` | Tự lưu từ đã dịch từ web app lên Voca nếu đã cấu hình API key. |
 | `settings.voca_api_key` | `""` | Khóa kết nối tài khoản Voca. Để người dùng nhập khóa của họ. |
-| `settings.voca_collection_id` | `""` | ID collection mặc định khi lưu từ vào Voca. Tab New words trên web có thể chọn collection riêng cho từng cuộc hội thoại. Giá trị rỗng dùng collection mặc định của Voca. |
+| `settings.voca_collection_id` | `""` | ID collection mặc định khi lưu từ vào Voca. Tab Vocabulary trên web có thể chọn collection riêng cho từng cuộc hội thoại. Giá trị rỗng dùng collection mặc định của Voca. |
 
 ### Translation
 
