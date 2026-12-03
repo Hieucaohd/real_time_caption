@@ -50,4 +50,4 @@
 :root[data-theme="dark"] .realtime-popup { background:#19221d; }
 @media(max-width:620px) { .rt-popup-header { flex-wrap:wrap; } .rt-popup-header > strong { flex-basis:100%; } }
 @media(max-width:850px) { .rt-columns { grid-template-columns:minmax(0,1fr) minmax(230px,.8fr); } }
-@media(max-width:620px) { .rt-columns { display:flex; flex-direction:column; overflow:auto; } .rt-chat-column { min-height:65vh; flex-shrink:0; } .rt-summary-column { min-height:35vh; border-left:0; border-top:1px solid var(--line); flex-shrink:0; } }
+@media(max-width:620px) { .rt-columns { display:flex; flex-direction:column; overflow:auto; } .rt-chat-column { height:max(320px, 65vh); flex-shrink:0; } .rt-summary-column { min-height:35vh; border-left:0; border-top:1px solid var(--line); flex-shrink:0; } }

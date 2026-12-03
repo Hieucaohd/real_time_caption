@@ -5,6 +5,7 @@ import PromptModal from "./PromptModal";
 import RealtimePrompts from "./RealtimePrompts";
 import AttachmentList from "./AttachmentList";
 import ResponseSource from "./ResponseSource";
+import QuestionScroll from "./QuestionScroll";
 import { FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
 import Md from "./MarkdownResponse";
@@ -189,10 +190,11 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
           {state.actions.length > 0 && answerSource(lastSuggestion)}
           {!state.actions.length && <small className="muted">Gợi ý sẽ xuất hiện khi {providerLabel} nhận transcript mới.</small>}
         </div>
-        <div className="chat-scroll scroll" ref={chatScroll}>
+        <QuestionScroll scrollRef={chatScroll} questions={chat.map(event => ({ id: event.id, text: event.question }))}
+          onJump={() => setFollowChat(false)}>
           {!chat.length && <p className="muted rt-empty">Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.</p>}
           {chat.map(event => <React.Fragment key={event.id}>
-            <article className="message user"><div className="message-meta">Bạn · {stamp(event.created_at)}</div><p className="user-text">{event.question}</p>
+            <article className="message user" data-question-id={event.id}><div className="message-meta">Bạn · {stamp(event.created_at)}</div><p className="user-text">{event.question}</p>
               <AttachmentList cid={cid} files={attachments(event.files)} /></article>
             <article className="message bot"><div className="message-meta">{apiProviderInfo(event.response_source?.llm?.provider)?.label ??
               (["queued", "working"].includes(event.status) ? providerLabel : "ChatGPT")}</div>
@@ -208,7 +210,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
             </article>
           </React.Fragment>)}
           {chatPartial && <article className="message bot preview"><pre>{chatPartial}</pre></article>}
-        </div>
+        </QuestionScroll>
         <div className="composer chat-composer">
           {attachmentsAllowed ? <AttachmentList cid={cid} files={files} disabled={busy || uploading}
             onRemove={file => setFiles(old => old.filter(item => item.path !== file.path))} /> :

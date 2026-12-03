@@ -4,6 +4,7 @@ import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
 import OpenChatGPTAnswer from "./OpenChatGPTAnswer";
+import QuestionScroll from "./QuestionScroll";
 import AttachmentList from "./AttachmentList";
 import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
@@ -248,9 +249,9 @@ function App() {
     [hiddenTranscript, setHiddenTranscript] = useState(false),
     [lastCount, setLastCount] = useState(0);
   const transcriptEnd = useRef(null),
-    chatEnd = useRef(null),
     fileInput = useRef(null),
     chatScroll = useRef(null);
+  const chatFollowing = useRef(true);
   const translationLinesScroll = useRef(null), translationHistoryScroll = useRef(null);
   const [translationFollowOverride, setTranslationFollowOverride] = useState(null);
   const [translationViewOverride, setTranslationViewOverride] = useState(null);
@@ -323,6 +324,7 @@ function App() {
       && (job.error_code !== "chatgpt_tab_closed" || !!chatSelectedTab),
   };
   const messages = detail?.messages || [];
+  const chatMessages = tab === "chat" ? messages.filter(m => m.kind === "chat") : [];
   const translationFollow = translationFollowOverride ?? settings.translation_auto_scroll ?? true;
   const savedLanguages = detail?.conversation?.id === cid ? detail.translation_languages : null;
   const translationLanguages = savedLanguages ?? { source: settings.translation_source, target: settings.translation_target };
@@ -347,6 +349,7 @@ function App() {
   function choose(id) {
     setCid(id);
     cidRef.current = id;
+    chatFollowing.current = true;
     localStorage.setItem("rtc-conversation", id);
     setDetail(null);
     setTranslationDraft(null);
@@ -441,8 +444,9 @@ function App() {
       transcriptEnd.current?.scrollIntoView({ block: "end" });
   }, [detail?.transcript, boot?.capture?.partial, tab]);
   useEffect(() => {
-    if (tab === "chat") chatEnd.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, busyJob?.kind === "chat" ? busyJob.partial : "", tab]);
+    if (tab !== "chat") chatFollowing.current = true;
+    else if (chatFollowing.current && chatScroll.current) chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
+  }, [chatMessages.length, busyJob?.kind === "chat" ? busyJob.partial : "", tab]);
   useEffect(() => {
     setHistory([]);
   }, [lineId]);
@@ -755,6 +759,7 @@ function App() {
     await action(async () => {
       await post("/conversations/" + cid + "/jobs", payload);
       if (kind === "chat") {
+        if (cidRef.current === cid) chatFollowing.current = true;
         setMessage("");
         setFiles([]);
       }
@@ -1316,18 +1321,17 @@ function App() {
                   </summary>
                   {options("chat")}
                 </details>
-                <div className="chat-scroll scroll" ref={chatScroll}>
-                  {!messages.filter((m) => m.kind === "chat").length && (
+                <QuestionScroll key={cid} scrollRef={chatScroll} onJump={() => { chatFollowing.current = false; }}
+                  questions={chatMessages.filter(m => m.role === "user").map(m => ({ id: m.id, text: m.content }))}>
+                  {!chatMessages.length && (
                     <Empty
                       icon={MessageSquare}
                       title="Hỏi sâu hơn về nội dung"
                       text={apiProvider ? `Gửi câu hỏi và transcript dạng văn bản tới ${apiProvider.label}.` : "Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh."}
                     />
                   )}
-                  {messages
-                    .filter((m) => m.kind === "chat")
-                    .map((m) => (
-                      <article className={"message " + m.role} key={m.id}>
+                  {chatMessages.map((m) => (
+                      <article className={"message " + m.role} key={m.id} data-question-id={m.role === "user" ? m.id : undefined}>
                         <div className="message-meta">
                           {m.role === "bot" ? m.header : "Bạn"}{" "}
                           <time>{stamp(m.created_at)}</time>
@@ -1357,8 +1361,7 @@ function App() {
                         <pre>{j.partial}</pre>
                       </article>
                     ))}
-                  <div ref={chatEnd} />
-                </div>
+                </QuestionScroll>
                 <div className="composer chat-composer">
                   {attachmentsAllowed ? <AttachmentList files={files} cid={cid}
                     onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
@@ -1413,7 +1416,10 @@ function App() {
                       <Button
                         icon={ArrowDown}
                         title="Bottom"
-                        onClick={() => chatEnd.current.scrollIntoView()}
+                        onClick={() => {
+                          chatFollowing.current = true;
+                          chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
+                        }}
                       />
                       <input
                         hidden
