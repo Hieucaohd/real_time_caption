@@ -45,6 +45,20 @@ class RecopyApiTests(unittest.TestCase):
         history = (self.service.conversation(self.cid).folder / 'chat_history.md').read_text(encoding='utf-8')
         self.assertIn('**Actual answer**', history)
 
+    def test_open_chat_answer_uses_its_saved_location(self):
+        route = self.chat_url.removesuffix('/recopy') + '/open-chatgpt'
+        other = self.service.store.create('Test', 'Other')
+        api_answer = self.service.store.add_message(self.cid, 'bot', 'Ollama LAN · local', 'API answer', **SOURCE)
+        legacy = self.service.store.add_message(self.cid, 'bot', 'ChatGPT · 12:00:00', 'Missing source')
+        with patch('caption.chatgpt_navigation.open_response', return_value={'response_position': 1}) as opened:
+            self.assertEqual(self.post(route).json(), {'response_position': 1})
+            opened.assert_called_once_with(URL, 1)
+            self.assertEqual(self.post(route.replace(self.cid, other.id)).status_code, 404)
+            for mid in (api_answer, legacy):
+                denied = self.post(f'/api/conversations/{self.cid}/answers/{mid}/open-chatgpt')
+                self.assertEqual(denied.status_code, 400, denied.text)
+            opened.assert_called_once()
+
     def test_failed_empty_child_can_be_recovered_without_resending_question(self):
         with patch('web_api.recopy.recopy_response', return_value=RESULT), patch('caption.chatgpt.ask') as ask:
             response = self.post(self.child_url)

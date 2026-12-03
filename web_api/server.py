@@ -34,7 +34,7 @@ from .service import Service
 from .llm import model_catalog, ollama_models
 from .server_math import browser_markdown
 from .research_routes import router as research_router, preferences_router
-from .response_source import ResponseSourceInput
+from .response_source import ResponseSourceInput, chat_answer
 from .livecaptions_routes import router as livecaptions_router
 from .translation_stream import router as translation_stream_router
 from .realtime_chat_routes import router as realtime_chat_router
@@ -261,6 +261,19 @@ def create_app(service=None):
     def recopy_answer(cid: str, mid: int, request: Request):
         from .recopy import refresh_answer
         return refresh_answer(svc(request), cid, mid=mid, return_tab=request.headers.get('X-RTC-Tab', ''))
+
+    @app.post('/api/conversations/{cid}/answers/{mid}/open-chatgpt')
+    def open_chatgpt_answer(cid: str, mid: int, request: Request):
+        from caption.chatgpt_navigation import open_response
+        Settings.load().require_chatgpt()
+        with svc(request).store._connect() as db:
+            answer = chat_answer(db, cid, mid)
+        if answer['header'].split(' · ', 1)[0] != 'ChatGPT':
+            raise ValueError('Câu trả lời này không đến từ tab ChatGPT.')
+        url, position = answer['response_conversation_url'], answer['response_position']
+        if not url or not position:
+            raise ValueError('Cập nhật link và số thứ tự câu trả lời trong mục Nguồn ChatGPT.')
+        return open_response(url, position)
 
     @app.post('/api/conversations')
     def create(body: ConversationInput, request: Request):

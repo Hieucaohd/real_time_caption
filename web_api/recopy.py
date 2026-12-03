@@ -7,6 +7,7 @@ from caption.chatgpt_recopy import recopy_response
 from caption.research_store import now
 from caption.settings import Settings
 from caption.shared_access import ProcessLock
+from .response_source import chat_answer
 
 FIELDS = ('response_tab_title', 'response_conversation_url', 'response_turn_id', 'response_message_id', 'response_position')
 
@@ -18,11 +19,8 @@ def _target(db, cid, mid, nid):
             raise KeyError('Research node not found')
         if row['status'] in ('queued', 'working'):
             raise ValueError('Hãy chờ hoặc hủy tác vụ đang chạy trước khi lấy lại câu trả lời.')
-    else:
-        row = db.execute("SELECT * FROM chat_messages WHERE id=? AND conversation_id=? AND role='bot' AND kind='chat'", (mid, cid)).fetchone()
-        if row is None:
-            raise KeyError('Chat answer not found')
-    return dict(row)
+        return dict(row)
+    return chat_answer(db, cid, mid)
 
 
 def refresh_answer(service, cid, *, mid=None, nid=None, return_tab=''):

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
+import OpenChatGPTAnswer from "./OpenChatGPTAnswer";
 import AttachmentList from "./AttachmentList";
 import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
@@ -769,6 +770,9 @@ function App() {
   function answerActions(m) {
     return (
       <div className="answer-actions">
+        {m.kind === "chat" && (m.header === "ChatGPT" || m.header.startsWith("ChatGPT · ")) &&
+          <OpenChatGPTAnswer response={m} chatgptAllowed={chatgptAllowed}
+            onOpen={() => post(`/conversations/${cid}/answers/${m.id}/open-chatgpt`)} />}
         {m.kind === "chat" && !isApiAnswer(m.header) && <RecopyAnswer key={m.id} disabled={!chatgptAllowed} onCopy={async () => {
           await post(`/conversations/${cid}/answers/${m.id}/recopy`);
           await refresh();

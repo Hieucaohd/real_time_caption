@@ -57,9 +57,22 @@ def main():
             page.get_by_role('button', name='Lấy lại câu trả lời', exact=True).click()
             expect(page.locator('.recopy-answer [role=alert]')).to_contain_text('vẫn rỗng')
             expect(page.locator('.research-answer')).to_contain_text('Actual answer')
+            fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'Missing saved source')
+            fixture.service.store.add_message(fixture.cid, 'bot', 'Ollama LAN · local', 'API answer')
+            page.locator('nav button').nth(1).click()
+            answer = page.locator('.message.bot').filter(has_text='Actual answer')
+            open_button = answer.get_by_role('button', name='Mở trên ChatGPT', exact=True)
+            with patch('caption.chatgpt_navigation.open_response', return_value={'response_position': 2}) as opened:
+                expect(open_button).to_be_enabled()
+                with page.expect_response(lambda response: response.url.endswith('/open-chatgpt')) as result:
+                    open_button.click()
+                assert result.value.ok
+                opened.assert_called_once_with(RESULT['response_conversation_url'], 2)
+            expect(page.locator('.message.bot').filter(has_text='Missing saved source').get_by_role('button', name='Mở trên ChatGPT', exact=True)).to_be_disabled()
+            expect(page.locator('.message.bot').filter(has_text='API answer').get_by_role('button', name='Mở trên ChatGPT', exact=True)).to_have_count(0)
             assert not errors, errors
             browser.close()
-            print('Recopy UI: Chat and empty child, loading guard, database reload, preserved answer on empty copy, no resend passed.')
+            print('Chat and research recopy, saved answer navigation, and provider-specific controls passed.')
     finally:
         release.set(); server.should_exit = True; thread.join(10); fixture.tearDown()
 
