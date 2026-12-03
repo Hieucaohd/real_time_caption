@@ -87,6 +87,7 @@ class ConversationArchiveTests(unittest.TestCase):
         return result.getvalue()
 
     def test_roundtrip_to_second_device_preserves_all_conversation_data(self):
+        archived = self.store.set_archived(self.cid, True)
         self.store.set_voca_collection(self.cid, 'lesson-collection')
         self.store.save_llm_tab(self.cid, 'summary', {'provider': 'ollama', 'model': 'study:4b'})
         self.service.translations.save_languages(self.cid, 'zh', 'vi')
@@ -116,6 +117,7 @@ class ConversationArchiveTests(unittest.TestCase):
             self.assertEqual(imported.status, 'paused')
             self.assertEqual(imported.created_at, self.conv.created_at)
             self.assertEqual(imported.voca_collection_id, 'lesson-collection')
+            self.assertEqual(imported.archived_at, archived.archived_at)
             self.assertEqual(target.llm_tab_overrides(imported.id), self.store.llm_tab_overrides(self.cid))
             self.assertEqual(translations.language_pair(imported.id), ('zh', 'vi'))
             for name in ('transcript.txt','transcript-0002.txt','summaries.md','attachments/ảnh.png'):
@@ -169,6 +171,29 @@ class ConversationArchiveTests(unittest.TestCase):
             self.assertNotEqual(duplicate.id, imported.id)
             self.assertEqual(len(target.list()), 2)
             self.assertEqual(len(research.list(duplicate.id)), 3)
+
+    def test_hide_and_restore_preserve_the_same_conversation_and_its_files(self):
+        path = f'/api/conversations/{self.cid}'
+        self.store.set_status(self.cid, 'recording')
+        blocked = self.client.put(path + '/archive', json={'archived': True}, headers=self.headers)
+        self.assertEqual(blocked.status_code, 409)
+        self.store.set_status(self.cid, 'paused')
+        before = self.store.get(self.cid)
+        archived = self.client.put(path + '/archive', json={'archived': True}, headers=self.headers)
+        self.assertEqual(archived.status_code, 200, archived.text)
+        stamp = archived.json()['archived_at']
+        self.assertTrue(stamp)
+        self.assertEqual(self.store.set_archived(self.cid, True).archived_at, stamp)
+        reopened = ConversationStore(self.store.db_path)
+        self.assertEqual(reopened.get(self.cid).archived_at, stamp)
+        detail = self.client.get(path).json()
+        self.assertEqual(detail['conversation']['archived_at'], stamp)
+        self.assertIn('Second part', detail['transcript'])
+        self.assertIn('Alpha concept', str(detail['messages']))
+        restored = self.client.put(path + '/archive', json={'archived': False}, headers=self.headers)
+        self.assertEqual(restored.status_code, 200, restored.text)
+        self.assertEqual(reopened.get(self.cid), before)
+        self.assertEqual(self.photo.read_bytes(), b'image bytes')
 
     def test_import_creates_new_ids_and_preserves_existing_conversations(self):
         content = self.exported()

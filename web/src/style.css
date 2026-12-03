@@ -232,6 +232,18 @@ h3 {
 .conversation > svg:last-child {
   opacity: 0.35;
 }
+.archived-conversations { list-style: none; margin: 0; padding: 0; }
+.archived-conversations li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.archived-conversations li + li { border-top: 1px solid var(--line); }
+.archived-conversations .archive-title {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
 .sidebar-bottom {
   border-top: 1px solid var(--line);
   padding: 15px 5px 2px;

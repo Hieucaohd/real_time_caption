@@ -19,6 +19,7 @@ import RealtimePopup from "./RealtimePopup";
 import useGoogleTranslationStream from "./useGoogleTranslationStream";
 import RecopyAnswer from "./RecopyAnswer";
 import NameModal from "./NameModal";
+import ArchivedConversations from "./ArchivedConversations";
 import VocaCollectionPicker from "./VocaCollectionPicker";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
@@ -43,6 +44,8 @@ import {
   PanelTop,
   FolderOpen,
   Pencil,
+  Archive,
+  ArchiveRestore,
   RefreshCw,
   Save,
   X,
@@ -208,6 +211,8 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false),
     [promptKind, setPromptKind] = useState(null);
   const [conversationDialog, setConversationDialog] = useState(null);
+  const [archiveOpen, setArchiveOpen] = useState(false), [archivePending, setArchivePending] = useState("");
+  const archiveRequest = useRef(""), archiveRevision = useRef(0);
   const [transferring, setTransferring] = useState("");
   const [togglingPopup, setTogglingPopup] = useState(false);
   const popupPending = useRef(false);
@@ -294,6 +299,9 @@ function App() {
     try { localStorage.setItem("rtc-theme", theme); } catch { /* SQLite remains authoritative. */ }
   }, [settings.web_theme]);
   const current = boot?.conversations.find((c) => c.id === cid);
+  const activeConversations = (boot?.conversations || []).filter(c => !c.archived_at);
+  const archivedConversations = (boot?.conversations || []).filter(c => c.archived_at)
+    .sort((a, b) => b.archived_at.localeCompare(a.archived_at));
   const busyJob = boot?.jobs.find((j) =>
     ["queued", "working"].includes(j.status),
   );
@@ -350,7 +358,9 @@ function App() {
   }
   async function refresh() {
     const revision = settingsRevision.current;
+    const archiveVersion = archiveRevision.current;
     const data = await api("/bootstrap");
+    if (archiveVersion !== archiveRevision.current) return;
     if (!uiInitialized.current && data.ui_defaults) {
       uiInitialized.current = true;
       setTab(data.ui_defaults.initial_tab);
@@ -362,7 +372,7 @@ function App() {
     setBoot((old) => old && revision !== settingsRevision.current ? { ...data, settings: old.settings } : data);
     let selected = cidRef.current;
     if (!data.conversations.some((c) => c.id === selected)) {
-      selected = data.conversations[0]?.id || "";
+      selected = data.conversations.find(c => !c.archived_at)?.id || "";
       choose(selected);
     }
     if (selected) {
@@ -520,6 +530,22 @@ function App() {
   }
   function rename() {
     if (current) setConversationDialog({ cid, title: current.title });
+  }
+  async function setConversationArchived(id, archived) {
+    if (archiveRequest.current) return;
+    archiveRequest.current = id;
+    setArchivePending(id);
+    setError("");
+    try {
+      const updated = await api(`/conversations/${id}/archive`, { method: "PUT", body: { archived } });
+      archiveRevision.current += 1;
+      setBoot(old => ({ ...old, conversations: old.conversations.map(c => c.id === id ? updated : c) }));
+      if (archived && cidRef.current === id) choose(activeConversations.find(c => c.id !== id)?.id || "");
+      setNotice(archived ? "Đã chuyển cuộc hội thoại vào mục Đã lưu trữ." : "Đã khôi phục cuộc hội thoại.");
+    } finally {
+      archiveRequest.current = "";
+      setArchivePending("");
+    }
   }
   async function exportConversation() {
     if (!cid || transferRef.current) return;
@@ -955,10 +981,10 @@ function App() {
           />
         </div>
         <div className="section-label">
-          CONVERSATIONS <span>{boot.conversations.length}</span>
+          CONVERSATIONS <span>{activeConversations.length}</span>
         </div>
         <div className="conversation-list">
-          {boot.conversations
+          {activeConversations
             .filter((c) => c.title.toLowerCase().includes(query.toLowerCase()))
             .map((c) => (
               <button
@@ -984,6 +1010,9 @@ function App() {
           <div className="sync">
             <span /> Dùng chung dữ liệu với desktop
           </div>
+          <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-label="Đã lưu trữ" title="Đã lưu trữ">
+            Đã lưu trữ{archivedConversations.length > 0 && ` (${archivedConversations.length})`}
+          </Button>
           <Button icon={Settings2} onClick={() => setSettingsOpen(true)}>
             Settings
           </Button>
@@ -1039,6 +1068,14 @@ function App() {
                 }
                 disabled={!cid}
               />
+              {current && <Button
+                icon={current.archived_at ? ArchiveRestore : Archive}
+                aria-label={current.archived_at ? "Khôi phục hội thoại" : "Lưu trữ hội thoại"}
+                title={current.status === "recording" && !current.archived_at ? "Tạm dừng thu transcript để lưu trữ"
+                  : current.archived_at ? "Khôi phục hội thoại" : "Lưu trữ hội thoại"}
+                disabled={!!archivePending || (current.status === "recording" && !current.archived_at)}
+                onClick={() => setConversationArchived(cid, !current.archived_at).catch(e => setError(e.message))}
+              />}
             </div>
           </header>
           <div className="capture-bar">
@@ -1065,7 +1102,7 @@ function App() {
             <Button
               className={active ? "stop" : "primary"}
               icon={active ? Pause : Play}
-              disabled={!cid}
+              disabled={!cid && !active}
               onClick={() =>
                 action(() =>
                   post(
@@ -1831,6 +1868,9 @@ function App() {
           <span>{detail?.lines.length || 0} transcript lines</span>
         </footer>
       </main>
+      {archiveOpen && <ArchivedConversations conversations={archivedConversations} pending={archivePending}
+        restore={id => setConversationArchived(id, false)} close={() => setArchiveOpen(false)}
+        open={id => { choose(id); setArchiveOpen(false); }} />}
       {conversationDialog && <NameModal
         heading={conversationDialog.cid ? "Đổi tên cuộc hội thoại" : "Tạo cuộc hội thoại mới"}
         label="Tên cuộc hội thoại" initialTitle={conversationDialog.title}

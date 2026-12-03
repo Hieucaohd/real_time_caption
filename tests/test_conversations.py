@@ -71,7 +71,9 @@ class ConversationStoreTests(unittest.TestCase):
                                response_conversation_url='https://chatgpt.com/c/old', response_message_id='legacy-id')
         with self.store._connect() as db:
             db.execute('ALTER TABLE chat_messages DROP COLUMN response_position')
+            db.execute('ALTER TABLE conversations DROP COLUMN archived_at')
         reopened = conversations.ConversationStore(self.store.db_path)
+        self.assertIsNone(reopened.get(item.id).archived_at)
         old = reopened.messages(item.id)[0]
         self.assertEqual(old.content, 'Old answer')
         self.assertEqual(old.response_conversation_url, 'https://chatgpt.com/c/old')

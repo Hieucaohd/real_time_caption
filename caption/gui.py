@@ -25,6 +25,7 @@ from .livecaptions import LiveCaptionsReader
 from .overlay import CaptionOverlay
 from .prompt_editor import PromptEditor
 from .settings import Settings
+from .shared_access import BusyError
 from .stream_preview import StreamPreview
 from .translation_tab import TranslationPanel
 from .transcript_file import TRANSCRIPTS_DIR
@@ -36,6 +37,7 @@ log = logging.getLogger(__name__)
 MODELS = ["tiny.en", "base.en", "small.en", "medium.en", "distil-large-v3", "large-v3-turbo"]
 COMPUTE = ["auto", "cuda", "cpu"]
 POLL_MS = 50
+ARCHIVED_CONVERSATIONS = 'archived-conversations'
 
 
 class App:
@@ -166,6 +168,8 @@ class App:
         self.conversation_tree.column("updated", width=82, minwidth=70, anchor="center")
         self.conversation_tree.pack(fill="both", expand=True)
         self.conversation_tree.bind("<<TreeviewSelect>>", self._conversation_selected)
+        self.archive_conversation_btn = ttk.Button(conversations, text="Archive", command=self.archive_conversation, state='disabled')
+        self.archive_conversation_btn.pack(fill="x", padx=4, pady=(6, 0))
         ttk.Button(conversations, text="Open conversation folder", command=self.open_conversation_folder).pack(
             fill="x", padx=4, pady=6
         )
@@ -543,27 +547,50 @@ class App:
 
     def _refresh_conversations(self, select_id: str | None = None) -> None:
         conversations = self.store.list()
-        wanted = select_id or self._conversation_id() or (conversations[0].id if conversations else None)
+        wanted = select_id or self._conversation_id() or next((c.id for c in conversations if not c.archived_at), None)
+        expanded = self.conversation_tree.exists(ARCHIVED_CONVERSATIONS) and self.conversation_tree.item(ARCHIVED_CONVERSATIONS, 'open')
         for item in self.conversation_tree.get_children():
             self.conversation_tree.delete(item)
-        for conversation in conversations:
-            updated = datetime.fromisoformat(conversation.updated_at).strftime("%m-%d %H:%M")
-            marker = " ●" if conversation.status == "recording" else ""
-            self.conversation_tree.insert(
-                "", "end", iid=conversation.id, text=conversation.title + marker, values=(updated,)
-            )
+        self._populate_conversation_tree(conversations)
+        if expanded or (wanted and self.conversation_tree.exists(wanted) and self.conversation_tree.parent(wanted)):
+            self.conversation_tree.item(ARCHIVED_CONVERSATIONS, open=True)
         if wanted and self.conversation_tree.exists(wanted):
             self.conversation_tree.selection_set(wanted)
             self.conversation_tree.focus(wanted)
             self._load_conversation(wanted)
-        elif not conversations:
+        else:
             self.current_conversation = None
             self.session_file = None
+            self._show_saved_transcript()
+            self.chat.load_conversation()
+            self.vocab.load_conversation()
+            self.translation.load_conversation()
+            self.clear_summaries()
+            self._refresh_summary_history()
             self._set_running(False)
+
+    def _populate_conversation_tree(self, conversations):
+        tree = self.conversation_tree
+        if not tree.exists(ARCHIVED_CONVERSATIONS):
+            tree.insert('', 'end', iid=ARCHIVED_CONVERSATIONS, text='Archived')
+        for item in conversations:
+            parent = ARCHIVED_CONVERSATIONS if item.archived_at else ''
+            values = (datetime.fromisoformat(item.updated_at).strftime('%m-%d %H:%M'),)
+            title = item.title + (' ●' if item.status == 'recording' else '')
+            if tree.exists(item.id):
+                tree.item(item.id, text=title, values=values)
+                if tree.parent(item.id) != parent:
+                    tree.move(item.id, parent, 'end')
+            else:
+                tree.insert(parent, 'end', iid=item.id, text=title, values=values)
+        tree.move(ARCHIVED_CONVERSATIONS, '', 'end')
 
     def _conversation_selected(self, _event=None) -> None:
         selected = self.conversation_tree.selection()
         if not selected:
+            return
+        if selected[0] == ARCHIVED_CONVERSATIONS:
+            self.conversation_tree.selection_remove(ARCHIVED_CONVERSATIONS)
             return
         conversation_id = selected[0]
         if (self.transcriber or self._sending_to_chatgpt) and conversation_id != self._conversation_id():
@@ -698,6 +725,19 @@ class App:
             return
         self._refresh_conversations(conversation.id)
 
+    def archive_conversation(self) -> None:
+        current = self.current_conversation
+        if current is None:
+            return
+        try:
+            saved = self.store.set_archived(current.id, not current.archived_at)
+        except (OSError, BusyError) as exc:
+            messagebox.showerror('Conversation', str(exc))
+            return
+        if saved.archived_at:
+            self.current_conversation = None
+        self._refresh_conversations()
+
     def open_conversation_folder(self) -> None:
         if self.current_conversation:
             self._open_folder(self.current_conversation.folder)
@@ -731,6 +771,7 @@ class App:
         self.overlay.set_click_through(enabled)
 
     def _set_running(self, running: bool) -> None:
+        self._update_archive_button()
         if self._stopping:
             self.start_btn.configure(text="Stopping…", state="disabled")
             self.device_box.configure(state="disabled")
@@ -749,6 +790,12 @@ class App:
         self.refresh_btn.configure(state="disabled" if running else "normal")
         self.new_conversation_btn.configure(state="disabled" if running else "normal")
         self._update_chatgpt_controls()
+
+    def _update_archive_button(self):
+        item = self.current_conversation
+        enabled = item and (item.archived_at or item.status != 'recording') and not self.transcriber and not self._stopping
+        self.archive_conversation_btn.configure(text='Restore' if item and item.archived_at else 'Archive',
+                                               state='normal' if enabled else 'disabled')
 
     def _update_chatgpt_controls(self) -> None:
         enabled = self.session_file is not None and not self._sending_to_chatgpt
@@ -1173,13 +1220,7 @@ class App:
         from .shared_ui import refresh_settings
         refresh_settings(self)
         conversations = self.store.list()
-        for item in conversations:
-            values = (datetime.fromisoformat(item.updated_at).strftime('%m-%d %H:%M'),)
-            title = item.title + (' ●' if item.status == 'recording' else '')
-            if self.conversation_tree.exists(item.id):
-                self.conversation_tree.item(item.id, text=title, values=values)
-            else:
-                self.conversation_tree.insert('', 'end', iid=item.id, text=title, values=values)
+        self._populate_conversation_tree(conversations)
         cid = self._conversation_id()
         if not cid:
             return
@@ -1189,6 +1230,7 @@ class App:
         if not self.transcriber:
             self.current_conversation = current
             self.session_file = ConversationTranscript(current, self.store)
+            self._update_archive_button()
         transcript = self.session_file
         messages = self.store.messages(cid)
         signature = (cid, tuple((m.id, m.content, m.header) for m in messages))

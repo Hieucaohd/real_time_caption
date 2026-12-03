@@ -78,6 +78,11 @@ class ConversationInput(BaseModel):
     title: str = Field(default='New conversation', min_length=1, max_length=200)
 
 
+class ConversationArchiveInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    archived: bool
+
+
 class OllamaConnection(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     base_url: str = Field(max_length=500)
@@ -306,6 +311,12 @@ def create_app(service=None):
         if svc(request).busy:
             raise ValueError('Wait for the current request before renaming.')
         return asdict(svc(request).store.rename(cid, body.title))
+
+    @app.put('/api/conversations/{cid}/archive')
+    def archive_conversation(cid: str, body: ConversationArchiveInput, request: Request):
+        service = svc(request)
+        with service.lock:
+            return asdict(service.store.set_archived(cid, body.archived))
 
     @app.patch('/api/conversations/{cid}/voca-collection')
     def set_voca_collection(cid: str, body: VocaCollectionInput, request: Request):

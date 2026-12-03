@@ -68,16 +68,34 @@ def main():
             expect(page.locator('.conversation-list .conversation')).to_have_count(2)
             assert len(fixture.research.list(new_cid)) == 3
             assert len(fixture.store.messages(fixture.cid)) == 4
+            page.get_by_role('button', name='Lưu trữ hội thoại', exact=True).click()
+            expect(page.locator('.conversation-list .conversation')).to_have_count(1)
+            assert page.evaluate("localStorage.getItem('rtc-conversation')") == fixture.cid
+            page.reload()
+            expect(page.locator('.conversation-list .conversation')).to_have_count(1)
+            page.get_by_role('button', name='Đã lưu trữ', exact=True).click()
+            archive = page.get_by_role('dialog', name='Hội thoại đã lưu trữ', exact=True)
+            archive.get_by_role('button', name='Shared lesson', exact=True).click()
+            expect(archive).to_have_count(0)
+            expect(page.locator('.transcript')).to_contain_text('Second part')
+            assert page.evaluate("localStorage.getItem('rtc-conversation')") == new_cid
+            page.get_by_role('button', name='Đã lưu trữ', exact=True).click()
+            archive.get_by_role('button', name='Khôi phục Shared lesson', exact=True).click()
+            expect(archive).to_contain_text('Chưa có hội thoại đã lưu trữ.')
+            expect(page.locator('.conversation-list .conversation')).to_have_count(2)
+            archive.get_by_role('button', name='Đóng mục lưu trữ', exact=True).click()
             page.evaluate("document.documentElement.dataset.theme = 'dark'")
             page.wait_for_function("getComputedStyle(document.querySelector('.conversation-transfer button')).backgroundColor === 'rgb(34, 42, 37)'")
             page.screenshot(path='cache/conversation-transfer.png')
             page.set_viewport_size({'width':390, 'height':844})
             expect(page.get_by_role('button', name='Export hội thoại', exact=True)).to_be_in_viewport()
             expect(page.get_by_role('button', name='Import hội thoại', exact=True)).to_be_in_viewport()
+            page.get_by_role('button', name='Đã lưu trữ', exact=True).click()
+            expect(archive).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert not errors, errors
             browser.close()
-            print('Conversation transfer browser checks passed: ZIP download, file-picker import, selected copy, chat/marks/hidden nodes, unfinished jobs, errors, reload and dark controls.')
+            print('Conversation browser checks passed: ZIP transfer, archive, restore, reload, and narrow/dark controls.')
     finally:
         server.should_exit = True; thread.join(timeout=10); fixture.tearDown()
 

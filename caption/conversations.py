@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import uuid
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterator
@@ -56,6 +56,7 @@ class Conversation:
     last_started_at: str | None
     status: str
     voca_collection_id: str | None = None
+    archived_at: str | None = None
 
     @property
     def folder(self) -> Path:
@@ -117,7 +118,8 @@ class ConversationStore:
                     last_started_at TEXT,
                     status TEXT NOT NULL DEFAULT 'paused',
                     legacy_path TEXT UNIQUE,
-                    voca_collection_id TEXT
+                    voca_collection_id TEXT,
+                    archived_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS chat_messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -158,8 +160,11 @@ class ConversationStore:
                 """
             )
             db.execute('BEGIN IMMEDIATE')
-            if 'voca_collection_id' not in {row['name'] for row in db.execute('PRAGMA table_info(conversations)')}:
+            conversation_columns = {row['name'] for row in db.execute('PRAGMA table_info(conversations)')}
+            if 'voca_collection_id' not in conversation_columns:
                 db.execute('ALTER TABLE conversations ADD COLUMN voca_collection_id TEXT')
+            if 'archived_at' not in conversation_columns:
+                db.execute('ALTER TABLE conversations ADD COLUMN archived_at TEXT')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(chat_messages)')}
             for name in ('response_tab_title', 'response_conversation_url', 'response_turn_id', 'response_message_id'):
                 if name not in columns:
@@ -214,6 +219,19 @@ class ConversationStore:
         with self._connect() as db:
             row = db.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
         return self._row(row)
+
+    def set_archived(self, conversation_id: str, archived: bool) -> Conversation:
+        with self._connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            current = self._row(db.execute('SELECT * FROM conversations WHERE id=?', (conversation_id,)).fetchone())
+            if current is None:
+                raise KeyError('Conversation not found')
+            if archived and current.status == 'recording':
+                raise BusyError('Hãy tạm dừng thu transcript trước khi lưu trữ cuộc hội thoại.')
+            archived_at = (current.archived_at or _now()) if archived else None
+            if current.archived_at != archived_at:
+                db.execute('UPDATE conversations SET archived_at=? WHERE id=?', (archived_at, conversation_id))
+            return replace(current, archived_at=archived_at)
 
     def set_voca_collection(self, conversation_id: str, collection_id: str | None) -> None:
         with self._connect() as db:
