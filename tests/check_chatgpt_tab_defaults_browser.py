@@ -127,7 +127,7 @@ def main():
             expect(page.get_by_label('chat transcript lines', exact=True)).to_have_value('42')
             assert len(scans) == 3
             # Return to the original conversation, which has a research root.
-            page.get_by_role('button', name='Shared lesson', exact=False).click()
+            page.locator('.conversation-select').filter(has_text='Shared lesson').click()
             available.clear()
             page.get_by_role('checkbox', name='New ChatGPT chat', exact=True).uncheck()
             expect(chat).to_have_value('created-1')
@@ -280,12 +280,12 @@ def main():
             expect(page.get_by_role('button', name='Tải lại collection Voca', exact=True)).to_be_enabled()
             assert len(collection_loads) == 2
 
-            page.get_by_role('button', name='Shared lesson', exact=False).click()
+            page.locator('.conversation-select').filter(has_text='Shared lesson').click()
             expect(collection).to_have_value('settings')
             with page.expect_response('**/voca-collection'):
                 collection.select_option('default')
             expect(collection).to_have_value('default')
-            page.get_by_role('button', name='Use saved vocabulary settings', exact=False).click()
+            page.locator('.conversation-select').filter(has_text='Use saved vocabulary settings').click()
             expect(collection).to_have_value('voca:lecture')
             page.reload()
             new_words.click()

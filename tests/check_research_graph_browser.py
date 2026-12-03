@@ -68,6 +68,7 @@ def main():
             saved()
 
             # The graph icon opens its own source without moving/selecting the node.
+            expect(page.locator('.llm-tab-settings')).to_be_visible()
             expect(node(a).get_by_role('button',name='Mở trên ChatGPT: Limits',exact=True)).to_be_disabled()
             before_open=xy(root['id'])
             node(root['id']).get_by_role('button',name='Mở trên ChatGPT: Explore calculus',exact=True).click()
@@ -191,7 +192,8 @@ def main():
             assert updated['title'] == 'Calculus study'
             assert updated['question'] == 'Explore calculus'
 
-            page.get_by_role('button', name='Rename conversation', exact=True).click()
+            page.get_by_role('button', name='Tùy chọn Shared lesson', exact=True).click()
+            page.get_by_role('group', name='Tùy chọn Shared lesson', exact=True).get_by_role('button', name='Đổi tên', exact=True).click()
             conversation_naming = page.get_by_role('dialog', name='Đổi tên cuộc hội thoại', exact=True)
             conversation_title = conversation_naming.get_by_role('textbox', name='Tên cuộc hội thoại', exact=True)
             expect(conversation_title).to_have_value('Shared lesson')

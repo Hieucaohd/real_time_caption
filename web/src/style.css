@@ -193,14 +193,15 @@ h3 {
   overflow: auto;
   margin: 0 -5px;
 }
+.compact-conversations-toggle { display: none; }
 .conversation {
   border: 1px solid transparent;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
   background: transparent;
   width: 100%;
-  text-align: left;
-  justify-content: flex-start;
-  padding: 12px 9px;
-  gap: 10px;
+  padding-right: 4px;
   margin-bottom: 5px;
   color: #778a7c;
 }
@@ -210,10 +211,19 @@ h3 {
   box-shadow: 0 2px 5px #29482d05;
   color: var(--green);
 }
-.conversation div {
+.conversation-select {
   min-width: 0;
   flex: 1;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 12px 4px 12px 9px;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
+.conversation-select > svg { flex-shrink: 0; }
+.conversation-info { flex: 1; min-width: 0; }
 .conversation strong {
   display: block;
   text-overflow: ellipsis;
@@ -229,9 +239,27 @@ h3 {
   color: #8c9a90;
   font-weight: 400;
 }
-.conversation > svg:last-child {
-  opacity: 0.35;
+.conversation-actions-trigger {
+  flex: 0 0 auto;
+  padding: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
 }
+.conversation-actions-popover {
+  position: fixed;
+  inset: auto;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised, white);
+  box-shadow: 0 8px 24px #12241930;
+}
+.conversation-actions-popover:popover-open { display: grid; }
+.conversation-actions-popover > button { justify-content: flex-start; border-color: transparent; }
 .archived-conversations { list-style: none; margin: 0; padding: 0; }
 .archived-conversations li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .archived-conversations li + li { border-top: 1px solid var(--line); }
@@ -1139,6 +1167,23 @@ footer {
   .sidebar-bottom {
     margin-top: auto;
     padding: 8px 0;
+  }
+  .sidebar { position: relative; }
+  .compact-conversations-toggle { display: inline-flex; }
+  .conversation-list.compact-open {
+    display: block;
+    position: absolute;
+    z-index: 5;
+    top: 12px;
+    bottom: 12px;
+    left: calc(100% + 5px);
+    width: min(230px, calc(100vw - 70px));
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-raised, #fff);
+    box-shadow: 0 8px 24px #12241930;
   }
   main {
     min-height: 100vh;

@@ -68,7 +68,30 @@ def main():
             expect(page.locator('.conversation-list .conversation')).to_have_count(2)
             assert len(fixture.research.list(new_cid)) == 3
             assert len(fixture.store.messages(fixture.cid)) == 4
-            page.get_by_role('button', name='Lưu trữ hội thoại', exact=True).click()
+            assert page.locator('.header-actions button').count() == 1
+            other_card = page.locator('.conversation-list .conversation:not(.selected)')
+            other_menu = other_card.locator('.conversation-actions-popover')
+            other_more = other_card.get_by_role('button', name='Tùy chọn Shared lesson', exact=True)
+            other_more.press('Enter')
+            expect(other_menu.get_by_role('button')).to_have_text(['Đổi tên', 'Lưu trữ', 'Mở thư mục'])
+            expect(other_menu).to_be_in_viewport()
+            page.keyboard.press('Escape')
+            expect(other_menu).to_be_hidden()
+            other_more.click()
+            other_menu.get_by_role('button', name='Đổi tên', exact=True).click()
+            naming = page.get_by_role('dialog', name='Đổi tên cuộc hội thoại', exact=True)
+            expect(naming.get_by_label('Tên cuộc hội thoại')).to_have_value('Shared lesson')
+            naming.get_by_role('button', name='Hủy', exact=True).click()
+            folder_path = f'/api/conversations/{fixture.cid}/open-folder'
+            page.route('**' + folder_path, lambda route: route.fulfill(json={'ok': True}))
+            other_more.click()
+            with page.expect_request(lambda request: request.method == 'POST' and request.url.endswith(folder_path)):
+                other_menu.get_by_role('button', name='Mở thư mục', exact=True).click()
+            assert page.evaluate("localStorage.getItem('rtc-conversation')") == new_cid
+            other_card.locator('.conversation-select').click()
+            archived_card = page.locator('.conversation-list .conversation:not(.selected)')
+            archived_card.get_by_role('button', name='Tùy chọn Shared lesson', exact=True).click()
+            archived_card.get_by_role('button', name='Lưu trữ', exact=True).click()
             expect(page.locator('.conversation-list .conversation')).to_have_count(1)
             assert page.evaluate("localStorage.getItem('rtc-conversation')") == fixture.cid
             page.reload()
@@ -80,7 +103,8 @@ def main():
             expect(page.locator('.transcript')).to_contain_text('Second part')
             assert page.evaluate("localStorage.getItem('rtc-conversation')") == new_cid
             page.get_by_role('button', name='Đã lưu trữ', exact=True).click()
-            archive.get_by_role('button', name='Khôi phục Shared lesson', exact=True).click()
+            archive.get_by_role('button', name='Tùy chọn Shared lesson', exact=True).click()
+            archive.get_by_role('button', name='Khôi phục', exact=True).click()
             expect(archive).to_contain_text('Chưa có hội thoại đã lưu trữ.')
             expect(page.locator('.conversation-list .conversation')).to_have_count(2)
             archive.get_by_role('button', name='Đóng mục lưu trữ', exact=True).click()
@@ -90,6 +114,12 @@ def main():
             page.set_viewport_size({'width':390, 'height':844})
             expect(page.get_by_role('button', name='Export hội thoại', exact=True)).to_be_in_viewport()
             expect(page.get_by_role('button', name='Import hội thoại', exact=True)).to_be_in_viewport()
+            page.get_by_role('button', name='Danh sách hội thoại', exact=True).click()
+            active_card = page.locator('.conversation-list .conversation.selected')
+            active_card.get_by_role('button', name='Tùy chọn Shared lesson', exact=True).click()
+            expect(active_card.get_by_role('button', name='Mở thư mục', exact=True)).to_be_in_viewport()
+            page.keyboard.press('Escape')
+            page.get_by_role('button', name='Danh sách hội thoại', exact=True).click()
             page.get_by_role('button', name='Đã lưu trữ', exact=True).click()
             expect(archive).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

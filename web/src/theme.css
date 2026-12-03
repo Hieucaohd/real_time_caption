@@ -45,6 +45,7 @@
   color: #ddf4e5;
 }
 :root[data-theme="dark"] :is(nav button, .sidebar-bottom > button, .conversation,
+  .conversation-select, .conversation-actions-trigger,
   .research-breadcrumb button, .answer-actions button, .composer > textarea, .research-search input,
   .response-code-header button) {
   background: transparent;

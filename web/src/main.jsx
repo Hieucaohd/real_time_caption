@@ -20,6 +20,7 @@ import useGoogleTranslationStream from "./useGoogleTranslationStream";
 import RecopyAnswer from "./RecopyAnswer";
 import NameModal from "./NameModal";
 import ArchivedConversations from "./ArchivedConversations";
+import ConversationActions from "./ConversationActions";
 import VocaCollectionPicker from "./VocaCollectionPicker";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
@@ -42,10 +43,8 @@ import {
   Languages,
   FileText,
   PanelTop,
-  FolderOpen,
   Pencil,
   Archive,
-  ArchiveRestore,
   RefreshCw,
   Save,
   X,
@@ -212,6 +211,7 @@ function App() {
     [promptKind, setPromptKind] = useState(null);
   const [conversationDialog, setConversationDialog] = useState(null);
   const [archiveOpen, setArchiveOpen] = useState(false), [archivePending, setArchivePending] = useState("");
+  const [compactConversationsOpen, setCompactConversationsOpen] = useState(false);
   const archiveRequest = useRef(""), archiveRevision = useRef(0);
   const [transferring, setTransferring] = useState("");
   const [togglingPopup, setTogglingPopup] = useState(false);
@@ -528,8 +528,12 @@ function App() {
   function create() {
     setConversationDialog({ title: "New conversation" });
   }
-  function rename() {
-    if (current) setConversationDialog({ cid, title: current.title });
+  function rename(conversation) {
+    setArchiveOpen(false);
+    setConversationDialog({ cid: conversation.id, title: conversation.title });
+  }
+  function openConversationFolder(conversation) {
+    return action(() => post(`/conversations/${conversation.id}/open-folder`));
   }
   async function setConversationArchived(id, archived) {
     if (archiveRequest.current) return;
@@ -983,27 +987,32 @@ function App() {
         <div className="section-label">
           CONVERSATIONS <span>{activeConversations.length}</span>
         </div>
-        <div className="conversation-list">
+        <Button icon={MessageSquare} className="compact-conversations-toggle" aria-label="Danh sách hội thoại"
+          title="Danh sách hội thoại" aria-controls="conversation-list" aria-expanded={compactConversationsOpen}
+          onClick={() => setCompactConversationsOpen(open => !open)} />
+        <div id="conversation-list" className={"conversation-list" + (compactConversationsOpen ? " compact-open" : "")}>
           {activeConversations
             .filter((c) => c.title.toLowerCase().includes(query.toLowerCase()))
             .map((c) => (
-              <button
+              <div
                 className={"conversation " + (c.id === cid ? "selected" : "")}
                 key={c.id}
-                onClick={() => choose(c.id)}
               >
-                <MessageSquare size={17} />
-                <div>
-                  <strong>{c.title}</strong>
-                  <small>
-                    {stamp(c.updated_at)}{" "}
-                    {c.status === "recording" && (
-                      <span className="live-dot">● LIVE</span>
-                    )}
-                  </small>
-                </div>
-                <ChevronRight size={14} />
-              </button>
+                <button type="button" className="conversation-select" aria-current={c.id === cid ? "true" : undefined}
+                  onClick={() => { choose(c.id); setCompactConversationsOpen(false); }}>
+                  <MessageSquare size={17} />
+                  <span className="conversation-info">
+                    <strong>{c.title}</strong>
+                    <small>
+                      {stamp(c.updated_at)}{" "}
+                      {c.status === "recording" && <span className="live-dot">● LIVE</span>}
+                    </small>
+                  </span>
+                </button>
+                <ConversationActions conversation={c} archivePending={!!archivePending}
+                  onRename={rename} onOpenFolder={openConversationFolder}
+                  onArchive={item => setConversationArchived(item.id, true).catch(e => setError(e.message))} />
+              </div>
             ))}
         </div>
         <div className="sidebar-bottom">
@@ -1054,28 +1063,6 @@ function App() {
               >
                 {readingFocus ? "Thoát tập trung" : "Tập trung đọc"}
               </Button>
-              <Button
-                icon={Pencil}
-                title="Rename conversation"
-                onClick={rename}
-                disabled={!cid}
-              />
-              <Button
-                icon={FolderOpen}
-                title="Open conversation folder"
-                onClick={() =>
-                  action(() => post("/conversations/" + cid + "/open-folder"))
-                }
-                disabled={!cid}
-              />
-              {current && <Button
-                icon={current.archived_at ? ArchiveRestore : Archive}
-                aria-label={current.archived_at ? "Khôi phục hội thoại" : "Lưu trữ hội thoại"}
-                title={current.status === "recording" && !current.archived_at ? "Tạm dừng thu transcript để lưu trữ"
-                  : current.archived_at ? "Khôi phục hội thoại" : "Lưu trữ hội thoại"}
-                disabled={!!archivePending || (current.status === "recording" && !current.archived_at)}
-                onClick={() => setConversationArchived(cid, !current.archived_at).catch(e => setError(e.message))}
-              />}
             </div>
           </header>
           <div className="capture-bar">
@@ -1869,7 +1856,8 @@ function App() {
         </footer>
       </main>
       {archiveOpen && <ArchivedConversations conversations={archivedConversations} pending={archivePending}
-        restore={id => setConversationArchived(id, false)} close={() => setArchiveOpen(false)}
+        restore={id => setConversationArchived(id, false)} rename={rename} openFolder={openConversationFolder}
+        close={() => setArchiveOpen(false)}
         open={id => { choose(id); setArchiveOpen(false); }} />}
       {conversationDialog && <NameModal
         heading={conversationDialog.cid ? "Đổi tên cuộc hội thoại" : "Tạo cuộc hội thoại mới"}

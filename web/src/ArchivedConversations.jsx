@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ArchiveRestore, X } from "lucide-react";
+import { X } from "lucide-react";
+import ConversationActions from "./ConversationActions";
 
-export default function ArchivedConversations({ conversations, pending, restore, close, open }) {
+export default function ArchivedConversations({ conversations, pending, restore, rename, openFolder, close, open }) {
   const heading = useId();
   const dismiss = useRef(null);
   const [error, setError] = useState("");
@@ -29,11 +30,10 @@ export default function ArchivedConversations({ conversations, pending, restore,
         {error && <p className="alert" role="alert">{error}</p>}
         {conversations.length === 0 ? <p className="muted">Chưa có hội thoại đã lưu trữ.</p> :
           <ul className="archived-conversations">
-            {conversations.map(({ id, title }) => <li key={id}>
-              <button className="archive-title" type="button" onClick={() => open(id)}>{title}</button>
-              <button type="button" disabled={!!pending} aria-label={`Khôi phục ${title}`} onClick={() => restoreConversation(id)}>
-                <ArchiveRestore size={16} />{pending === id ? "Đang khôi phục…" : "Khôi phục"}
-              </button>
+            {conversations.map(conversation => <li key={conversation.id}>
+              <button className="archive-title" type="button" onClick={() => open(conversation.id)}>{conversation.title}</button>
+              <ConversationActions conversation={conversation} archivePending={!!pending}
+                onRename={rename} onArchive={item => restoreConversation(item.id)} onOpenFolder={openFolder} />
             </li>)}
           </ul>}
       </div>
