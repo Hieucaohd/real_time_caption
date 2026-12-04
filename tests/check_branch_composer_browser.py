@@ -81,7 +81,7 @@ def main():
             page.get_by_role('button', name=re.compile(r'^Bỏ .*notes\.txt$')).click()
             expect(page.locator('.composer-files')).to_be_empty()
             assert len(fixture.service.store.messages(fixture.cid)) == 2
-            page.locator('.chat-settings > summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             chat_prompts = page.get_by_label('chat Prompt', exact=True).locator('option').all_text_contents()
             expect(page.get_by_label('chat Power', exact=True)).to_have_value('2')
             page.get_by_label('Đính kèm transcript', exact=True).uncheck()
@@ -213,6 +213,7 @@ def main():
             with fixture.service.store._connect() as db:
                 assert db.execute('SELECT count(*) FROM research_node_assets WHERE node_id=?', (node['id'],)).fetchone()[0] == 1
             page.locator('nav button').nth(1).click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(page.get_by_label('chat Prompt', exact=True).locator('option')).to_have_count(2)
             expect(page.get_by_label('chat ChatGPT tab', exact=True)).to_have_value('existing')
             # Batch mode leaves Enter for a new question instead of submitting.
@@ -259,18 +260,22 @@ def main():
             page.locator('.research-search-results button').first.click()
             expect(page.locator('.research-response-tab')).to_contain_text('Actual response tab')
             page.get_by_role('button', name='Ẩn nhánh', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Hiện node đã ẩn (2)', exact=True)).to_be_visible()
             assert store.get(fixture.cid, grandchild['id'])['hidden']
             page.reload()
             page.locator('nav button').nth(2).click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Hiện node đã ẩn (2)', exact=True)).not_to_be_checked()
             page.get_by_label('Hiện node đã ẩn (2)', exact=True).check()
             page.get_by_label('Tìm node', exact=True).fill('Explain limits')
             page.locator('.research-search-results button').first.click()
             expect(page.get_by_role('button', name='Hiện lại nhánh', exact=True)).to_be_visible()
             page.get_by_role('button', name='Hiện lại nhánh', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Hiện node đã ẩn (0)', exact=True)).to_be_visible()
             assert not store.get(fixture.cid, grandchild['id'])['hidden']
+            page.keyboard.press('Escape')
             page.once('dialog', lambda d: d.dismiss())
             page.get_by_role('button', name='Xóa nhánh', exact=True).click()
             assert len(store.list(fixture.cid)) == 5
@@ -280,12 +285,17 @@ def main():
             assert len(store.list(fixture.cid)) == 3
             assert len(fixture.service.store.messages(fixture.cid)) == 2
             # Even an entirely hidden tree can be found and restored.
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             page.get_by_label('Hiện node đã ẩn (0)', exact=True).uncheck()
+            page.keyboard.press('Escape')
             page.get_by_role('button', name='Ẩn nhánh', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Hiện node đã ẩn (3)', exact=True)).to_be_visible()
             expect(page.locator('.research-welcome')).to_be_visible()
             page.get_by_label('Hiện node đã ẩn (3)', exact=True).check()
+            page.keyboard.press('Escape')
             page.get_by_role('button', name='Hiện lại nhánh', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Hiện node đã ẩn (0)', exact=True)).to_be_visible()
             assert not errors, errors
             print('Composer browser checks passed: image previews/full-size/Escape/mobile/dark mode, device upload, refresh, shared prompts/editor, paste, screenshot, Enter, batch, SQLite defaults, save failure/retry, reload.')

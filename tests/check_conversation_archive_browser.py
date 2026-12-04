@@ -52,6 +52,7 @@ def main():
             page.locator('nav button').nth(2).click()
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
             expect(page.locator('.research-answer')).to_contain_text('Alpha concept')
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             page.get_by_label('Hiện node đã ẩn (2)', exact=True).check()
             page.get_by_label('Tìm node', exact=True).fill('Deeper')
             page.locator('.research-search-results button').first.click()

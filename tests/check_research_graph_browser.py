@@ -68,7 +68,9 @@ def main():
             saved()
 
             # The graph icon opens its own source without moving/selecting the node.
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.locator('.llm-tab-settings')).to_be_visible()
+            page.keyboard.press('Escape')
             expect(node(a).get_by_role('button',name='Mở trên ChatGPT: Limits',exact=True)).to_be_disabled()
             before_open=xy(root['id'])
             node(root['id']).get_by_role('button',name='Mở trên ChatGPT: Explore calculus',exact=True).click()
@@ -98,7 +100,11 @@ def main():
             close((mouse[0]-r['x']-after['x'])/after['zoom'],world[0]);close((mouse[1]-r['y']-after['y'])/after['zoom'],world[1])
 
             # A node moves in world coordinates, with exact undo and redo.
-            fit();page.get_by_label('Bám lưới',exact=True).uncheck();before=xy(a);z=camera()['zoom']
+            fit()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            page.get_by_label('Bám lưới', exact=True).uncheck()
+            page.keyboard.press('Escape')
+            before=xy(a);z=camera()['zoom']
             drag(center(a),65,35);after=xy(a)
             close(after['x']-before['x'],65/z,1.5);close(after['y']-before['y'],35/z,1.5)
             page.keyboard.press('Control+z');assert xy(a)==before
@@ -118,10 +124,16 @@ def main():
             # A collapsed descendant follows its parent when subtree movement is on.
             fit();node(a).locator('.research-node').click();node(a).locator('.research-collapse').click()
             expect(node(c)).to_have_count(0);saved();before_c=store.graph_layout(fixture.cid,root['id'])['positions'][c]
-            page.get_by_label('Kéo cả nhánh',exact=True).check();before_a=xy(a);drag(center(a),40,15);saved()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            page.get_by_label('Kéo cả nhánh', exact=True).check()
+            page.keyboard.press('Escape')
+            before_a=xy(a);drag(center(a),40,15);saved()
             after_c=store.graph_layout(fixture.cid,root['id'])['positions'][c]
             close(after_c['x']-before_c['x'],xy(a)['x']-before_a['x']);close(after_c['y']-before_c['y'],xy(a)['y']-before_a['y'])
-            page.get_by_label('Kéo cả nhánh',exact=True).uncheck();node(a).locator('.research-collapse').click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            page.get_by_label('Kéo cả nhánh', exact=True).uncheck()
+            page.keyboard.press('Escape')
+            node(a).locator('.research-collapse').click()
 
             # Rubber-band selection and node positions survive normal status polling.
             before_arrange={nid:xy(nid) for nid in (root['id'],a,b,c)}
@@ -159,14 +171,20 @@ def main():
             assert store.graph_layout(fixture.cid,root['id'])['positions'][root['id']]==failed_position
 
             # Read-back after reload must come from SQLite, even without localStorage.
-            node(a).locator('.research-collapse').click();page.get_by_label('Lăn để zoom',exact=True).uncheck();saved()
+            node(a).locator('.research-collapse').click()
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            page.get_by_label('Lăn để zoom', exact=True).uncheck()
+            page.keyboard.press('Escape')
+            saved()
             persisted=store.graph_layout(fixture.cid,root['id'])
             page.evaluate('localStorage.clear()');page.reload();page.locator('nav button').nth(2).click()
             expect(node(root['id'])).to_be_visible();saved()
             for nid,p0 in persisted['positions'].items():
                 if nid not in (c,):assert xy(nid)==p0
             assert camera()==persisted['camera'];expect(node(c)).to_have_count(0)
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Lăn để zoom',exact=True)).not_to_be_checked()
+            page.keyboard.press('Escape')
 
             # Renaming uses the app dialog and updates only the tree title.
             rename = page.get_by_role('button', name='Đổi tên', exact=True)

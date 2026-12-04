@@ -53,7 +53,7 @@ def main():
             page.route('**/api/conversations/*/jobs', send)
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             chat = page.get_by_label('chat ChatGPT tab', exact=True)
             expect(chat).to_have_value('second')
             expect(chat.locator('option[value="first"]')).to_have_count(1)
@@ -67,7 +67,7 @@ def main():
             available.pop()
             page.locator('nav button').nth(0).click()
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chat).to_have_value('first')
             warning = page.get_by_role('status').filter(has_text='không còn mở')
             expect(warning).to_contain_text('“Second ChatGPT” không còn mở. Đã chọn tab đầu tiên trong danh sách: “First ChatGPT”.')
@@ -83,7 +83,7 @@ def main():
             assert Settings.load().chatgpt_selected_tab == 'second'  # Still a draft.
             page.locator('nav button').nth(0).click()
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chat).to_have_value('first')
             assert len(scans) == 3  # New-chat mode does not use a saved tab.
             # Sending uses all current draft options, without silently saving them.
@@ -95,6 +95,7 @@ def main():
             assert sent[-1]['attach_transcript'] is False
             assert sent[-1]['attach_history'] and sent[-1]['screenshot'] and sent[-1]['new_chat']
             assert Settings.load().chatgpt_selected_tab == 'second'
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             page.get_by_role('button', name='Lưu cài đặt Chat', exact=True).click()
             expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt Chat')
             saved = Settings.load()
@@ -105,7 +106,7 @@ def main():
             assert saved.chat_prompt
             page.reload()
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chat).to_have_value('first')
             expect(chat.locator('option:checked')).to_have_text('First ChatGPT')
             expect(page.get_by_label('chat Power', exact=True)).to_have_value('2')
@@ -122,12 +123,14 @@ def main():
             naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
             expect(naming).to_have_count(0)
             expect(page.get_by_role('heading', name='Another conversation', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chat).to_have_value('first')
             expect(page.get_by_label('chat Power', exact=True)).to_have_value('2')
             expect(page.get_by_label('chat transcript lines', exact=True)).to_have_value('42')
             assert len(scans) == 3
             # Return to the original conversation, which has a research root.
             page.locator('.conversation-select').filter(has_text='Shared lesson').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             available.clear()
             page.get_by_role('checkbox', name='New ChatGPT chat', exact=True).uncheck()
             expect(chat).to_have_value('created-1')
@@ -163,13 +166,13 @@ def main():
             defaults = Settings.load(); defaults.chatgpt_selected_tab = ''; defaults.chat_new_chat = False; defaults.save()
             page.reload()
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chat).to_have_value('created-4')
             scan_count = len(scans)
             available.append({'key': 'created-4', 'title': 'New ChatGPT'})
             page.locator('nav button').nth(0).click()
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chat).to_have_value('created-4')
             expect(chat).to_be_enabled()
             assert len(scans) == scan_count + 1 and len(opened) == 4
@@ -178,6 +181,7 @@ def main():
             assert len(scans) == scan_count + 2 and len(opened) == 4
 
             page.get_by_role('button', name='Summary', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Summary', exact=True).click()
             options = page.locator('fieldset.chat-options')
             target = options.get_by_label('summary ChatGPT tab', exact=True)
             target.select_option('created-4')
@@ -189,10 +193,12 @@ def main():
             options.get_by_label('Đính kèm transcript', exact=True).uncheck()
             options.get_by_label('New ChatGPT chat', exact=True).uncheck()
             assert Settings.load().summary_chatgpt_selected_tab == ''
+            page.keyboard.press('Escape')
             with page.expect_response('**/jobs'):
                 page.get_by_role('button', name='Summarize', exact=True).click()
             assert sent[-1] == {'kind': 'summary', 'selected_tab': 'created-4', 'prompt': summary_prompt,
                                 'power': 2, 'max_lines': 24, 'attach_transcript': False, 'new_chat': False}
+            page.get_by_role('button', name='Cài đặt Summary', exact=True).click()
             options.get_by_role('button', name='Lưu cài đặt Summary', exact=True).click()
             expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt Summary')
             saved_summary = Settings.load()
@@ -207,12 +213,14 @@ def main():
             naming.get_by_label('Tên cuộc hội thoại', exact=True).fill('Use saved summary settings')
             naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
             expect(page.get_by_role('heading', name='Use saved summary settings', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Cài đặt Summary', exact=True).click()
             expect(target).to_have_value('created-4')
             expect(power).to_have_value('2')
             expect(lines).to_have_value('24')
 
             new_words = page.get_by_role('button', name='Vocabulary', exact=True)
             new_words.click()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             vocab_power = page.get_by_label('vocab Power', exact=True)
             vocab_new_chat = page.get_by_role('checkbox', name='New ChatGPT chat', exact=True)
             vocab_save_voca = page.get_by_role('checkbox', name='Tự lưu lên Voca', exact=True)
@@ -220,6 +228,7 @@ def main():
             vocab_power.select_option('1')
             vocab_new_chat.check()
             vocab_save_voca.check()
+            page.keyboard.press('Escape')
             page.locator('.vocab-input textarea').fill('example')
             with page.expect_response('**/jobs'):
                 page.get_by_role('button', name='Translate words', exact=True).click()
@@ -229,6 +238,7 @@ def main():
             assert draft_settings.vocab_chatgpt_power == previous_vocab.vocab_chatgpt_power
             assert draft_settings.vocab_new_chat == previous_vocab.vocab_new_chat
             assert draft_settings.vocab_save_voca == previous_vocab.vocab_save_voca
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             page.get_by_role('button', name='Lưu cài đặt Vocabulary', exact=True).click()
             expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt Vocabulary')
             saved_vocab = Settings.load()
@@ -242,11 +252,13 @@ def main():
             naming.get_by_label('Tên cuộc hội thoại', exact=True).fill('Use saved vocabulary settings')
             naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
             expect(page.get_by_role('heading', name='Use saved vocabulary settings', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             expect(vocab_power).to_have_value('1')
             expect(vocab_new_chat).to_be_checked()
             expect(vocab_save_voca).to_be_checked()
             page.reload()
             new_words.click()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             expect(vocab_power).to_have_value('1')
             expect(vocab_new_chat).to_be_checked()
             expect(vocab_save_voca).to_be_checked()
@@ -267,6 +279,7 @@ def main():
             page.route('**/api/voca/collections', list_collections)
             page.reload()
             new_words.click()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             expect(collection.locator('option:checked')).to_contain_text('Global words')
             expect(collection.locator('option[value="voca:lecture"]')).to_contain_text('Lecture words (chia sẻ)')
             with page.expect_response('**/voca-collection'):
@@ -281,14 +294,17 @@ def main():
             assert len(collection_loads) == 2
 
             page.locator('.conversation-select').filter(has_text='Shared lesson').click()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             expect(collection).to_have_value('settings')
             with page.expect_response('**/voca-collection'):
                 collection.select_option('default')
             expect(collection).to_have_value('default')
             page.locator('.conversation-select').filter(has_text='Use saved vocabulary settings').click()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             expect(collection).to_have_value('voca:lecture')
             page.reload()
             new_words.click()
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
             expect(collection.locator('option:checked')).to_contain_text('Lecture words')
 
             page.get_by_role('button', name='Settings', exact=True).click()

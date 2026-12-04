@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   MousePointer2,
   Hand,
@@ -76,6 +77,7 @@ export default function ResearchGraph({
   base,
   expanded,
   onExpand,
+  settingsSlot,
 }) {
   const url = base + "/" + rootId + "/layout";
   const [data, setData] = useState(initial),
@@ -672,6 +674,36 @@ export default function ResearchGraph({
 
   return (
     <div className="graph-editor" data-history={historyVersion}>
+      {settingsSlot && createPortal(
+        <fieldset className="options" aria-label="Tùy chọn đồ thị">
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={data.snap}
+              disabled={!ready}
+              onChange={(e) => change({ snap: e.target.checked })}
+            />
+            Bám lưới
+          </label>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={data.move_subtree}
+              disabled={!ready}
+              onChange={(e) => change({ move_subtree: e.target.checked })}
+            />
+            Kéo cả nhánh
+          </label>
+          <label className="toggle" title="Tắt để cuộn bằng trackpad; Ctrl + lăn vẫn zoom">
+            <input
+              type="checkbox"
+              checked={data.wheel_zoom}
+              disabled={!ready}
+              onChange={(e) => change({ wheel_zoom: e.target.checked })}
+            />
+            Lăn để zoom
+          </label>
+        </fieldset>, settingsSlot)}
       <div className="graph-tools">
         <div className="graph-tool-group">
           <button
@@ -716,24 +748,6 @@ export default function ResearchGraph({
             Sắp xếp lại
           </button>
         </div>
-        <label>
-          <input
-            type="checkbox"
-            checked={data.snap}
-            disabled={!ready}
-            onChange={(e) => change({ snap: e.target.checked })}
-          />
-          Bám lưới
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={data.move_subtree}
-            disabled={!ready}
-            onChange={(e) => change({ move_subtree: e.target.checked })}
-          />
-          Kéo cả nhánh
-        </label>
         <button
           title={expanded ? "Hiện khung đọc" : "Mở rộng đồ thị"}
           onClick={onExpand}
@@ -990,15 +1004,6 @@ export default function ResearchGraph({
           )}
         </span>
         <span className="graph-picked">{picked.size} node chọn</span>
-        <label title="Tắt để cuộn bằng trackpad; Ctrl + lăn vẫn zoom">
-          <input
-            type="checkbox"
-            checked={data.wheel_zoom}
-            disabled={!ready}
-            onChange={(e) => change({ wheel_zoom: e.target.checked })}
-          />
-          Lăn để zoom
-        </label>
         <div className="graph-zoom">
           <button
             title="Thu nhỏ"

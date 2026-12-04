@@ -129,12 +129,12 @@
   font-size: 9px;
   flex-shrink: 0;
 }
-:is(.chat-settings, .llm-tab-settings) {
+.llm-tab-settings {
   flex-shrink: 0;
   border-bottom: 1px solid var(--line);
   background: #fbfcfb;
 }
-:is(.chat-settings, .llm-tab-settings) > summary {
+.llm-tab-settings > summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -145,42 +145,23 @@
   color: #61776a;
   list-style: none;
 }
-:is(.chat-settings, .llm-tab-settings) > summary::-webkit-details-marker {
+.llm-tab-settings > summary::-webkit-details-marker {
   display: none;
 }
-:is(.chat-settings, .llm-tab-settings) summary strong {
+.llm-tab-settings summary strong {
   font-weight: 550;
   white-space: nowrap;
 }
-.chat-settings summary span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 30%;
-}
-:is(.chat-settings, .llm-tab-settings) summary > svg {
+.llm-tab-settings summary > svg {
   flex-shrink: 0;
 }
-:is(.chat-settings, .llm-tab-settings) summary .settings-chevron {
+.llm-tab-settings summary .settings-chevron {
   margin-left: auto;
-}
-.chat-settings[open] .settings-chevron {
-  transform: rotate(90deg);
 }
 .llm-tab-settings:not([open]) .settings-chevron { transform: rotate(-90deg); }
 .llm-tab-form { padding:0 18px 12px; }
 .llm-tab-form > .inline { margin-top:8px; }
 .llm-tab-form > p { margin:8px 0 0; }
-.chat-settings > .options {
-  padding: 8px 16px 12px;
-  max-height: 35vh;
-  overflow: auto;
-}
-.chat-settings summary .new-chat-indicator {
-  color: #9b542f;
-  font-weight: 500;
-  white-space: nowrap;
-}
 .compact-workspace .chat-scroll {
   padding: 12px 18px;
 }
@@ -302,8 +283,7 @@
 .compact-workspace.focus-reading
   .header-actions
   button:not(.reading-focus-toggle),
-.compact-workspace.focus-reading main > footer,
-.compact-workspace.focus-reading :is(.chat-settings, .llm-tab-settings) {
+.compact-workspace.focus-reading main > footer {
   display: none;
 }
 .compact-workspace.focus-reading .reading-focus-toggle {
@@ -439,10 +419,7 @@
   .compact-workspace .research-reading {
     padding: 8px 12px;
   }
-  :is(.chat-settings, .llm-tab-settings) summary {
+  .llm-tab-settings summary {
     padding: 7px 10px;
-  }
-  .chat-settings summary span {
-    max-width: 22%;
   }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import RecopyAnswer from "./RecopyAnswer";
 import { apiProviderInfo } from "./llmProviders";
 import {
@@ -77,6 +77,7 @@ export default function ResearchTab({
   goChat,
   readingFocus = false,
   uiDefaults,
+  settingsSlot,
 }) {
   const storageKey = "rtc-research-" + cid;
   const [nodes, setNodes] = useState([]),
@@ -371,6 +372,13 @@ export default function ResearchTab({
 
   return (
     <section className="research">
+      {settingsSlot && createPortal(
+        <fieldset className="options" aria-label="Hiển thị nhánh">
+          <label className="toggle">
+            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+            Hiện node đã ẩn ({nodes.filter((n) => n.hidden).length})
+          </label>
+        </fieldset>, settingsSlot)}
       <div className="research-toolbar">
         <div className="research-heading">
           <GitBranch size={21} />
@@ -387,10 +395,6 @@ export default function ResearchTab({
             </span>
           </div>
         </div>
-        <label className="toggle research-show-hidden">
-          <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-          Hiện node đã ẩn ({nodes.filter((n) => n.hidden).length})
-        </label>
         {!readingFocus && roots.length > 0 && (
           <button
             className="reader-expand"
@@ -502,6 +506,7 @@ export default function ResearchTab({
               api={api}
               base={base}
               expanded={graphExpanded}
+              settingsSlot={settingsSlot}
               onExpand={() => setResearchView(graphExpanded ? "split" : "graph")}
             />
           </div>

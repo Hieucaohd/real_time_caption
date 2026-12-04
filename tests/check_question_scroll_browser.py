@@ -68,8 +68,10 @@ def main():
             realtime = page.get_by_role('region', name='Hỏi đáp realtime')
             expect(realtime.locator('.question-marker')).to_have_count(6)
             expect_jump(page, realtime, 'Realtime question 4?')
-            expect(realtime.get_by_label('Tự cuộn Chat', exact=True)).not_to_be_checked()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
+            expect(page.get_by_label('Tự cuộn Chat', exact=True)).not_to_be_checked()
             expect(page.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_checked()
+            page.keyboard.press('Escape')
 
             sidebar = page.locator('.sidebar')
             show_sidebar = page.get_by_role('button', name='Mở danh sách hội thoại', exact=True)

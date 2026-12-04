@@ -34,7 +34,7 @@ def main():
             page.goto(f'http://127.0.0.1:{port}')
             page.get_by_role('button', name='Chat realtime', exact=True).click()
             panel = page.locator('.realtime-chat')
-            panel.locator('.chat-settings > summary').click()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             expect(page.get_by_label('realtime Prompt', exact=True)).to_be_visible()
             for kind, label, text in [('actions', 'Gợi ý hành động', 'BROWSER ACTIONS: return "actions" JSON'),
                                       ('summary', 'Tóm tắt', 'BROWSER SUMMARY: summarize decisions')]:
@@ -56,23 +56,23 @@ def main():
             expect(page.get_by_label('Tab tóm tắt realtime', exact=True)).to_have_count(0)
             expect(page.get_by_label('realtime transcript lines', exact=True)).to_have_count(0)
             for label in ('Đính kèm transcript', 'Đính kèm lịch sử chat', 'New ChatGPT chat'):
-                expect(panel.get_by_label(label, exact=True)).to_have_count(0)
-            follow_chat = panel.get_by_label('Tự cuộn Chat', exact=True)
-            follow_summary = panel.get_by_label('Tự cuộn Tóm tắt', exact=True)
+                expect(page.get_by_label(label, exact=True)).to_have_count(0)
+            follow_chat = page.get_by_label('Tự cuộn Chat', exact=True)
+            follow_summary = page.get_by_label('Tự cuộn Tóm tắt', exact=True)
             follow_chat.uncheck()
             follow_summary.check()
-            panel.get_by_role('button', name='Lưu cài đặt', exact=True).click()
+            page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(panel.get_by_role('status')).to_contain_text('Đã lưu')
-            panel.locator('.chat-settings > summary').click()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             panel.get_by_role('button', name='Start', exact=True).click()
             expect(panel.get_by_role('button', name='Explain', exact=True)).to_be_visible(timeout=10000)
             expect(panel.locator('.rt-summaries')).to_contain_text('Summary of new content')
             assert opened.call_count == 2
-            advanced = panel.locator('.llm-tab-settings')
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
+            advanced = page.locator('.llm-tab-settings')
             advanced.locator('summary').click()
             expect(advanced.get_by_label('Cách gửi câu hỏi', exact=True)).to_be_disabled()
             advanced.locator('summary').click()
-            panel.locator('.chat-settings > summary').click()
             expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_be_disabled()
             expect(page.get_by_label('realtime Reply Power', exact=True)).to_be_disabled()
             expect(page.get_by_label('realtime Summary Power', exact=True)).to_be_disabled()
@@ -81,10 +81,10 @@ def main():
                 expect(page.get_by_label('Prompt ' + label, exact=True)).to_be_disabled()
                 expect(page.get_by_role('button', name='Sửa prompt ' + label, exact=True)).to_be_disabled()
             expect(page.get_by_label('Chu kỳ Chat realtime', exact=True)).to_be_disabled()
-            expect(panel.get_by_label('Auto screenshot', exact=True)).to_be_disabled()
-            expect(panel.get_by_role('button', name='Edit prompt', exact=True)).to_be_disabled()
-            expect(panel.get_by_role('button', name='Lưu cài đặt', exact=True)).to_be_disabled()
-            panel.locator('.chat-settings > summary').click()
+            expect(page.get_by_label('Auto screenshot', exact=True)).to_be_disabled()
+            expect(page.get_by_role('button', name='Edit prompt', exact=True)).to_be_disabled()
+            expect(page.get_by_role('button', name='Lưu cài đặt', exact=True)).to_be_disabled()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             panel.get_by_role('button', name='Explain', exact=True).click()
             expect(panel.locator('.chat-scroll')).to_contain_text('Answer to the question')
             for section in ('.rt-suggestions', '.chat-scroll .message.bot', '.rt-summary'):
@@ -111,7 +111,7 @@ def main():
             page.get_by_role('button', name='Chat realtime', exact=True).click()
             expect(panel.locator('.rt-summary')).to_have_count(2)
             expect(panel.locator('.chat-scroll .message.bot')).to_have_count(2)
-            panel.locator('.chat-settings > summary').click()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             expect(page.get_by_label('Chu kỳ Chat realtime', exact=True)).to_have_value('5')
             expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value('2')
             expect(page.get_by_label('realtime Reply Power', exact=True)).to_have_value('-1')
@@ -123,12 +123,12 @@ def main():
                 expect(page.get_by_label('Prompt ' + label, exact=True)).to_have_value('Meeting ' + kind)
             assert fixture.calls[0][1].startswith('BROWSER ')
             assert fixture.calls[1][1].startswith('BROWSER ')
-            expect(panel.get_by_role('button', name='Lưu cài đặt', exact=True)).to_be_enabled()
+            expect(page.get_by_role('button', name='Lưu cài đặt', exact=True)).to_be_enabled()
             for (key, prompt, _, _), (_, power) in zip(fixture.calls, fixture.powers, strict=True):
                 expected = 0 if key == 'summary-tab' else 2 if prompt.startswith('BROWSER ACTIONS') else None
                 assert power == expected, (key, power, expected)
             page.screenshot(path='cache/realtime-chat-settings.png')
-            panel.locator('.chat-settings > summary').click()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             for theme in ('light', 'dark'):
                 page.evaluate('(theme) => document.documentElement.dataset.theme=theme', theme)
                 page.wait_for_timeout(350)
@@ -171,6 +171,7 @@ def main():
             expect(chat_scroll).to_contain_text('Long chat')
             wait_at_bottom('.rt-summaries')
             assert chat_scroll.evaluate('box => box.scrollTop') == 0
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             follow_chat.check()
             wait_at_bottom('.chat-scroll')
             chat_scroll.evaluate('box => { box.scrollTop = 0 }')
@@ -185,6 +186,7 @@ def main():
             expect(summary_scroll).to_contain_text('Summary with follow off')
             wait_at_bottom('.chat-scroll')
             assert summary_scroll.evaluate('box => box.scrollTop') == 0
+            page.keyboard.press('Escape')
 
             # Existing replies use the same renderer and normalization in both tabs.
             markdown = r'''## Markdown parity
@@ -237,7 +239,7 @@ tex = r"\(literal\)"
             expect(follow_chat).not_to_be_checked()
             expect(follow_summary).to_be_checked()
             expect(panel.locator('.chat-scroll .message.bot')).to_have_count(0)
-            panel.locator('.chat-settings > summary').click()
+            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
             expect(page.get_by_label('Chu kỳ Chat realtime', exact=True)).to_have_value('5')
             expect(page.get_by_label('realtime Suggestions Power', exact=True)).to_have_value('2')
             expect(page.get_by_label('Prompt Gợi ý hành động', exact=True)).to_have_value('Meeting actions')

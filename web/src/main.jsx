@@ -12,7 +12,7 @@ import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, 
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import OllamaSettings from "./OllamaSettings";
 import LLMTabSettings from "./LLMTabSettings";
-import JobNotifications from "./JobNotifications";
+import WorkspacePanels from "./WorkspacePanels";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -60,7 +60,6 @@ import {
   ArrowDown,
   ArrowUp,
   Square,
-  ChevronRight,
   GitBranch,
   PanelLeftOpen,
   Pin,
@@ -114,7 +113,6 @@ const loadOllamaModels = base_url => post("/ollama/models", { base_url });
 const webTranslationEngines = ["chrome", "google_web", "ollama"];
 const supportsLiveTranslation = engine => engine === "chrome" || engine === "ollama";
 const llmTabs = new Set(["chat", "summary", "research", "vocab", "realtime"]);
-const notificationTabs = new Set(["chat", "summary", "vocab"]);
 const tabs = [
   ["transcript", FileText, "Transcript"],
   ["chat", MessageSquare, "Chat"],
@@ -211,7 +209,6 @@ function App() {
   const tab = tabLocked(selectedTab) ? "transcript" : selectedTab;
   const target = targetFor(tab);
   const apiProvider = apiProviderInfo(target.provider);
-  const apiModel = target.model;
   const llmAllowed = target.allowed;
   const [settingsOpen, setSettingsOpen] = useState(false),
     [promptKind, setPromptKind] = useState(null);
@@ -262,7 +259,7 @@ function App() {
   const [translationViewOverride, setTranslationViewOverride] = useState(null);
   const [savingTranslation, setSavingTranslation] = useState(false);
   const [savingGoogleModel, setSavingGoogleModel] = useState(false);
-  const [translationOptionsOpen, setTranslationOptionsOpen] = useState(false);
+  const [tabSettingsSlot, setTabSettingsSlot] = useState(null);
   const [translationDraft, setTranslationDraft] = useState(null);
   const messageInput = useRef(null);
   useLayoutEffect(() => {
@@ -957,6 +954,133 @@ function App() {
   const latestVocab = vocabularyWords(vocabResult);
   const displayWords = latestVocab.length ? latestVocab : vocabBatches.flatMap((batch) => batch.words);
 
+  function tabOptions() {
+    return <>
+      {tab === "transcript" && <fieldset className="options" aria-label="Tùy chọn transcript">
+        <Toggle label="Auto-scroll" checked={follow} onChange={setFollow} />
+        <Field label="Số dòng tải xuống (0 = tất cả)">
+          <input type="number" min="0" title="Download last N lines (0 = all)" value={lastCount}
+            onChange={e => setLastCount(Math.max(0, +e.target.value))} />
+        </Field>
+      </fieldset>}
+      {tab === "chat" && options("chat")}
+      {tab === "summary" && options("summary")}
+      {tab === "translation" && <>
+        <fieldset className="options chat-options translation-language-options" aria-label="Ngôn ngữ dịch"
+          disabled={!savedLanguages || savingTranslation}>
+          {[["source", "Ngôn ngữ nguồn"], ["target", "Ngôn ngữ đích"]].map(([key, label]) => (
+            <Field key={key} label={label}>
+              <select value={languageDraft[key] || ""} onChange={e => setTranslationDraft({
+                ...languageDraft, cid, [key]: e.target.value,
+              })}>
+                {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </select>
+            </Field>
+          ))}
+          {languageDraft.source === languageDraft.target &&
+            <small role="status">Chọn hai ngôn ngữ khác nhau.</small>}
+          <Button type="button" onClick={() => setSettingsOpen(true)}>Cài đặt phương thức dịch</Button>
+          {settings.translation_engine === "chrome" && languageDraft.source !== languageDraft.target &&
+            <ChromeTranslatorSettings source={languageDraft.source} target={languageDraft.target} />}
+        </fieldset>
+        <fieldset className="options" aria-label="Cách hiển thị và tự động dịch">
+          {settings.translation_engine === "google_web" && <Field label="Mô hình Google Translate">
+            <select aria-label="Mô hình Google Translate" value={settings.translation_google_web_model ?? ""}
+              title="Nếu Google không hiện lựa chọn này cho cặp ngôn ngữ hiện tại, app sẽ dịch theo chế độ của tab."
+              disabled={savingGoogleModel || savingTranslation} onChange={(e) => saveGoogleModel(e.target.value)}>
+              <option value="">Theo tab Google Translate</option>
+              <option value="classic">Classic</option>
+              <option value="advanced">Advanced</option>
+            </select>
+          </Field>}
+          {settings.translation_engine !== "google_web" && <Button
+            icon={BookOpen}
+            aria-pressed={translationView === "parallel"}
+            disabled={translationViewOverride !== null || savingTranslation}
+            onClick={async () => {
+              const next = translationView === "parallel" ? "history" : "parallel";
+              setTranslationViewOverride(next);
+              try { await changeSettings({ translation_view: next }); }
+              catch (e) { setError(e.message); }
+              finally { setTranslationViewOverride(null); }
+            }}
+          >
+            {translationView === "parallel" ? "Theo từng câu" : "Đọc song song"}
+          </Button>}
+          <Toggle
+            label="Auto translate"
+            checked={settings.translation_enabled}
+            onChange={(v) =>
+              action(() => changeSettings({ translation_enabled: v }))
+            }
+          />
+          <Toggle
+            label="Tự cuộn xuống cuối"
+            checked={translationFollow}
+            onChange={async (v) => {
+              setTranslationFollowOverride(v);
+              try { await changeSettings({ translation_auto_scroll: v }); }
+              catch (e) { setError(e.message); }
+              finally { setTranslationFollowOverride(null); }
+            }}
+          />
+          {supportsLiveTranslation(settings.translation_engine) && <Toggle
+            label="Dịch ngay khi đang nói"
+            checked={settings.translation_partial}
+            onChange={(v) => action(() => changeSettings({ translation_partial: v }))}
+          />}
+          <Button icon={Save} disabled={!savedLanguages || languageDraft.source === languageDraft.target ||
+            savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
+            onClick={saveTranslationSettings}>
+            {savingTranslation ? "Đang lưu…" : "Lưu cài đặt"}
+          </Button>
+        </fieldset>
+      </>}
+      {tab === "vocab" && <fieldset className="options" aria-label="Tùy chọn Vocabulary">
+        {!apiProvider && <Toggle
+          label="New ChatGPT chat"
+          checked={vocabConfig.new_chat}
+          onChange={(value) => setVocabOption("new_chat", value)}
+          disabled={savingVocab}
+        />}
+        {!apiProvider && <Field label="Power">
+          <select
+            aria-label="vocab Power"
+            value={vocabConfig.power}
+            onChange={(e) => setVocabOption("power", +e.target.value)}
+            disabled={savingVocab}
+          >
+            {["Giữ nguyên", "Instant", "Medium", "High"].map(
+              (p, i) => (
+                <option key={p} value={i - 1}>
+                  {p}
+                </option>
+              ),
+            )}
+          </select>
+        </Field>}
+        <VocaCollectionPicker perConversation api={api} apiKey={settings.voca_api_key}
+          globalId={settings.voca_collection_id} collectionId={current?.voca_collection_id ?? null}
+          saving={savingVocaCollection} onChange={saveVocaCollection} />
+        <Toggle
+          label="Tự lưu lên Voca"
+          checked={vocabConfig.save_voca}
+          onChange={(value) => setVocabOption("save_voca", value)}
+          disabled={savingVocab}
+        />
+        <Button type="button" icon={Save} disabled={savingVocab} onClick={saveVocabSettings}>
+          {savingVocab ? "Đang lưu…" : "Lưu cài đặt Vocabulary"}
+        </Button>
+        <Button type="button" onClick={() => setSettingsOpen(true)}>Cài đặt Voca</Button>
+      </fieldset>}
+      {llmPreferences && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings tab={tab} tabs={llmTabChoices}
+        settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
+      {globalProviderLocked && !llmBackendOutdated && !needsLLMSetup && !llmTabs.has(tab) && llmPreferences &&
+        <LLMTabSettings tabs={llmTabChoices} settings={settings} preferences={llmPreferences}
+          save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
+    </>;
+  }
+
   if (!boot)
     return (
       <div className="loading">
@@ -1137,7 +1261,7 @@ function App() {
               </button>
             ))}
           </nav>
-          {cid && notificationTabs.has(tab) && <JobNotifications key={`${cid}:${tab}`} jobs={jobs}
+          {cid && <WorkspacePanels key={`${cid}:${tab}`} jobs={jobs} settings={tabOptions()} settingsSlotRef={setTabSettingsSlot}
             label={tabs.find(([key]) => key === tab)[2]} viewed={viewedJobs}
             markViewed={items => setViewedJobs(old => new Set([...old, ...items.map(job => job.id)]))} {...jobActions} />}
         </div>
@@ -1155,8 +1279,6 @@ function App() {
             Các tab dùng Settings chung đang khóa. Lưu {globalProvider.credentials} để mở lại.
             <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
           </div>
-          {llmPreferences && <LLMTabSettings key={cid} tabs={llmTabChoices} settings={settings} preferences={llmPreferences}
-            save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
         </>}
         {llmPreferences && apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" && <div className="alert" role="status">
           Lưu {apiProvider.credentials} trong Settings để gửi câu hỏi.
@@ -1200,8 +1322,6 @@ function App() {
           />
         ) : (
           <div className="workspace">
-            {llmPreferences && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings key={`${cid}:${tab}`} tab={tab} tabs={llmTabChoices}
-              settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
             {tab === "research" && (
               <ResearchTab
                 key={cid}
@@ -1222,6 +1342,7 @@ function App() {
                 goChat={() => setTab("chat")}
                 readingFocus={readingFocus}
                 uiDefaults={boot.ui_defaults}
+                settingsSlot={tabSettingsSlot}
               />
             )}
             {tab === "transcript" && (
@@ -1234,11 +1355,6 @@ function App() {
                     </span>
                   </div>
                   <div className="inline">
-                    <Toggle
-                      label="Auto-scroll"
-                      checked={follow}
-                      onChange={setFollow}
-                    />
                     <Button
                       icon={Copy}
                       onClick={() => copy(detail?.transcript || "")}
@@ -1248,16 +1364,6 @@ function App() {
                     <Button onClick={() => setHiddenTranscript((v) => !v)}>
                       {hiddenTranscript ? "Hiện lại" : "Clear view"}
                     </Button>
-                    <input
-                      className="line-count"
-                      type="number"
-                      min="0"
-                      title="Download last N lines (0 = all)"
-                      value={lastCount}
-                      onChange={(e) =>
-                        setLastCount(Math.max(0, +e.target.value))
-                      }
-                    />
                     <a
                       className="button"
                       href={
@@ -1291,6 +1397,7 @@ function App() {
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
               chatgptEnabled={llmAllowed} providerSettingsReady={!!llmPreferences} llmProvider={target.provider} readingFocus={readingFocus} openSettings={() => setSettingsOpen(true)}
+              settingsSlot={tabSettingsSlot}
               advancedSettings={locked => llmPreferences && <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
                 settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
               onBranch={async eventId => {
@@ -1299,34 +1406,6 @@ function App() {
               }} />}
             {tab === "chat" && (
               <>
-                <details className="chat-settings">
-                  <summary>
-                    <Settings2 size={14} />
-                    <strong>Tùy chọn Chat</strong>
-                    <span
-                      title={
-                        chromeTabs.find(
-                          (t) => t.key === chatSelectedTab,
-                        )?.title
-                      }
-                    >
-                      {apiProvider ? apiProvider.label + " · " + apiModel : chatConfig.new_chat ? "Mở tab ChatGPT mới khi gửi" : chromeTabs.find(
-                        (t) => t.key === chatSelectedTab,
-                      )?.title || chatConfig.selected_tab_title ||
-                        (preparingChatTab
-                          ? "Đang chọn tab ChatGPT…"
-                          : chatSelectedTab ? "Tab ChatGPT đã lưu" : "Chọn tab ChatGPT")}
-                    </span>
-                    <span
-                      title={chatConfig.prompt || boot.prompts.chat?.at(-1)}
-                    >
-                      {chatConfig.prompt || boot.prompts.chat?.at(-1)}
-                    </span>
-                    {!apiProvider && chatConfig.new_chat && <b className="new-chat-indicator">Chat mới</b>}
-                    <ChevronRight size={14} className="settings-chevron" />
-                  </summary>
-                  {options("chat")}
-                </details>
                 <QuestionScroll key={cid} scrollRef={chatScroll} onJump={() => { chatFollowing.current = false; }}
                   questions={chatMessages.filter(m => m.role === "user").map(m => ({ id: m.id, text: m.content }))}>
                   {!chatMessages.length && (
@@ -1453,7 +1532,6 @@ function App() {
             )}
             {tab === "summary" && (
               <>
-                {options("summary")}
                 <div className="panel-toolbar">
                   <Field label="Lịch sử tóm tắt">
                     <select
@@ -1529,57 +1607,6 @@ function App() {
                     </span>
                   </div>
                   <div className="inline">
-                    {settings.translation_engine === "google_web" && <Field label="Mô hình Google Translate">
-                      <select aria-label="Mô hình Google Translate" value={settings.translation_google_web_model ?? ""}
-                        title="Nếu Google không hiện lựa chọn này cho cặp ngôn ngữ hiện tại, app sẽ dịch theo chế độ của tab."
-                        disabled={savingGoogleModel || savingTranslation} onChange={(e) => saveGoogleModel(e.target.value)}>
-                        <option value="">Theo tab Google Translate</option>
-                        <option value="classic">Classic</option>
-                        <option value="advanced">Advanced</option>
-                      </select>
-                    </Field>}
-                    {settings.translation_engine !== "google_web" && <Button
-                      icon={BookOpen}
-                      aria-pressed={translationView === "parallel"}
-                      disabled={translationViewOverride !== null || savingTranslation}
-                      onClick={async () => {
-                        const next = translationView === "parallel" ? "history" : "parallel";
-                        setTranslationViewOverride(next);
-                        try { await changeSettings({ translation_view: next }); }
-                        catch (e) { setError(e.message); }
-                        finally { setTranslationViewOverride(null); }
-                      }}
-                    >
-                      {translationView === "parallel" ? "Theo từng câu" : "Đọc song song"}
-                    </Button>}
-                    <Toggle
-                      label="Auto translate"
-                      checked={settings.translation_enabled}
-                      onChange={(v) =>
-                        action(() => changeSettings({ translation_enabled: v }))
-                      }
-                    />
-                    <Toggle
-                      label="Tự cuộn xuống cuối"
-                      checked={translationFollow}
-                      onChange={async (v) => {
-                        setTranslationFollowOverride(v);
-                        try { await changeSettings({ translation_auto_scroll: v }); }
-                        catch (e) { setError(e.message); }
-                        finally { setTranslationFollowOverride(null); }
-                      }}
-                    />
-                    {supportsLiveTranslation(settings.translation_engine) && <Toggle
-                      label="Dịch ngay khi đang nói"
-                      checked={settings.translation_partial}
-                      onChange={(v) => action(() => changeSettings({ translation_partial: v }))}
-                    />}
-                    <Button
-                      icon={Settings2}
-                      aria-label="Cài đặt Translation"
-                      aria-expanded={translationOptionsOpen}
-                      onClick={() => setTranslationOptionsOpen(open => !open)}
-                    />
                     <Button
                       disabled={savingGoogleModel}
                       onClick={() =>
@@ -1596,30 +1623,8 @@ function App() {
                     >
                       Stop
                     </Button>
-                    <Button icon={Save} disabled={!savedLanguages || languageDraft.source === languageDraft.target ||
-                      savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
-                      onClick={saveTranslationSettings}>
-                      {savingTranslation ? "Đang lưu…" : "Lưu cài đặt"}
-                    </Button>
                   </div>
                 </div>
-                {translationOptionsOpen && <fieldset className="options chat-options translation-language-options" aria-label="Ngôn ngữ dịch"
-                  disabled={!savedLanguages || savingTranslation}>
-                  {[["source", "Ngôn ngữ nguồn"], ["target", "Ngôn ngữ đích"]].map(([key, label]) => (
-                    <Field key={key} label={label}>
-                      <select value={languageDraft[key] || ""} onChange={e => setTranslationDraft({
-                        ...languageDraft, cid, [key]: e.target.value,
-                      })}>
-                        {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-                      </select>
-                    </Field>
-                  ))}
-                  {languageDraft.source === languageDraft.target &&
-                    <small role="status">Chọn hai ngôn ngữ khác nhau.</small>}
-                  <Button type="button" onClick={() => setSettingsOpen(true)}>Cài đặt phương thức dịch</Button>
-                  {settings.translation_engine === "chrome" && languageDraft.source !== languageDraft.target &&
-                    <ChromeTranslatorSettings source={languageDraft.source} target={languageDraft.target} />}
-                </fieldset>}
                 {translationView === "parallel" ? (
                   <TranslationReading cid={cid} lines={detail?.lines || []} reading={googleReading ?? detail?.translation_reading}
                     capture={boot.capture} follow={translationFollow}
@@ -1716,19 +1721,6 @@ function App() {
                     </span>
                   </div>
                   <div className="inline">
-                    <Toggle
-                      label="Tự lưu lên Voca"
-                      checked={vocabConfig.save_voca}
-                      onChange={(value) => setVocabOption("save_voca", value)}
-                      disabled={savingVocab}
-                    />
-                    <Button type="button" icon={Save} disabled={savingVocab} onClick={saveVocabSettings}>
-                      {savingVocab ? "Đang lưu…" : "Lưu cài đặt Vocabulary"}
-                    </Button>
-                    <Button
-                      icon={Settings2}
-                      onClick={() => setSettingsOpen(true)}
-                    />
                     <a
                       className="button"
                       href="https://voca-zeta-five.vercel.app/"
@@ -1747,31 +1739,6 @@ function App() {
                     onChange={(e) => setWords(e.target.value)}
                   />
                   <div className="inline">
-                    {!apiProvider && <Toggle
-                      label="New ChatGPT chat"
-                      checked={vocabConfig.new_chat}
-                      onChange={(value) => setVocabOption("new_chat", value)}
-                      disabled={savingVocab}
-                    />}
-                    {!apiProvider && <Field label="Power">
-                      <select
-                        aria-label="vocab Power"
-                        value={vocabConfig.power}
-                        onChange={(e) => setVocabOption("power", +e.target.value)}
-                        disabled={savingVocab}
-                      >
-                        {["Giữ nguyên", "Instant", "Medium", "High"].map(
-                          (p, i) => (
-                            <option key={p} value={i - 1}>
-                              {p}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </Field>}
-                    <VocaCollectionPicker perConversation api={api} apiKey={settings.voca_api_key}
-                      globalId={settings.voca_collection_id} collectionId={current?.voca_collection_id ?? null}
-                      saving={savingVocaCollection} onChange={saveVocaCollection} />
                     <Button
                       className="primary"
                       icon={Languages}
@@ -1843,24 +1810,6 @@ function App() {
                   ))}
                 </div>
               </>
-            )}
-            {tab === "translation" && !!jobs.length && (
-              <div className="job-list">
-                {jobs.slice(-3).map(job => (
-                  <div className={`job ${job.status}`} key={job.id}>
-                    <span className="job-dot" />
-                    <div>
-                      <strong>{job.kind} · {job.status}</strong>
-                      <small>{job.error || job.detail}{job.status === "done" ? `: ${job.result}` : ""}</small>
-                    </div>
-                    {["working", "queued"].includes(job.status) ? (
-                      <Button onClick={() => jobActions.onCancel(job)}>Cancel</Button>
-                    ) : ["error", "cancelled"].includes(job.status) ? (
-                      <Button disabled={!jobActions.canRetry(job)} onClick={() => jobActions.onRetry(job)}>Retry</Button>
-                    ) : <Check size={16} />}
-                  </div>
-                ))}
-              </div>
             )}
           </div>
         )}

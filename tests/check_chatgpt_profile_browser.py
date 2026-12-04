@@ -106,7 +106,7 @@ def main():
             page.get_by_role('button', name='Send', exact=True).click()
             expect(composer).to_have_value('')
             assert sent[0]['files'] == []
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(page.get_by_role('checkbox', name='Auto screenshot', exact=True)).to_be_disabled()
             page.get_by_role('button', name='Chat realtime', exact=True).click()
             expect(page.get_by_role('button', name='Attach files', exact=True)).to_be_disabled()

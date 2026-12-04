@@ -95,12 +95,14 @@ def main():
             assert not fixture.service.worker.submit(line, config)  # Existing DB cache.
             assert page.evaluate('window.modelCreates') == 1
             page.locator('nav button').nth(4).click()
+            page.get_by_role('button', name='Cài đặt Translation', exact=True).click()
             live_toggle = page.get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)
             expect(live_toggle).to_be_visible()
             live_toggle.click()
             expect(live_toggle).to_be_checked()
             page.get_by_role('checkbox', name='Auto translate', exact=True).click()
             expect(page.get_by_role('checkbox', name='Auto translate', exact=True)).to_be_checked()
+            page.keyboard.press('Escape')
             fixture.post(f'/api/conversations/{fixture.cid}/capture')
             fixture.service.on_caption(Event('partial', 'Unfinished speech'))
             fixture.service.on_caption(Event('partial', 'Unfinished speech with more words'))
@@ -158,6 +160,7 @@ def main():
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(page.get_by_text('Đã lưu ngôn ngữ dịch cho cuộc hội thoại này.', exact=True)).to_be_visible()
             page.locator('.conversation').filter(has_text='Shared lesson').click()
+            page.get_by_role('button', name='Cài đặt Translation', exact=True).click()
             expect(language).to_have_value('ja')
             expect(panel.get_by_role('status')).to_contain_text('Sẵn sàng')
             page.get_by_role('button', name='Cài đặt phương thức dịch', exact=True).click()

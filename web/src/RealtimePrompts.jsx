@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Pencil, X } from "lucide-react";
 
 const labels = { actions: "Gợi ý hành động", summary: "Tóm tắt" };
@@ -49,7 +50,7 @@ export default function RealtimePrompts({ config, onChange, api, post, disabled 
       {!templates && <small>{error || 'Đang tải mẫu prompt…'}</small>}
     </fieldset>
     <p className="muted rt-help">Mẫu gợi ý cần trả JSON gồm actions, mỗi phần tử có label và prompt. Transcript mới được app tự thêm vào cuối. Bấm Lưu cài đặt để lưu lựa chọn cho cuộc hội thoại.</p>
-    {editor && <div className="modal-backdrop">
+    {editor && createPortal(<div className="modal-backdrop">
       <section className="modal" role="dialog" aria-modal="true" aria-label={'Sửa prompt ' + labels[editor.kind]}>
         <div className="modal-head"><h2>Prompt · {labels[editor.kind]}</h2>
           <button disabled={saving} aria-label="Đóng sửa prompt realtime" onClick={() => setEditor(null)}><X size={18} /></button></div>
@@ -68,6 +69,6 @@ export default function RealtimePrompts({ config, onChange, api, post, disabled 
             onClick={() => save(false)}>Lưu thành mẫu mới</button>
         </div>
       </section>
-    </div>}
+    </div>, document.body)}
   </>;
 }

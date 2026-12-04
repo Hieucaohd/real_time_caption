@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Camera, Copy, GitBranch, MessageSquare, Paperclip, Play, Save, Send, Settings2, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Camera, Copy, GitBranch, MessageSquare, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import RealtimePrompts from "./RealtimePrompts";
@@ -14,9 +15,8 @@ import "./realtime-chat.css";
 
 const stamp = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
-const powerLabel = power => ["Giữ nguyên", "Instant", "Medium", "High"][(power ?? -1) + 1];
 
-export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, providerSettingsReady = true, llmProvider, readingFocus = false, openSettings, onBranch, advancedSettings }) {
+export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, providerSettingsReady = true, llmProvider, readingFocus = false, openSettings, onBranch, advancedSettings, settingsSlot }) {
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -128,8 +128,15 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     });
   }
   if (!config) return <div className="rt-loading">{error || "Đang tải Chat realtime…"}</div>;
+  const followChatOption = <label className="toggle">
+    <input type="checkbox" aria-label="Tự cuộn Chat" checked={followChat} onChange={e => setFollowChat(e.target.checked)} />
+    {popup ? "Tự cuộn" : "Tự cuộn Chat"}
+  </label>;
+  const followSummaryOption = <label className="toggle">
+    <input type="checkbox" aria-label="Tự cuộn Tóm tắt" checked={followSummary} onChange={e => setFollowSummary(e.target.checked)} />
+    {popup ? "Tự cuộn" : "Tự cuộn Tóm tắt"}
+  </label>;
   return <div className="realtime-chat">
-    {advancedSettings?.(active || busy || !!state.settings_locked)}
     <div className="rt-toolbar">
       <strong><MessageSquare size={17} /> Chat realtime</strong>
       <span className="muted">{state.running ? `Đang theo dõi · ${config.interval} giây/lượt` : "Đã dừng"}</span>
@@ -138,7 +145,6 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         setOlder([...result, ...events]); setMoreHistory(result.length === 200);
       })}>Tải lịch sử trước</button>}
       {!popup && <button disabled={busy || !chatgptAllowed} onClick={() => action(() => post(`/conversations/${cid}/realtime-popup`))}><PanelTop size={16} /> Popup Chat realtime</button>}
-      {!popup && <button disabled={settingsLocked} onClick={() => action(save)}><Save size={16} /> Lưu cài đặt</button>}
       <button className={active ? "danger" : "primary"} disabled={busy || (!chatgptAllowed && !active)} onClick={() => action(async () => {
         if (active) await post(base + "/stop");
         else {
@@ -151,10 +157,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     {providerSettingsReady && !chatgptAllowed && (apiProvider
       ? <p className="alert">Lưu {apiProvider.credentials} trong Settings để dùng Chat realtime.</p>
       : <SignedOutNotice openSettings={openSettings} />)}
-    {!popup && <details className="chat-settings">
-      <summary><Settings2 size={14} /><strong>Tùy chọn Chat realtime</strong><span>{apiProvider
-        ? apiProvider.label + " · " + (state.llm_model || state.openrouter_model)
-        : `Gợi ý ${powerLabel(config.power)} · Hỏi đáp ${powerLabel(config.reply_power)} · Tóm tắt ${powerLabel(config.summary_power)}`} · {config.interval} giây/lượt</span></summary>
+    {settingsSlot && createPortal(<div className="rt-settings">
       <ChatOptions value={config} onChange={patch => setConfig(old => ({ ...old, ...patch }))}
         apiProvider={apiProvider}
         attachmentsAllowed={attachmentsAllowed}
@@ -168,7 +171,13 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       <p className="muted rt-help">{apiProvider
         ? `${apiProvider.label} nhận bản ghi và câu hỏi dưới dạng văn bản. Tóm tắt tiếp tục cập nhật trong khi bạn hỏi đáp.`
         : "Power Gợi ý áp dụng cho lượt lấy gợi ý. Power Hỏi đáp áp dụng khi bấm một gợi ý hoặc gửi câu hỏi. Tóm tắt chạy trên tab riêng và tiếp tục cập nhật khi bạn hỏi đáp."} Bấm Stop và chờ dừng xong để chỉnh cài đặt.</p>
-    </details>}
+      <fieldset className="options" aria-label="Cuộn tự động">
+        {followChatOption}
+        {followSummaryOption}
+        <button type="button" disabled={settingsLocked} onClick={() => action(save)}><Save size={16} /> Lưu cài đặt</button>
+      </fieldset>
+      {advancedSettings?.(active || busy || !!state.settings_locked)}
+    </div>, settingsSlot)}
     {error && <div className="rt-error" role="alert">{error}<button onClick={() => setError("")}>Đóng</button></div>}
     {Object.entries(lanes).filter(([, lane]) => lane.status === "error" && lane.error_code === "chatgpt_verification_required").map(([key, lane]) => (
       <div className="rt-error" role="alert" key={key}>
@@ -184,8 +193,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         <div className="rt-suggestions">
           <div className="rt-lane-status">
             <strong>Gợi ý hành động</strong><small>{lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện"}</small>
-            <label className="toggle"><input type="checkbox" aria-label="Tự cuộn Chat" checked={followChat}
-              onChange={e => setFollowChat(e.target.checked)} />Tự cuộn</label>
+            {popup && followChatOption}
           </div>
           <div className="rt-action-buttons">{state.actions.map(item => <button key={item.id} title={item.prompt} disabled={!chatgptAllowed || actionsTabFull || busy || uploading} onClick={() => send(item.id)}>{item.label}</button>)}</div>
           {state.actions.length > 0 && answerSource(lastSuggestion)}
@@ -232,8 +240,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       <section className="rt-summary-column" aria-label="Tóm tắt realtime">
         <div className="rt-lane-status">
           <strong>Tóm tắt cuộc trò chuyện</strong><small>{lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật"}</small>
-          <label className="toggle"><input type="checkbox" aria-label="Tự cuộn Tóm tắt" checked={followSummary}
-            onChange={e => setFollowSummary(e.target.checked)} />Tự cuộn</label>
+          {popup && followSummaryOption}
         </div>
         <div className="rt-summaries scroll" ref={summaryScroll}>
           {!summaries.length && <p className="muted rt-empty">Mỗi lượt thêm một bản tóm tắt phần mới. Nội dung được lưu vào cuộc hội thoại.</p>}

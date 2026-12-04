@@ -8,8 +8,9 @@
 }
 .workspace-tabs > nav { flex: 1; min-width: 0; border-bottom: 0; }
 .workspace-tabs > nav button.active::after { bottom: 0; }
-.job-notifications { flex-shrink: 0; padding: 0 14px 0 8px; }
+.workspace-panel-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 0 10px 0 8px; }
 .job-notification-trigger { position: relative; padding: 6px 8px; }
+.job-notification-trigger[aria-expanded="true"] { color: var(--green); border-color: currentColor; }
 .job-notification-badge, .job-notification-running {
   position: absolute;
   top: -5px;
@@ -40,6 +41,7 @@
   box-shadow: 0 10px 28px #0003;
 }
 .job-notification-panel:focus { outline: none; }
+.job-notification-panel[hidden] { display: none; }
 .job-notification-heading {
   display: flex;
   align-items: center;
@@ -53,6 +55,32 @@
 .job-notification-heading button { padding: 4px; }
 .job-notification-list { list-style: none; margin: 0; padding: 4px 8px; overflow: auto; overscroll-behavior: contain; }
 .job-notification-empty { margin: 0; padding: 16px 12px; }
+.tab-settings-panel {
+  width: min(480px, calc(100% - 20px));
+  max-height: min(560px, 67dvh);
+}
+.tab-settings-body { overflow: auto; overscroll-behavior: contain; }
+.tab-settings-body .options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+}
+.tab-settings-body .options + .options { border-top: 1px solid var(--line); }
+.tab-settings-body .options > .field { min-width: 0; }
+.tab-settings-body .options .inline { min-width: 0; }
+.tab-settings-body .options .inline > select { flex: 1; min-width: 0; }
+.tab-settings-body .options > :is(.card, .voca-collection) { grid-column: 1 / -1; }
+.tab-settings-body .options > button { justify-self: start; }
+.tab-settings-body .rt-help { padding: 0 12px 12px; }
+.tab-settings-body .llm-tab-settings { border-block: 1px solid var(--line); border-bottom: 0; }
+.tab-settings-body .llm-tab-form .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); }
+.tab-settings-body .llm-tab-form .inline { flex-wrap: wrap; }
 .job-status-icon { flex-shrink: 0; display: flex; color: var(--green); }
 .job.working .job-status-icon svg { animation: job-spinner 1.2s linear infinite; }
 .job.error .job-status-icon, .job.cancelled .job-status-icon { color: inherit; }

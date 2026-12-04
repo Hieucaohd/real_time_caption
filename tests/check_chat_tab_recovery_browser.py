@@ -39,7 +39,7 @@ def main():
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             chosen = page.get_by_label('chat ChatGPT tab', exact=True)
             expect(chosen).to_have_value('closed')
             expect(chosen.locator('option[value="first"]')).to_have_count(1)
@@ -64,6 +64,7 @@ def main():
             # Manual choice overrides the recovered tab only when Retry is clicked.
             page.get_by_label('Câu hỏi Chat', exact=True).click()
             expect(chat_notifications).to_have_count(0)  # Clicking outside closes the list.
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             chosen.select_option('second')
             chat_bell.click()
             chat_notifications.get_by_role('button', name='Thử lại', exact=True).click()
@@ -73,7 +74,7 @@ def main():
             assert [m.role for m in fixture.service.store.messages(fixture.cid)] == ['user', 'bot']
             page.reload()
             page.locator('nav button').nth(1).click()
-            page.locator('.chat-settings summary').click()
+            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
             expect(chosen).to_have_value('first')  # Recovered selection was persisted.
             expect(chosen.locator('option[value="second"]')).to_have_count(1)
             assert scan.call_count == 3  # Reload checks the tab without resending the question.
@@ -90,6 +91,7 @@ def main():
                 assert open_tab.call_args.kwargs['return_tab']
                 assert new_ask.call_args.kwargs['selected_tab'] == 'fresh'
                 assert new_ask.call_args.kwargs['new_chat'] is False
+                page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
                 page.get_by_label('New ChatGPT chat', exact=True).uncheck()
                 expect(chosen).to_be_enabled()
                 expect(chosen).to_have_value('first')
@@ -130,6 +132,31 @@ def main():
             page.set_viewport_size({'width': 620, 'height': 800})
             page.evaluate("document.documentElement.dataset.theme = 'dark'")
             expect(words_notifications).to_be_in_viewport(ratio=1)
+            page.keyboard.press('Escape')
+            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
+            expect(page.get_by_role('dialog', name='Cài đặt Vocabulary', exact=True)).to_be_in_viewport(ratio=1)
+            page.set_viewport_size({'width': 1440, 'height': 1000})
+
+            for label in ('Transcript', 'Chat', 'Nghiên cứu theo nhánh', 'Summary',
+                          'Translation', 'Vocabulary', 'Chat realtime'):
+                nav.get_by_role('button', name=label, exact=True).click()
+                gear = page.get_by_role('button', name='Cài đặt ' + label, exact=True)
+                bell = page.get_by_role('button', name='Thông báo ' + label, exact=True)
+                settings = page.get_by_role('dialog', name='Cài đặt ' + label, exact=True)
+                expect(gear).to_have_attribute('aria-expanded', 'false')
+                gear.click()
+                expect(settings).to_be_in_viewport(ratio=1)
+                bell.focus()
+                page.keyboard.press('Enter')
+                expect(settings).to_be_hidden()
+                expect(bell).to_have_attribute('aria-expanded', 'true')
+                page.keyboard.press('Escape')
+                expect(bell).to_be_focused()
+            page.get_by_role('button', name='Tập trung đọc', exact=True).click()
+            gear.click()
+            expect(settings.get_by_label('Chu kỳ Chat realtime')).to_be_visible()
+            settings.get_by_role('button', name='Đóng cài đặt chat realtime').click()
+            expect(gear).to_be_focused()
             assert not errors, errors
             browser.close()
             print('Chat recovery, notifications per tab, unread counts, Cancel, Retry, Escape and compact layout passed.')

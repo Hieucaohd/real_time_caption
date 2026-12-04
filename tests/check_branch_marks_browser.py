@@ -145,6 +145,7 @@ def main():
             hidden_link = page.locator('.branch-marks-list').get_by_role('button', name='First example (đã ẩn)', exact=True)
             hidden_link.focus(); hidden_link.press('Enter')
             expect(page.locator('.research-answer')).to_have_text('Answer: First example')
+            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
             expect(page.get_by_label('Hiện node đã ẩn (1)', exact=True)).to_be_checked()
             assert store.get(fixture.cid, b['id'])['hidden']
             page.screenshot(path='cache/research-branch-marks.png')
