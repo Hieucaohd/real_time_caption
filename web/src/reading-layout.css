@@ -7,16 +7,38 @@
   height: 100%;
   min-height: 0;
 }
-.compact-workspace > .sidebar {
+.sidebar-dock {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  width: 34px;
+  z-index: 12;
+  border-right: 1px solid var(--line);
+  background: var(--surface-raised, #f1f5f2);
+}
+.sidebar-dock.pinned { width: auto; border: 0; }
+.sidebar-dock > .sidebar {
   width: 220px;
   padding: 16px 12px 10px;
 }
+.sidebar-dock:not(.pinned) > .sidebar {
+  position: absolute;
+  inset: 0 auto 0 100%;
+  width: min(220px, calc(100vw - 42px));
+  box-shadow: 8px 0 24px #0003;
+}
+.sidebar-dock > .sidebar[hidden] { display: none; }
+.sidebar-peek-trigger {
+  align-self: flex-start;
+  margin: 7px 2px;
+  min-height: 28px;
+  padding: 4px;
+}
+.sidebar-pin { margin-left: auto; flex: 0 0 auto; padding: 4px; }
+.sidebar-dock .brand { gap: 6px; }
+.sidebar-dock .brand > div:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .compact-workspace .new {
   margin: 18px 0 12px;
-}
-.compact-workspace.sidebar-hidden > .sidebar,
-.compact-workspace.focus-reading > .sidebar {
-  display: none;
 }
 .workspace-top {
   display: flex;
@@ -281,14 +303,22 @@
   .header-actions
   button:not(.reading-focus-toggle),
 .compact-workspace.focus-reading main > footer,
-.compact-workspace.focus-reading :is(.chat-settings, .llm-tab-settings),
-.compact-workspace.focus-reading .chat-composer {
+.compact-workspace.focus-reading :is(.chat-settings, .llm-tab-settings) {
   display: none;
 }
 .compact-workspace.focus-reading .reading-focus-toggle {
   color: var(--green);
   background: #edf5ef;
 }
+.reading-composer.regular { display: contents; }
+.reading-composer:not(.regular) { position: relative; flex: 0 0 0; z-index: 4; }
+.reading-composer-trigger {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  padding: 6px;
+}
+.reading-composer:not(.regular) > .chat-composer { position: absolute; inset: auto 42px 0 0; margin: 0 2px 8px 12px; }
 @media (max-width: 1100px) {
   .workspace-top {
     flex-wrap: wrap;
@@ -323,9 +353,12 @@
   }
 }
 @media (max-width: 760px) {
-  .compact-workspace > .sidebar {
-    width: 52px;
-    padding: 12px 5px;
+  .sidebar-dock.pinned { width: 34px; }
+  .sidebar-dock.pinned > .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(220px, 100vw);
+    box-shadow: 8px 0 24px #0003;
   }
   .workspace-top {
     padding: 5px 8px;

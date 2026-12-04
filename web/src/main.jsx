@@ -5,6 +5,8 @@ import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
 import OpenChatGPTAnswer from "./OpenChatGPTAnswer";
 import QuestionScroll from "./QuestionScroll";
+import ReadingComposer from "./ReadingComposer";
+import usePeekPanel from "./usePeekPanel";
 import AttachmentList from "./AttachmentList";
 import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
@@ -60,8 +62,9 @@ import {
   Square,
   ChevronRight,
   GitBranch,
-  PanelLeftClose,
   PanelLeftOpen,
+  Pin,
+  PinOff,
   Maximize2,
   Minimize2,
 } from "lucide-react";
@@ -214,15 +217,17 @@ function App() {
     [promptKind, setPromptKind] = useState(null);
   const [conversationDialog, setConversationDialog] = useState(null);
   const [archiveOpen, setArchiveOpen] = useState(false), [archivePending, setArchivePending] = useState("");
-  const [compactConversationsOpen, setCompactConversationsOpen] = useState(false);
   const archiveRequest = useRef(""), archiveRevision = useRef(0);
   const [transferring, setTransferring] = useState("");
   const [togglingPopup, setTogglingPopup] = useState(false);
   const popupPending = useRef(false);
   const transferRef = useRef(false), importInput = useRef(null);
   const [researchFocus, setResearchFocus] = useState(null);
-  const [sidebarHidden, setSidebarHidden] = useState(false),
-    [readingFocus, setReadingFocus] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(true),
+    [readingFocus, setReadingFocus] = useState(false),
+    [readingSidebarPinned, setReadingSidebarPinned] = useState(() => localStorage.getItem("rtc-reading-sidebar-pinned") === "true");
+  const sidebarDocked = readingFocus ? readingSidebarPinned : sidebarPinned;
+  const sidebar = usePeekPanel(!sidebarDocked);
   const [chromeTabs, setChromeTabs] = useState([]),
     [loadingTabs, setLoadingTabs] = useState(false);
   const tabLoader = useRef(null), tabLoads = useRef(0), chatPreparation = useRef(0);
@@ -265,7 +270,7 @@ function App() {
     if (!area) return;
     area.style.height = "0px";
     area.style.height = Math.min(140, Math.max(36, area.scrollHeight)) + "px";
-  }, [message, tab, readingFocus, sidebarHidden]);
+  }, [message, tab, readingFocus, sidebarDocked]);
   const jobSeen = useRef(new Set());
   const [dismissedCaptureError, setDismissedCaptureError] = useState("");
   const captureError = boot?.capture?.error || (boot?.translation_error ? `Dịch: ${boot.translation_error} Transcript vẫn được thu bình thường khi đang ghi.` : "");
@@ -369,7 +374,8 @@ function App() {
     if (!uiInitialized.current && data.ui_defaults) {
       uiInitialized.current = true;
       setTab(data.ui_defaults.initial_tab);
-      setSidebarHidden(data.ui_defaults.sidebar_hidden);
+      const pin = localStorage.getItem("rtc-sidebar-pinned");
+      setSidebarPinned(pin === null ? !data.ui_defaults.sidebar_hidden && !window.matchMedia("(max-width: 760px)").matches : pin === "true");
       setReadingFocus(data.ui_defaults.reading_focus);
       setFollow(data.ui_defaults.transcript_auto_scroll);
       setLastCount(data.settings.transcript_export_max_lines ?? 0);
@@ -533,6 +539,13 @@ function App() {
   }
   function create() {
     setConversationDialog({ title: "New conversation" });
+  }
+  function pinSidebar(pinned) {
+    if (readingFocus) setReadingSidebarPinned(pinned);
+    else setSidebarPinned(pinned);
+    localStorage.setItem(readingFocus ? "rtc-reading-sidebar-pinned" : "rtc-sidebar-pinned", String(pinned));
+    sidebar.close();
+    if (!pinned) requestAnimationFrame(() => sidebar.trigger.current?.focus());
   }
   function rename(conversation) {
     setArchiveOpen(false);
@@ -957,11 +970,14 @@ function App() {
     <div
       className={
         "shell compact-workspace " +
-        (sidebarHidden ? "sidebar-hidden " : "") +
         (readingFocus ? "focus-reading" : "")
       }
     >
-      <aside className="sidebar">
+      <div className={`sidebar-dock${sidebarDocked ? " pinned" : ""}`} ref={sidebar.root} {...sidebar.events}>
+        {!sidebarDocked && <button type="button" className="sidebar-peek-trigger" ref={sidebar.trigger}
+          aria-label="Mở danh sách hội thoại" title="Mở danh sách hội thoại" aria-controls="conversation-sidebar"
+          aria-expanded={sidebar.open} onClick={sidebar.reveal}><PanelLeftOpen size={17} aria-hidden="true" /></button>}
+        <aside className="sidebar" id="conversation-sidebar" ref={sidebar.panel} hidden={!sidebarDocked && !sidebar.open}>
         <div className="brand">
           <div className="brand-icon">
             <AudioLines size={22} />
@@ -969,6 +985,10 @@ function App() {
           <div>
             Real-time Caption<small>YOUR LEARNING WORKSPACE</small>
           </div>
+          <Button icon={sidebarDocked ? PinOff : Pin} className="sidebar-pin"
+            aria-label={sidebarDocked ? "Thu gọn thanh hội thoại" : "Ghim thanh hội thoại"}
+            title={sidebarDocked ? "Thu gọn thanh hội thoại" : "Ghim thanh hội thoại"}
+            onClick={() => pinSidebar(!sidebarDocked)} />
         </div>
         <Button className="primary new" icon={Plus} onClick={create}>
           New conversation
@@ -997,10 +1017,7 @@ function App() {
         <div className="section-label">
           CONVERSATIONS <span>{activeConversations.length}</span>
         </div>
-        <Button icon={MessageSquare} className="compact-conversations-toggle" aria-label="Danh sách hội thoại"
-          title="Danh sách hội thoại" aria-controls="conversation-list" aria-expanded={compactConversationsOpen}
-          onClick={() => setCompactConversationsOpen(open => !open)} />
-        <div id="conversation-list" className={"conversation-list" + (compactConversationsOpen ? " compact-open" : "")}>
+        <div id="conversation-list" className="conversation-list">
           {activeConversations
             .filter((c) => c.title.toLowerCase().includes(query.toLowerCase()))
             .map((c) => (
@@ -1009,7 +1026,10 @@ function App() {
                 key={c.id}
               >
                 <button type="button" className="conversation-select" aria-current={c.id === cid ? "true" : undefined}
-                  onClick={() => { choose(c.id); setCompactConversationsOpen(false); }}>
+                  onClick={() => {
+                    choose(c.id);
+                    if (!sidebarDocked) { sidebar.trigger.current?.focus(); sidebar.close(); }
+                  }}>
                   <MessageSquare size={17} />
                   <span className="conversation-info">
                     <strong>{c.title}</strong>
@@ -1036,28 +1056,11 @@ function App() {
             Settings
           </Button>
         </div>
-      </aside>
+        </aside>
+      </div>
       <main>
         <div className="workspace-top">
           <header>
-            <Button
-              icon={
-                sidebarHidden || readingFocus ? PanelLeftOpen : PanelLeftClose
-              }
-              title={
-                sidebarHidden || readingFocus
-                  ? "Hiện danh sách hội thoại"
-                  : "Ẩn danh sách hội thoại"
-              }
-              aria-label="Ẩn/hiện danh sách hội thoại"
-              aria-expanded={!sidebarHidden && !readingFocus}
-              onClick={() => {
-                if (readingFocus) {
-                  setReadingFocus(false);
-                  setSidebarHidden(false);
-                } else setSidebarHidden((v) => !v);
-              }}
-            />
             <div className="conversation-title">
               <h1 title={current?.title}>
                 {current?.title || "Bắt đầu cuộc hội thoại mới"}
@@ -1069,7 +1072,10 @@ function App() {
                 className="reading-focus-toggle"
                 aria-pressed={readingFocus}
                 title={readingFocus ? "Thoát tập trung" : "Tập trung đọc"}
-                onClick={() => setReadingFocus((v) => !v)}
+                onClick={() => {
+                  sidebar.close();
+                  setReadingFocus(v => !v);
+                }}
               >
                 {readingFocus ? "Thoát tập trung" : "Tập trung đọc"}
               </Button>
@@ -1284,7 +1290,7 @@ function App() {
               </>
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
-              chatgptEnabled={llmAllowed} providerSettingsReady={!!llmPreferences} llmProvider={target.provider} openSettings={() => setSettingsOpen(true)}
+              chatgptEnabled={llmAllowed} providerSettingsReady={!!llmPreferences} llmProvider={target.provider} readingFocus={readingFocus} openSettings={() => setSettingsOpen(true)}
               advancedSettings={locked => llmPreferences && <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
                 settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
               onBranch={async eventId => {
@@ -1362,7 +1368,7 @@ function App() {
                       </article>
                     ))}
                 </QuestionScroll>
-                <div className="composer chat-composer">
+                <ReadingComposer readingFocus={readingFocus} inputRef={messageInput}>
                   {attachmentsAllowed ? <AttachmentList files={files} cid={cid}
                     onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
                     : apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
@@ -1442,7 +1448,7 @@ function App() {
                       {uploading ? "Uploading…" : "Send"}
                     </Button>
                   </div>
-                </div>
+                </ReadingComposer>
               </>
             )}
             {tab === "summary" && (

@@ -1,0 +1,20 @@
+import React, { useId } from "react";
+import { MessageSquare } from "lucide-react";
+import usePeekPanel from "./usePeekPanel";
+
+export default function ReadingComposer({ readingFocus, inputRef, children }) {
+  const peek = usePeekPanel(readingFocus);
+  const panelId = useId();
+
+  return <div className={readingFocus ? "reading-composer" : "reading-composer regular"} ref={peek.root} {...peek.events}>
+    {readingFocus && <button type="button" className="reading-composer-trigger" ref={peek.trigger}
+      aria-label="Mở ô nhập chat" title="Mở ô nhập chat" aria-controls={panelId} aria-expanded={peek.open}
+      onClick={() => {
+        peek.reveal();
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }}><MessageSquare size={16} aria-hidden="true" /></button>}
+    <div id={panelId} className="composer chat-composer" ref={peek.panel} hidden={readingFocus && !peek.open}>
+      {children}
+    </div>
+  </div>;
+}

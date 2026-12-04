@@ -6,6 +6,7 @@ import RealtimePrompts from "./RealtimePrompts";
 import AttachmentList from "./AttachmentList";
 import ResponseSource from "./ResponseSource";
 import QuestionScroll from "./QuestionScroll";
+import ReadingComposer from "./ReadingComposer";
 import { FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
 import Md from "./MarkdownResponse";
@@ -15,7 +16,7 @@ const stamp = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-di
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
 const powerLabel = power => ["Giữ nguyên", "Instant", "Medium", "High"][(power ?? -1) + 1];
 
-export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, providerSettingsReady = true, llmProvider, openSettings, onBranch, advancedSettings }) {
+export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, providerSettingsReady = true, llmProvider, readingFocus = false, openSettings, onBranch, advancedSettings }) {
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -211,7 +212,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
           </React.Fragment>)}
           {chatPartial && <article className="message bot preview"><pre>{chatPartial}</pre></article>}
         </QuestionScroll>
-        <div className="composer chat-composer">
+        <ReadingComposer readingFocus={readingFocus} inputRef={input}>
           {attachmentsAllowed ? <AttachmentList cid={cid} files={files} disabled={busy || uploading}
             onRemove={file => setFiles(old => old.filter(item => item.path !== file.path))} /> :
             apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
@@ -226,7 +227,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
             <button title="Lên đầu" onClick={() => chatScroll.current?.scrollTo({ top: 0 })}><ArrowUp size={16} /></button>
             <button title="Xuống cuối" onClick={() => chatScroll.current?.scrollTo({ top: chatScroll.current.scrollHeight })}><ArrowDown size={16} /></button>
           </div><button className="primary" disabled={!chatgptAllowed || actionsTabFull || busy || uploading || !message.trim()} onClick={() => send()}><Send size={16} /> Send</button></div>
-        </div>
+        </ReadingComposer>
       </section>
       <section className="rt-summary-column" aria-label="Tóm tắt realtime">
         <div className="rt-lane-status">

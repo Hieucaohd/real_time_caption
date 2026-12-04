@@ -193,7 +193,6 @@ h3 {
   overflow: auto;
   margin: 0 -5px;
 }
-.compact-conversations-toggle { display: none; }
 .conversation {
   border: 1px solid transparent;
   border-radius: 7px;
@@ -659,9 +658,6 @@ pre {
 .conversation-transfer button { flex: 1; min-width: 0; padding: 8px 4px; }
 @media (max-width: 900px) {
   .conversation-transfer { flex-wrap: wrap; }
-}
-@media (max-width: 760px) {
-  .conversation-transfer button { flex: 0 0 100%; font-size: 0; gap: 0; }
 }
 .attachments a {
   max-width: 240px;
@@ -1139,51 +1135,6 @@ footer {
   .shell {
     height: auto;
     min-height: 100vh;
-  }
-  .sidebar {
-    width: 65px;
-    padding: 16px 6px;
-  }
-  .brand > div:last-child,
-  .search,
-  .section-label,
-  .conversation-list,
-  .sidebar-bottom .sync {
-    display: none;
-  }
-  .brand {
-    justify-content: center;
-  }
-  .new {
-    font-size: 0;
-    padding: 10px 3px;
-  }
-  .new svg {
-    width: 18px;
-  }
-  .sidebar-bottom button {
-    font-size: 0;
-  }
-  .sidebar-bottom {
-    margin-top: auto;
-    padding: 8px 0;
-  }
-  .sidebar { position: relative; }
-  .compact-conversations-toggle { display: inline-flex; }
-  .conversation-list.compact-open {
-    display: block;
-    position: absolute;
-    z-index: 5;
-    top: 12px;
-    bottom: 12px;
-    left: calc(100% + 5px);
-    width: min(230px, calc(100vw - 70px));
-    margin: 0;
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--surface-raised, #fff);
-    box-shadow: 0 8px 24px #12241930;
   }
   main {
     min-height: 100vh;
