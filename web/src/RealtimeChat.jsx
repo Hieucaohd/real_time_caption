@@ -1,7 +1,7 @@
 import { useLocale } from "./locale";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Copy, GitBranch, MessageSquare, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
+import { Camera, ChevronDown, Copy, GitBranch, Lightbulb, MessageSquare, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import RealtimePrompts from "./RealtimePrompts";
@@ -9,6 +9,7 @@ import AttachmentList from "./AttachmentList";
 import ResponseSource from "./ResponseSource";
 import QuestionScroll from "./QuestionScroll";
 import ReadingComposer from "./ReadingComposer";
+import usePeekPanel from "./usePeekPanel";
 import { FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
 import Md from "./MarkdownResponse";
@@ -27,6 +28,8 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [followChat, setFollowChat] = useState(true), [followSummary, setFollowSummary] = useState(true);
   const [older, setOlder] = useState([]), [moreHistory, setMoreHistory] = useState(true);
+  const suggestions = usePeekPanel(true);
+  const suggestionsId = useId();
   const initialized = useRef(false), sending = useRef(false), alive = useRef(true);
   const input = useRef(null), fileInput = useRef(null), chatScroll = useRef(null), summaryScroll = useRef(null);
   const base = `/conversations/${cid}/realtime-chat`;
@@ -195,12 +198,37 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       <section className="rt-chat-column" aria-label={t("Hỏi đáp realtime")}>
         <div className="rt-suggestions">
           <div className="rt-lane-status">
-            <strong>{t("Gợi ý hành động")}</strong><small>{t(lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện")}</small>
+            <div ref={suggestions.root} {...suggestions.events}>
+              <button type="button" className="rt-suggestions-trigger" ref={suggestions.trigger}
+                aria-expanded={suggestions.open} aria-controls={suggestionsId} onClick={suggestions.reveal}>
+                <Lightbulb size={15} aria-hidden="true" />
+                <strong>{t("Gợi ý hành động")}</strong>
+                {state.actions.length > 0 && <span className="rt-suggestions-count" aria-hidden="true">{state.actions.length}</span>}
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+              <div id={suggestionsId} className="rt-suggestions-panel scroll" ref={suggestions.panel}
+                role="group" aria-label={t("Gợi ý hành động")} hidden={!suggestions.open}>
+                {state.actions.length ? <>
+                  <div className="rt-action-buttons">
+                    {state.actions.map(item => (
+                      <button type="button" key={item.id} title={item.prompt}
+                        disabled={!chatgptAllowed || actionsTabFull || busy || uploading}
+                        onClick={() => {
+                          suggestions.trigger.current?.focus({ preventScroll: true });
+                          suggestions.close();
+                          send(item.id);
+                        }}>
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  {answerSource(lastSuggestion)}
+                </> : <small className="muted">{t("Gợi ý sẽ xuất hiện khi")}{" "}{providerLabel}{" "}{t("nhận transcript mới.")}</small>}
+              </div>
+            </div>
+            <small>{t(lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện")}</small>
             {popup && followChatOption}
           </div>
-          <div className="rt-action-buttons">{state.actions.map(item => <button key={item.id} title={item.prompt} disabled={!chatgptAllowed || actionsTabFull || busy || uploading} onClick={() => send(item.id)}>{item.label}</button>)}</div>
-          {state.actions.length > 0 && answerSource(lastSuggestion)}
-          {!state.actions.length && <small className="muted">{t("Gợi ý sẽ xuất hiện khi")}{" "}{providerLabel}{" "}{t("nhận transcript mới.")}</small>}
         </div>
         <QuestionScroll scrollRef={chatScroll} questions={chat.map(event => ({ id: event.id, text: event.question }))}
           onJump={() => setFollowChat(false)}>
