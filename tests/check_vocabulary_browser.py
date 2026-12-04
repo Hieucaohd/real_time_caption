@@ -68,6 +68,11 @@ def main():
                 expect(page.locator('.workspace .panel-toolbar')).to_have_count(0)
                 expect(open_voca).to_have_attribute('target', '_blank')
                 expect(save_voca).to_be_visible()
+                for theme in ('light', 'dark'):
+                    page.evaluate('theme => { document.documentElement.dataset.theme = theme; }', theme)
+                    for control in (open_voca, save_voca, export_button):
+                        expect(control).to_have_css('background-color', 'rgb(20, 92, 70)')
+                        expect(control).to_have_css('color', 'rgb(255, 255, 255)')
                 expect(export_list).to_be_hidden()
                 export_button.click()
                 expect(export_list.get_by_role('link', name='MD', exact=True).first).to_be_visible()
