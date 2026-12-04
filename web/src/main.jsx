@@ -322,9 +322,24 @@ function App() {
   const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
   const chatConfig = chatDraft || chatPreferences(settings);
   const summaryConfig = { ...summaryPreferences(settings), ...summaryDraft };
+  const summaryPrompts = boot?.prompts?.summary || [];
+  const summaryPrompt = summaryPrompts.includes(summaryConfig.prompt)
+    ? summaryConfig.prompt : summaryPrompts.at(-1) || "";
   const vocabConfig = { ...vocabPreferences(settings), ...vocabDraft };
   function setSummaryOption(key, value) {
     setSummaryDraft(old => ({ ...old, [key]: value }));
+  }
+  function summaryPromptPicker() {
+    return <select
+      aria-label={t("summary Prompt")}
+      title={summaryPrompt || t("summary Prompt")}
+      value={summaryPrompt}
+      disabled={savingSummary || !summaryPrompts.length}
+      onChange={(e) => setSummaryOption("prompt", e.target.value)}
+    >
+      {!summaryPrompts.length && <option value="">{t("Mặc định")}</option>}
+      {summaryPrompts.map(prompt => <option key={prompt} value={prompt}>{prompt}</option>)}
+    </select>;
   }
   function setVocabOption(key, value) {
     setVocabDraft(old => ({ ...old, [key]: value }));
@@ -694,8 +709,7 @@ function App() {
     setSavingSummary(true);
     setError("");
     try {
-      const prompt = summaryConfig.prompt || boot.prompts.summary?.at(-1) || "";
-      await changeSettings(savedSummaryPreferences({ ...summaryConfig, prompt }));
+      await changeSettings(savedSummaryPreferences({ ...summaryConfig, prompt: summaryPrompt }));
       setSummaryDraft({});
       setNotice("Đã lưu cài đặt Summary cho các cuộc hội thoại mới.");
     } catch (e) { setError(e.message); }
@@ -792,7 +806,7 @@ function App() {
         files: attachmentsAllowed ? files.map((f) => f.path) : [],
       });
     if (kind === "summary")
-      Object.assign(payload, summaryConfig);
+      Object.assign(payload, summaryConfig, { prompt: summaryPrompt });
     if (kind === "vocab") {
       if (!words.trim() || submittingVocab || busyJob || (vocabConfig.save_voca && savingVocaCollection)) return;
       const sentence = vocabSentence.trim();
@@ -932,17 +946,7 @@ function App() {
         </Field>}
         <Field label={t("Prompt")}>
           <div className="inline">
-            <select
-              aria-label={t("summary Prompt")}
-              value={
-                summaryConfig.prompt || boot.prompts.summary?.at(-1) || ""
-              }
-              onChange={(e) => setSummaryOption("prompt", e.target.value)}
-            >
-              {boot.prompts.summary?.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+            {summaryPromptPicker()}
             <Button
               icon={Pencil}
               title={t("Edit prompt")}
@@ -1576,17 +1580,20 @@ function App() {
                       </option>
                     ))}
                   </select>
-                  <Button
-                    type="button"
-                    className="primary"
-                    icon={BookOpen}
-                    aria-label={t("Summarize")}
-                    title={t("Summarize")}
-                    onClick={() => submit("summary")}
-                    disabled={!llmAllowed || !!busyJob || savingSummary}
-                  >
-                    <span>{t("Summarize")}</span>
-                  </Button>
+                  <div className="summary-create">
+                    <Button
+                      type="button"
+                      className="primary"
+                      icon={BookOpen}
+                      aria-label={t("Summarize")}
+                      title={t("Summarize")}
+                      onClick={() => submit("summary")}
+                      disabled={!llmAllowed || !!busyJob || savingSummary}
+                    >
+                      <span>{t("Summarize")}</span>
+                    </Button>
+                    {summaryPromptPicker()}
+                  </div>
                 </div>
                 <div className="summary scroll">
                   {selectedSummary ? (
@@ -1914,7 +1921,7 @@ function App() {
           api={api}
           post={post}
           kind={promptKind}
-          selected={promptKind === "chat" ? chatConfig.prompt : summaryConfig.prompt}
+          selected={promptKind === "chat" ? chatConfig.prompt : summaryPrompt}
           close={() => setPromptKind(null)}
           done={(name) =>
             action(async () => {

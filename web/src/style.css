@@ -470,7 +470,7 @@ nav button.active:after {
   gap: 4px;
   pointer-events: none;
 }
-.transcript-actions > *, .summary-actions > * {
+.transcript-actions > *, .summary-actions > select, .summary-create > * {
   min-height: 34px;
   padding: 4px 8px;
   box-shadow: 0 2px 8px #12241924;
@@ -710,17 +710,28 @@ pre {
 }
 .summary-actions {
   inset-inline-start: 12px;
+  align-items: flex-start;
   justify-content: space-between;
 }
-.summary-actions select {
-  max-width: min(180px, 62%);
+.summary-actions > select {
+  max-width: min(180px, 44%);
 }
-@container (max-width: 1168px) {
-  .summary-view > .summary { padding-block-start: 50px; }
+.summary-create {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  width: min(216px, 54%);
+}
+.summary-create select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+@container (max-width: 1240px) {
+  .summary-view > .summary { padding-block-start: 88px; }
 }
 @container (max-width: 480px) {
-  .summary-actions button { min-width: 36px; min-height: 36px; }
-  .summary-actions button span { display: none; }
+  .summary-create button { min-width: 36px; min-height: 36px; }
+  .summary-create button span { display: none; }
 }
 .translation-grid {
   display: grid;

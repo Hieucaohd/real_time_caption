@@ -109,19 +109,25 @@ def main():
                     viewport = page.locator('.summary.scroll')
                     history = page.get_by_role('combobox', name='Summary history' if is_english else 'Lịch sử tóm tắt')
                     summarize = page.get_by_role('button', name='Summarize' if is_english else 'Tạo bản tóm tắt')
+                    prompt = page.get_by_role('combobox', name='Summary prompt' if is_english else 'Mẫu lệnh tóm tắt')
                     expect(history).to_have_value(str(latest_summary))
                     expect(summarize).to_be_visible()
+                    expect(prompt).to_be_enabled()
                     expect(viewport).to_contain_text('Latest summary paragraph 35.')
                     expect(page.locator('.workspace .panel-toolbar')).to_have_count(0)
                     scroll_box = viewport.bounding_box()
                     history_box, button_box = history.bounding_box(), summarize.bounding_box()
+                    prompt_box = prompt.bounding_box()
                     assert scroll_box['y'] == page.locator('.workspace').bounding_box()['y']
                     assert scroll_box['y'] <= history_box['y'] < scroll_box['y'] + 16
                     assert history_box['y'] == button_box['y']
+                    assert prompt_box['y'] >= button_box['y'] + button_box['height']
+                    assert prompt_box['x'] + prompt_box['width'] == button_box['x'] + button_box['width']
                     assert history_box['x'] - scroll_box['x'] <= 16
                     assert scroll_box['x'] + scroll_box['width'] - button_box['x'] - button_box['width'] <= 16
                     assert viewport.evaluate('el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }') > 0
                     assert history.bounding_box() == history_box and summarize.bounding_box() == button_box
+                    assert prompt.bounding_box() == prompt_box
                     history.select_option(str(older_summary))
                     expect(viewport).to_contain_text('An earlier summary.')
                     history.select_option(str(latest_summary))
@@ -130,10 +136,12 @@ def main():
                         page.set_viewport_size({'width': 390, 'height': 720})
                         expect(history).to_be_visible()
                         expect(summarize).to_be_visible()
+                        expect(prompt).to_be_visible()
                         expect(summarize.locator('span')).to_be_hidden()
                         assert history.bounding_box()['x'] + history.bounding_box()['width'] < summarize.bounding_box()['x']
                         viewport.evaluate('el => { el.scrollTop = 0; }')
-                        assert viewport.locator('.response-markdown').bounding_box()['y'] >= history.bounding_box()['y'] + history.bounding_box()['height']
+                        prompt_box = prompt.bounding_box()
+                        assert viewport.locator('.response-markdown').bounding_box()['y'] >= prompt_box['y'] + prompt_box['height']
                         page.set_viewport_size({'width': 1440, 'height': 1000})
 
                 def verify_tabs(language, tabs, first, last, save_settings, send):

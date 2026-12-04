@@ -17,7 +17,10 @@ def main():
     fixture = WebApiTests(); fixture.setUp()
     fixture.service.busy = True
     settings = Settings.load(); settings.chatgpt_selected_tab = 'second'
-    settings.chatgpt_selected_tab_title = 'Second ChatGPT'; settings.save()
+    settings.chatgpt_selected_tab_title = 'Second ChatGPT'
+    original_summary_prompt = prompt_versions.list_versions(prompt_versions.SUMMARY_DIR)[-1]
+    settings.summary_prompt = original_summary_prompt
+    settings.save()
     summary_prompt = prompt_versions.save_new_version('Summarize in bullets', 'Bullets', prompt_versions.SUMMARY_DIR)
     mid = fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'A parent answer.')
     store = fixture.service.research.store
@@ -189,15 +192,27 @@ def main():
             lines = options.get_by_label('Số dòng bản ghi để tóm tắt', exact=True)
             power.select_option('2')
             lines.fill('24')
-            options.get_by_label('Mẫu lệnh tóm tắt', exact=True).select_option(summary_prompt)
+            settings_prompt = options.get_by_label('Mẫu lệnh tóm tắt', exact=True)
+            quick_prompt = page.locator('.summary-actions').get_by_label('Mẫu lệnh tóm tắt', exact=True)
+            expect(settings_prompt).to_have_value(original_summary_prompt)
+            settings_prompt.select_option(summary_prompt)
             options.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
             options.get_by_label('Cuộc hội thoại ChatGPT mới', exact=True).uncheck()
             assert Settings.load().summary_chatgpt_selected_tab == ''
             page.keyboard.press('Escape')
+            expect(quick_prompt).to_have_value(summary_prompt)
+            previous_requests = len(sent)
+            quick_prompt.select_option(original_summary_prompt)
+            assert len(sent) == previous_requests
+            page.get_by_role('button', name='Cài đặt Tóm tắt', exact=True).click()
+            expect(settings_prompt).to_have_value(original_summary_prompt)
+            page.keyboard.press('Escape')
+            quick_prompt.select_option(summary_prompt)
             with page.expect_response('**/jobs'):
                 page.get_by_role('button', name='Tạo bản tóm tắt', exact=True).click()
             assert sent[-1] == {'kind': 'summary', 'selected_tab': 'created-4', 'prompt': summary_prompt,
                                 'power': 2, 'max_lines': 24, 'attach_transcript': False, 'new_chat': False}
+            assert Settings.load().summary_prompt == original_summary_prompt
             page.get_by_role('button', name='Cài đặt Tóm tắt', exact=True).click()
             options.get_by_role('button', name='Lưu cài đặt tóm tắt', exact=True).click()
             expect(page.locator('.toast')).to_contain_text('Đã lưu cài đặt tóm tắt')
