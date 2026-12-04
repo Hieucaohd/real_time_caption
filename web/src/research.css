@@ -5,21 +5,17 @@
   flex-direction: column;
   background: #fbfcfc;
 }
-.research-toolbar {
-  padding: 16px 20px;
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
 .research-heading {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-raised, #f4f7f5);
   color: #176b52;
 }
+.research-heading > svg { flex-shrink: 0; }
 .research-heading h2 {
   margin: 0 0 4px;
   color: #26392f;
@@ -44,6 +40,7 @@
   color: #bac4cf;
 }
 .research-map-toolbar {
+  position: relative;
   padding: 13px;
   display: flex;
   gap: 10px;
@@ -79,7 +76,7 @@
 }
 .research-search-results {
   position: absolute;
-  top: 57px;
+  top: 100%;
   left: 13px;
   right: 13px;
   z-index: 20;
@@ -631,8 +628,5 @@
   }
   .research-map-toolbar select {
     width: 55%;
-  }
-  .research-toolbar {
-    padding: 12px;
   }
 }

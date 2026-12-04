@@ -168,6 +168,12 @@ def main():
             reader = page.locator('.research-reading')
             question_actions = reader.locator('.research-question .research-reader-head')
             floating = page.locator('.research-reader-actions')
+            graph_status = page.locator('.research-graph > .research-heading')
+            breadcrumb = page.locator('.research-reader > .research-breadcrumb')
+            expect(graph_status).to_be_visible()
+            assert graph_status.bounding_box()['y'] == breadcrumb.bounding_box()['y']
+            expand = floating.get_by_role('button', name='Mở rộng câu trả lời', exact=True)
+            expect(expand).to_have_attribute('aria-pressed', 'false')
             expect(question_actions.get_by_role('button', name='Mở trên ChatGPT', exact=True)).to_be_visible()
             reader.evaluate('el => { el.scrollTop = 0; }')
             question_top = question_actions.bounding_box()['y']
@@ -256,6 +262,9 @@ def main():
                 {'questions': ['Child mark test'], 'config': {'selected_tab': 'fake-tab'}})[0]
             fixture.service.research.store.update(fixture.cid, child['id'], status='done', answer='A different answer')
             page.get_by_label('Tìm nút', exact=True).fill('Child mark test')
+            graph_toolbar = page.locator('.research-map-toolbar').bounding_box()
+            search_results = page.locator('.research-search-results').bounding_box()
+            assert search_results['y'] >= graph_toolbar['y'] + graph_toolbar['height'] - 1
             page.locator('.research-search-results button').first.click()
             expect(branch).to_have_text('A different answer')
             assert not page.evaluate("CSS.highlights.has('rtc-reading-mark')")
@@ -334,8 +343,11 @@ def main():
             assert not page.evaluate("CSS.highlights.has('rtc-reading-mark')")
             assert fixture.service.research.store.get(fixture.cid, root['id'])['reading_mark'] is None
             page.set_viewport_size({'width':390,'height':844})
-            page.get_by_role('button', name='Mở rộng câu trả lời', exact=True).click()
+            expand.click()
             expect(branch).to_be_visible()
+            expect(graph_status).to_be_hidden()
+            restore_graph = floating.get_by_role('button', name='Hiện đồ thị', exact=True)
+            expect(restore_graph).to_have_attribute('aria-pressed', 'true')
             expect(floating).to_be_in_viewport(ratio=1)
             expect(floating.get_by_role('button', name='Tạo nhánh con', exact=True)).to_have_attribute('title', 'Tạo nhánh con')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -350,7 +362,8 @@ def main():
             assert branch.evaluate('el=>getComputedStyle(el).color') == 'rgb(236, 236, 236)'
             expect(floating.get_by_role('button', name='Đánh dấu', exact=True)).to_have_css('background-color', 'rgb(20, 92, 70)')
             expect(branch.locator('.katex-error')).to_have_count(0)
-            page.get_by_role('button', name='Hiện đồ thị', exact=True).click()
+            restore_graph.click()
+            expect(graph_status).to_be_visible()
             page.screenshot(path='cache/theme-dark-research.png')
             for selector in ('main', '.sidebar', '.research-reader'):
                 color = page.locator(selector).evaluate('el=>getComputedStyle(el).backgroundColor')

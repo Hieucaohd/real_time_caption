@@ -392,35 +392,6 @@ export default function ResearchTab({
             {t("Hiện node đã ẩn (")}{nodes.filter((n) => n.hidden).length}{t(")")}
           </label>
         </fieldset>, settingsSlot)}
-      <div className="research-toolbar">
-        <div className="research-heading">
-          <GitBranch size={21} />
-          <div>
-            <h2>{t("Nghiên cứu theo nhánh")}</h2>
-            <span>
-              {treeNodes.filter((n) => n.understood).length}/{treeNodes.length}{" "}
-              {t("node đã hiểu ·")}{" "}
-              {
-                nodes.filter((n) => ["queued", "working"].includes(n.status))
-                  .length
-              }{" "}
-              {t("đang xử lý")}
-            </span>
-          </div>
-        </div>
-        {!readingFocus && roots.length > 0 && (
-          <button
-            className="reader-expand"
-            aria-pressed={readerExpanded}
-            onClick={() => {
-              setResearchView(readerExpanded ? "split" : "answer");
-            }}
-          >
-            {readerExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            {readerExpanded ? t("Hiện đồ thị") : t("Mở rộng câu trả lời")}
-          </button>
-        )}
-      </div>
       {error && (
         <div role="alert" className="alert">
           {t(error)}
@@ -457,6 +428,21 @@ export default function ResearchTab({
           }
         >
           <div className="research-graph">
+            <div className="research-heading">
+              <GitBranch size={21} />
+              <div>
+                <h2>{t("Nghiên cứu theo nhánh")}</h2>
+                <span>
+                  {treeNodes.filter((n) => n.understood).length}/{treeNodes.length}{" "}
+                  {t("node đã hiểu ·")}{" "}
+                  {
+                    nodes.filter((n) => ["queued", "working"].includes(n.status))
+                      .length
+                  }{" "}
+                  {t("đang xử lý")}
+                </span>
+              </div>
+            </div>
             <div className="research-map-toolbar">
               <select
                 aria-label={t("Cây nghiên cứu")}
@@ -478,30 +464,30 @@ export default function ResearchTab({
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
+              {query && (
+                <div className="research-search-results">
+                  {visibleNodes
+                    .filter((n) =>
+                      (n.question + " " + n.excerpt)
+                        .toLowerCase()
+                        .includes(query.toLowerCase()),
+                    )
+                    .slice(0, 20)
+                    .map((n) => (
+                      <button
+                        key={n.id}
+                        onClick={() => {
+                          select(n.id);
+                          setQuery("");
+                        }}
+                      >
+                        {n.title}
+                        <small>{t(statusOf(n))}</small>
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
-            {query && (
-              <div className="research-search-results">
-                {visibleNodes
-                  .filter((n) =>
-                    (n.question + " " + n.excerpt)
-                      .toLowerCase()
-                      .includes(query.toLowerCase()),
-                  )
-                  .slice(0, 20)
-                  .map((n) => (
-                    <button
-                      key={n.id}
-                      onClick={() => {
-                        select(n.id);
-                        setQuery("");
-                      }}
-                    >
-                      {n.title}
-                      <small>{t(statusOf(n))}</small>
-                    </button>
-                  ))}
-              </div>
-            )}
             <ResearchGraph
               key={rootId}
               nodes={treeNodes}
@@ -533,8 +519,8 @@ export default function ResearchTab({
                 </React.Fragment>
               ))}
             </div>
-            {reading ? (
-              <div className="research-reader-body">
+            <div className="research-reader-body">
+              {reading ? (
                 <div className="research-reading scroll">
                   <p className="research-response-tab" title={reading.response_tab_title || ""}>
                     {reading.config?.llm
@@ -676,12 +662,15 @@ export default function ResearchTab({
                     </details>
                   )}
                 </div>
-                <div className="research-reader-actions" hidden={capturingAnswer}>
-                  {!reading.config?.llm && <RecopyAnswer key={reading.id} compact disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
+              ) : (
+                <div className="research-wait">{t("Đang tải node…")}</div>
+              )}
+              <div className="research-reader-actions" hidden={capturingAnswer}>
+                  {reading && !reading.config?.llm && <RecopyAnswer key={reading.id} compact disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
                     await post(base + "/" + reading.id + "/recopy");
                     await refresh();
                   }} />}
-                  {reading.status === "done" ? (
+                  {reading && (reading.status === "done" ? (
                     <>
                       <ReaderAction icon={Plus} className="primary" label={preparingDraft ? t("Đang chuẩn bị…") : t("Tạo nhánh con")}
                         disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()} />
@@ -715,12 +704,15 @@ export default function ResearchTab({
                         action(() => post(base + "/" + reading.id + "/retry"))
                       }
                     />
-                  )}
-                </div>
+                  ))}
+                  {!readingFocus && <ReaderAction
+                    icon={readerExpanded ? Minimize2 : Maximize2}
+                    label={readerExpanded ? t("Hiện đồ thị") : t("Mở rộng câu trả lời")}
+                    aria-pressed={readerExpanded}
+                    onClick={() => setResearchView(readerExpanded ? "split" : "answer")}
+                  />}
               </div>
-            ) : (
-              <div className="research-wait">{t("Đang tải node…")}</div>
-            )}
+            </div>
           </div>
         </div>
       )}
