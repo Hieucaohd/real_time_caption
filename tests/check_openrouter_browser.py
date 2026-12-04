@@ -135,7 +135,7 @@ def check_provider(provider):
                 expect(cards.locator('h3')).to_have_text(['volume', 'density'])
                 exports = page.locator('.vocab-export-list')
                 expect(exports).to_be_hidden()
-                page.get_by_text('Xuất từ vựng', exact=True).click()
+                page.locator('.vocab-exports > summary').click()
                 expect(exports.get_by_role('listitem')).to_have_count(2)
                 latest = exports.get_by_role('listitem').first
                 expect(latest).to_contain_text('density')
@@ -210,7 +210,7 @@ def check_provider(provider):
             for name in blocked_tabs:
                 expect(nav.get_by_role('button', name=name, exact=True)).to_be_disabled()
             nav.get_by_role('button', name='Bản dịch', exact=True).click()
-            expect(page.get_by_role('heading', name='Dịch bản ghi', exact=True)).to_be_visible()
+            expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)).to_be_visible()
             page.reload()
             expect(nav.get_by_role('button', name='Hỏi đáp', exact=True)).to_be_disabled()
             expect(setup).to_have_count(0)

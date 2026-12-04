@@ -454,14 +454,14 @@ nav button.active:after {
   scrollbar-width: thin;
   scrollbar-color: #d3ded6 transparent;
 }
-.transcript-view, .summary-view, .translation-view {
+.transcript-view, .summary-view, .translation-view, .vocab-view {
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   container-type: inline-size;
 }
-.transcript-actions, .summary-actions {
+.transcript-actions, .summary-actions, .vocab-actions {
   position: absolute;
   z-index: 1;
   inset-block-start: 8px;
@@ -470,15 +470,21 @@ nav button.active:after {
   gap: 4px;
   pointer-events: none;
 }
-.transcript-actions > *, .summary-actions > select, .summary-create > * {
+.transcript-actions > *, .summary-actions > select, .summary-create > *,
+.vocab-actions > :is(a, button), .vocab-exports > summary {
   min-height: 34px;
   padding: 4px 8px;
   box-shadow: 0 2px 8px #12241924;
   pointer-events: auto;
 }
 @container (max-width: 480px) {
-  .transcript-actions > * { min-width: 36px; min-height: 36px; }
-  .transcript-actions span { display: none; }
+  .transcript-actions > *, .vocab-actions > :is(a, button), .vocab-exports > summary {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .transcript-actions span, .vocab-actions > :is(a, button) > span, .vocab-exports > summary > span {
+    display: none;
+  }
 }
 .transcript {
   flex: 1;
@@ -902,7 +908,7 @@ pre {
   right: 0;
   top: calc(100% + 5px);
   z-index: 10;
-  width: min(345px, calc(100vw - 30px));
+  width: min(345px, calc(100cqw - 24px));
   max-height: min(240px, 45dvh);
   margin: 0;
   padding: 4px 11px;
@@ -911,6 +917,7 @@ pre {
   border-radius: 8px;
   background: var(--surface-raised, #fff);
   box-shadow: 0 6px 16px #0002;
+  pointer-events: auto;
 }
 .vocab-export-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; }
 .vocab-export-list li + li { border-top: 1px solid var(--line); }
@@ -936,10 +943,11 @@ pre {
   padding: 22px 30px;
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
   gap: 16px;
   align-content: start;
 }
+.vocab-view > .vocab-cards { padding-block-start: 50px; }
 .vocab-cards > .empty {
   grid-column: 1/-1;
 }

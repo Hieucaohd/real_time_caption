@@ -42,6 +42,7 @@ import {
   Pause,
   Download,
   Upload,
+  ExternalLink,
   Copy,
   Eye,
   EyeOff,
@@ -1738,20 +1739,24 @@ function App() {
             )}
             {tab === "vocab" && (
               <>
-                <div className="panel-toolbar">
-                  <div>
-                    <h2>{t("Your vocabulary")}</h2>
-                  </div>
-                  <div className="inline">
+                <div className="vocab-view">
+                  <div className="vocab-actions">
                     <a
                       className="button"
                       href="https://voca-zeta-five.vercel.app/"
                       target="_blank"
                       rel="noreferrer"
+                      aria-label={t("Open Voca ↗")}
+                      title={t("Open Voca ↗")}
                     >
-                      {t("Open Voca ↗")}
+                      <ExternalLink size={16} aria-hidden="true" />
+                      <span>{t("Open Voca ↗")}</span>
                     </a>
                     <Button
+                      type="button"
+                      icon={Save}
+                      aria-label={t("Save to Voca")}
+                      title={t("Save to Voca")}
                       onClick={() =>
                         action(() =>
                           post("/conversations/" + cid + "/jobs", {
@@ -1762,10 +1767,13 @@ function App() {
                       }
                       disabled={!displayWords.length || !!busyJob || submittingVocab || !settings.voca_api_key || savingVocaCollection}
                     >
-                      {t("Save to Voca")}
+                      <span>{t("Save to Voca")}</span>
                     </Button>
                     {!!vocabBatches.length && <details className="vocab-exports" key={cid}>
-                      <summary className="button"><Download size={16} />{" "}{t("Xuất từ vựng")}</summary>
+                      <summary className="button" aria-label={t("Xuất từ vựng")} title={t("Xuất từ vựng")}>
+                        <Download size={16} aria-hidden="true" />
+                        <span>{t("Xuất từ vựng")}</span>
+                      </summary>
                       <ul className="vocab-export-list scroll" aria-label={t("Các lượt từ vựng đã lưu")}>
                         {[...vocabBatches].reverse().map((batch) => (
                           <li key={batch.id}>
@@ -1783,35 +1791,35 @@ function App() {
                       </ul>
                     </details>}
                   </div>
-                </div>
-                <div className="vocab-cards scroll">
-                  {!displayWords.length && (
-                    <Empty
-                      icon={BookOpen}
-                      title={t("Ghi nhớ từ mới trong ngữ cảnh")}
-                      text={t("Nhập từ cần tra. Nếu bỏ trống câu ví dụ, ứng dụng sẽ tìm ngữ cảnh trong bản ghi.")}
-                    />
-                  )}
-                  {displayWords.map((w) => (
-                    <article className="vocab-card" key={vocabularyCardKey(w)}>
-                      <div>
-                        <h3>{w.word}</h3>
+                  <div className="vocab-cards scroll">
+                    {!displayWords.length && (
+                      <Empty
+                        icon={BookOpen}
+                        title={t("Ghi nhớ từ mới trong ngữ cảnh")}
+                        text={t("Nhập từ cần tra. Nếu bỏ trống câu ví dụ, ứng dụng sẽ tìm ngữ cảnh trong bản ghi.")}
+                      />
+                    )}
+                    {displayWords.map((w) => (
+                      <article className="vocab-card" key={vocabularyCardKey(w)}>
+                        <div>
+                          <h3>{w.word}</h3>
+                          <small>
+                            {w.phonetic} · {w.part_of_speech}
+                          </small>
+                        </div>
+                        <strong>{w.translation}</strong>
+                        <p>{w.meaning}</p>
+                        {w.sentence && <blockquote>
+                          {w.sentence}
+                          <small>{w.context_translation}</small>
+                        </blockquote>}
                         <small>
-                          {w.phonetic} · {w.part_of_speech}
+                          {w.time} {w.voca_status && "· Voca: " + w.voca_status}{" "}
+                          {w.voca_error}
                         </small>
-                      </div>
-                      <strong>{w.translation}</strong>
-                      <p>{w.meaning}</p>
-                      {w.sentence && <blockquote>
-                        {w.sentence}
-                        <small>{w.context_translation}</small>
-                      </blockquote>}
-                      <small>
-                        {w.time} {w.voca_status && "· Voca: " + w.voca_status}{" "}
-                        {w.voca_error}
-                      </small>
-                    </article>
-                  ))}
+                      </article>
+                    ))}
+                  </div>
                 </div>
                 <form className="composer vocab-composer" onSubmit={(event) => {
                   event.preventDefault();
