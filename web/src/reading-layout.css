@@ -311,14 +311,45 @@
   background: #edf5ef;
 }
 .reading-composer.regular { display: contents; }
-.reading-composer:not(.regular) { position: relative; flex: 0 0 0; z-index: 4; }
+.reading-composer:not(.regular) {
+  --chat-trigger-size: 44px;
+  position: relative;
+  flex: 0 0 0;
+  z-index: 4;
+}
 .reading-composer-trigger {
   position: absolute;
-  right: 9px;
-  bottom: 9px;
-  padding: 6px;
+  inset-inline-start: 10px;
+  bottom: 10px;
+  width: var(--chat-trigger-size);
+  height: var(--chat-trigger-size);
+  padding: 0;
+  border-radius: 11px;
+  box-shadow: 0 3px 12px #142f2a40;
 }
-.reading-composer:not(.regular) > .chat-composer { position: absolute; inset: auto 42px 0 0; margin: 0 2px 8px 12px; }
+.reading-composer:not(.regular) > .chat-composer {
+  position: absolute;
+  inset-inline: calc(var(--chat-trigger-size) + 17px) 10px;
+  bottom: 10px;
+  margin: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading-composer-trigger::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 1px solid var(--green);
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    animation: reading-composer-pulse 1.6s ease-out 2;
+  }
+  .reading-composer-trigger[aria-expanded="true"]::after { visibility: hidden; }
+}
+@keyframes reading-composer-pulse {
+  from { opacity: 0.7; transform: scale(1); }
+  80%, to { opacity: 0; transform: scale(1.35); }
+}
 @media (max-width: 1100px) {
   .workspace-top {
     flex-wrap: wrap;

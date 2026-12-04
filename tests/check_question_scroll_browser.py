@@ -100,8 +100,14 @@ def main():
                 composer = page.get_by_label(label, exact=True)
                 reveal = page.get_by_role('button', name='Mở ô nhập chat', exact=True)
                 expect(composer).to_be_hidden()
+                dock_left = page.locator('.reading-composer:not(.regular)').evaluate('el => el.getBoundingClientRect().left')
+                button = reveal.bounding_box()
+                assert button['width'] >= 44 and button['height'] >= 44
+                assert 0 <= button['x'] - dock_left <= 16
+                assert reveal.evaluate("el => getComputedStyle(el, '::after').animationName") == 'none'
                 reveal.hover()
                 expect(composer).to_be_visible()
+                assert composer.bounding_box()['x'] >= button['x'] + button['width']
                 composer.hover()
                 expect(composer).to_be_visible()
                 page.get_by_role('button', name='Thoát tập trung', exact=True).hover()
@@ -115,6 +121,8 @@ def main():
                 expect(composer).to_be_hidden()
                 reveal.click()
                 expect(composer).to_have_value('Draft kept while reading')
+            page.emulate_media(reduced_motion='no-preference')
+            assert reveal.evaluate("el => getComputedStyle(el, '::after').animationName") == 'reading-composer-pulse'
             page.get_by_role('button', name='Thoát tập trung', exact=True).click()
             expect(sidebar).to_be_visible()
 

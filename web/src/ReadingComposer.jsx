@@ -7,12 +7,12 @@ export default function ReadingComposer({ readingFocus, inputRef, children }) {
   const panelId = useId();
 
   return <div className={readingFocus ? "reading-composer" : "reading-composer regular"} ref={peek.root} {...peek.events}>
-    {readingFocus && <button type="button" className="reading-composer-trigger" ref={peek.trigger}
+    {readingFocus && <button type="button" className="reading-composer-trigger primary" ref={peek.trigger}
       aria-label="Mở ô nhập chat" title="Mở ô nhập chat" aria-controls={panelId} aria-expanded={peek.open}
       onClick={() => {
         peek.reveal();
         requestAnimationFrame(() => inputRef.current?.focus());
-      }}><MessageSquare size={16} aria-hidden="true" /></button>}
+      }}><MessageSquare size={21} aria-hidden="true" /></button>}
     <div id={panelId} className="composer chat-composer" ref={peek.panel} hidden={readingFocus && !peek.open}>
       {children}
     </div>
