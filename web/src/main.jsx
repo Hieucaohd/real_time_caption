@@ -1,5 +1,5 @@
 import { LocaleProvider, useLocale } from "./locale";
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, { useState, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
@@ -43,6 +43,9 @@ import {
   Download,
   Upload,
   Copy,
+  Ellipsis,
+  Eye,
+  EyeOff,
   MessageSquare,
   BookOpen,
   BookA,
@@ -160,6 +163,31 @@ function Empty({ icon: Icon = FileText, title, text }) {
       <p>{text}</p>
     </div>
   );
+}
+function TranscriptActions({ hidden, onCopy, onToggle, downloadUrl }) {
+  const { t } = useLocale();
+  const id = useId();
+  const panel = useRef(null);
+  const label = t("Thao tác bản ghi");
+
+  return <>
+    <button type="button" className="transcript-actions-trigger" aria-label={label} title={label}
+      popoverTarget={id}><Ellipsis size={19} aria-hidden="true" /></button>
+    <div ref={panel} id={id} className="transcript-actions-popover" popover="auto" role="group" aria-label={label}>
+      <Button type="button" icon={Copy} onClick={() => {
+        panel.current.hidePopover();
+        onCopy();
+      }}>{t("Copy")}</Button>
+      <Button type="button" icon={hidden ? Eye : EyeOff} onClick={() => {
+        panel.current.hidePopover();
+        onToggle();
+      }}>{hidden ? t("Hiện lại") : t("Clear view")}</Button>
+      <a className="button" href={downloadUrl} download onClick={() => panel.current.hidePopover()}>
+        <Download size={16} aria-hidden="true" />
+        {t("Download")}
+      </a>
+    </div>
+  </>;
 }
 const stamp = (text, language) =>
   text
@@ -1379,39 +1407,11 @@ function App() {
               />
             )}
             {tab === "transcript" && (
-              <>
-                <div className="panel-toolbar">
-                  <div>
-                    <h2>{t("Live transcript")}</h2>
-                    <span className="muted">
-                      {t("Nội dung tự động lưu vào cuộc hội thoại")}
-                    </span>
-                  </div>
-                  <div className="inline">
-                    <Button
-                      icon={Copy}
-                      onClick={() => copy(detail?.transcript || "")}
-                    >
-                      {t("Copy")}
-                    </Button>
-                    <Button onClick={() => setHiddenTranscript((v) => !v)}>
-                      {hiddenTranscript ? t("Hiện lại") : t("Clear view")}
-                    </Button>
-                    <a
-                      className="button"
-                      href={
-                        "/api/conversations/" +
-                        cid +
-                        "/transcript?count=" +
-                        lastCount
-                      }
-                      download
-                    >
-                      <Download size={16} />
-                      {t("Download")}
-                    </a>
-                  </div>
-                </div>
+              <div className="transcript-view">
+                <TranscriptActions key={cid} hidden={hiddenTranscript}
+                  onCopy={() => copy(detail?.transcript || "")}
+                  onToggle={() => setHiddenTranscript(hidden => !hidden)}
+                  downloadUrl={`/api/conversations/${cid}/transcript?count=${lastCount}`} />
                 <div className="transcript scroll">
                   {!detail?.transcript && (
                     <Empty
@@ -1426,7 +1426,7 @@ function App() {
                   )}
                   <div ref={transcriptEnd} />
                 </div>
-              </>
+              </div>
             )}
             {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
               chatgptEnabled={llmAllowed} providerSettingsReady={!!llmPreferences} llmProvider={target.provider} readingFocus={readingFocus} openSettings={() => setSettingsOpen(true)}
