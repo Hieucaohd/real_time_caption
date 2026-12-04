@@ -12,11 +12,15 @@ from playwright.sync_api import sync_playwright, expect
 from test_web_api import WebApiTests
 from test_livecaptions_settings import FakeControls
 from caption import livecaptions_settings as captions
+from caption.settings import Settings
 from web_api.server import create_app
 
 
 def main():
     fixture = WebApiTests(); fixture.setUp()
+    profile = Settings.load()
+    profile.web_capture_source = 'windows'
+    profile.save()
     controls = FakeControls()
     @contextmanager
     def connected(_, **kwargs):
@@ -34,7 +38,7 @@ def main():
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[]))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            page.get_by_role('button', name='Settings', exact=True).click()
+            page.get_by_role('button', name='Cài đặt', exact=True).click()
             panel = page.get_by_role('region', name='Cài đặt Windows Live Captions')
             expect(panel.get_by_role('button', name='Lưu và áp dụng cho Windows')).to_be_enabled()
             assert controls.mic_calls == 0  # Opening settings does not manipulate Windows.
@@ -61,7 +65,7 @@ def main():
             assert fixture.service.store.livecaptions_preferences() == {'microphone': False, 'language': 'Japanese (Japan)'}
             assert controls.language == 'Japanese (Japan)' and not controls.mic
             page.reload()
-            page.get_by_role('button', name='Settings', exact=True).click()
+            page.get_by_role('button', name='Cài đặt', exact=True).click()
             expect(language).to_contain_text('Japanese (Japan)')
             expect(panel.get_by_role('checkbox')).not_to_be_checked()
             previous_reads = controls.language_reads
@@ -84,8 +88,8 @@ def main():
             page.evaluate("document.documentElement.dataset.theme = 'dark'")
             page.screenshot(path='cache/livecaptions-settings-dark.png')
             assert not errors, errors
-            page.get_by_role('button', name='Close settings', exact=True).click()
-            page.get_by_role('button', name='New conversation', exact=True).click()
+            page.get_by_role('button', name='Đóng cài đặt', exact=True).click()
+            page.get_by_role('button', name='Cuộc hội thoại mới', exact=True).click()
             naming = page.get_by_role('dialog', name='Tạo cuộc hội thoại mới', exact=True)
             title_input = naming.get_by_label('Tên cuộc hội thoại', exact=True)
             title_input.fill('   ')
@@ -100,7 +104,7 @@ def main():
             title_input.press('Enter')
             expect(naming).to_have_count(0)
             assert len([c for c in fixture.service.store.list() if c.title == 'After Windows settings']) == 1
-            page.get_by_role('button', name='New conversation', exact=True).click()
+            page.get_by_role('button', name='Cuộc hội thoại mới', exact=True).click()
             naming.get_by_label('Tên cuộc hội thoại', exact=True).press('Escape')
             expect(naming).to_have_count(0)
             # A settings notice belongs in Settings; it is not a capture failure.
@@ -111,7 +115,7 @@ def main():
             # a different error is shown again instead of being permanently hidden.
             fixture.service.capture['error'] = 'First capture error'
             expect(page.get_by_role('alert')).to_contain_text('First capture error')
-            page.get_by_role('button', name='Close error').click()
+            page.get_by_role('button', name='Đóng lỗi').click()
             page.wait_for_timeout(1500)
             expect(page.get_by_role('alert')).to_have_count(0)
             fixture.service.capture['error'] = 'Second capture error'

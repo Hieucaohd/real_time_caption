@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -79,6 +80,7 @@ export default function ResearchGraph({
   onExpand,
   settingsSlot,
 }) {
+  const { t } = useLocale();
   const url = base + "/" + rootId + "/layout";
   const [data, setData] = useState(initial),
     [ready, setReady] = useState(false),
@@ -675,7 +677,7 @@ export default function ResearchGraph({
   return (
     <div className="graph-editor" data-history={historyVersion}>
       {settingsSlot && createPortal(
-        <fieldset className="options" aria-label="Tùy chọn đồ thị">
+        <fieldset className="options" aria-label={t("Tùy chọn đồ thị")}>
           <label className="toggle">
             <input
               type="checkbox"
@@ -683,7 +685,7 @@ export default function ResearchGraph({
               disabled={!ready}
               onChange={(e) => change({ snap: e.target.checked })}
             />
-            Bám lưới
+            {t("Bám lưới")}
           </label>
           <label className="toggle">
             <input
@@ -692,22 +694,22 @@ export default function ResearchGraph({
               disabled={!ready}
               onChange={(e) => change({ move_subtree: e.target.checked })}
             />
-            Kéo cả nhánh
+            {t("Kéo cả nhánh")}
           </label>
-          <label className="toggle" title="Tắt để cuộn bằng trackpad; Ctrl + lăn vẫn zoom">
+          <label className="toggle" title={t("Tắt để cuộn bằng trackpad; Ctrl + lăn vẫn zoom")}>
             <input
               type="checkbox"
               checked={data.wheel_zoom}
               disabled={!ready}
               onChange={(e) => change({ wheel_zoom: e.target.checked })}
             />
-            Lăn để zoom
+            {t("Lăn để zoom")}
           </label>
         </fieldset>, settingsSlot)}
       <div className="graph-tools">
         <div className="graph-tool-group">
           <button
-            aria-label="Chọn và kéo node (V)"
+            aria-label={t("Chọn và kéo node (V)")}
             aria-pressed={data.mode === "select"}
             disabled={!ready}
             onClick={() => change({ mode: "select" })}
@@ -715,7 +717,7 @@ export default function ResearchGraph({
             <MousePointer2 size={15} />
           </button>
           <button
-            aria-label="Bàn tay: kéo khung nhìn (H)"
+            aria-label={t("Bàn tay: kéo khung nhìn (H)")}
             aria-pressed={data.mode === "hand"}
             disabled={!ready}
             onClick={() => change({ mode: "hand" })}
@@ -725,14 +727,14 @@ export default function ResearchGraph({
         </div>
         <div className="graph-tool-group">
           <button
-            title="Hoàn tác bố cục (Ctrl+Z)"
+            title={t("Hoàn tác bố cục (Ctrl+Z)")}
             disabled={!history.current.undo.length}
             onClick={() => historyMove()}
           >
             <Undo2 size={15} />
           </button>
           <button
-            title="Làm lại (Ctrl+Shift+Z)"
+            title={t("Làm lại (Ctrl+Shift+Z)")}
             disabled={!history.current.redo.length}
             onClick={() => historyMove(true)}
           >
@@ -740,50 +742,45 @@ export default function ResearchGraph({
           </button>
           <button
             className="graph-arrange"
-            title="Tự sắp xếp cây (có thể hoàn tác)"
+            title={t("Tự sắp xếp cây (có thể hoàn tác)")}
             disabled={!ready || !!dragging}
             onClick={arrange}
           >
             <LayoutList size={15} />
-            Sắp xếp lại
+            {t("Sắp xếp lại")}
           </button>
         </div>
         <button
-          title={expanded ? "Hiện khung đọc" : "Mở rộng đồ thị"}
+          title={expanded ? t("Hiện khung đọc") : t("Mở rộng đồ thị")}
           onClick={onExpand}
         >
           <Expand size={15} />
         </button>
         <details className="graph-help">
-          <summary title="Hướng dẫn thao tác">
+          <summary title={t("Hướng dẫn thao tác")}>
             <HelpCircle size={16} />
           </summary>
           <div>
-            <strong>Di chuyển như một trình vẽ sơ đồ</strong>
-            <p>Kéo node: đổi vị trí. Bấm node: đọc câu trả lời.</p>
-            <p>Sắp xếp lại: dàn cây từ trái sang phải, giãn đều các nhánh và căn vừa khung. Ctrl+Z để hoàn tác.</p>
+            <strong>{t("Di chuyển như một trình vẽ sơ đồ")}</strong>
+            <p>{t("Kéo node: đổi vị trí. Bấm node: đọc câu trả lời.")}</p>
+            <p>{t("Sắp xếp lại: dàn cây từ trái sang phải, giãn đều các nhánh và căn vừa khung. Ctrl+Z để hoàn tác.")}</p>
             <p>
-              Space + kéo / chuột giữa / chuột phải / kéo nền: di chuyển khung
-              nhìn.
+              {t("Space + kéo / chuột giữa / chuột phải / kéo nền: di chuyển khung nhìn.")}
             </p>
             <p>
-              Shift hoặc Ctrl + bấm: chọn nhiều. Shift + kéo nền: khoanh vùng.
-              Kéo một node đã chọn để di chuyển cả nhóm.
+              {t("Shift hoặc Ctrl + bấm: chọn nhiều. Shift + kéo nền: khoanh vùng. Kéo một node đã chọn để di chuyển cả nhóm.")}
             </p>
             <p>
-              Lăn chuột: zoom quanh con trỏ. Alt + lăn: di chuyển; Shift + lăn:
-              ngang. Tắt “Lăn để zoom” nếu dùng trackpad để cuộn.
+              {t("Lăn chuột: zoom quanh con trỏ. Alt + lăn: di chuyển; Shift + lăn: ngang. Tắt “Lăn để zoom” nếu dùng trackpad để cuộn.")}
             </p>
             <p>
-              Giữ Alt khi kéo để bỏ bám lưới. Phím mũi tên: dịch 1 px; Shift: 10
-              px.
+              {t("Giữ Alt khi kéo để bỏ bám lưới. Phím mũi tên: dịch 1 px; Shift: 10 px.")}
             </p>
             <p>
-              Ctrl+Z / Ctrl+Shift+Z: hoàn tác/làm lại vị trí. Esc: hủy thao tác
-              đang kéo. F: vừa khung; C: tới node đang đọc; 0: zoom 100%.
+              {t("Ctrl+Z / Ctrl+Shift+Z: hoàn tác/làm lại vị trí. Esc: hủy thao tác đang kéo. F: vừa khung; C: tới node đang đọc; 0: zoom 100%.")}
             </p>
             <small>
-              Kéo chỉ đổi bố cục; quan hệ cha–con và nội dung được giữ nguyên.
+              {t("Kéo chỉ đổi bố cục; quan hệ cha–con và nội dung được giữ nguyên.")}
             </small>
           </div>
         </details>
@@ -792,7 +789,7 @@ export default function ResearchGraph({
         className={`research-map graph-canvas ${data.mode === "hand" || spaceHeld ? "hand-mode" : ""} ${dragging ? "is-dragging " + dragging : ""}`}
         ref={canvas}
         tabIndex={0}
-        aria-label="Đồ thị nghiên cứu tương tác"
+        aria-label={t("Đồ thị nghiên cứu tương tác")}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={(e) => finish(e)}
@@ -810,15 +807,15 @@ export default function ResearchGraph({
           <div className="graph-loading">
             {loadError ? (
               <>
-                <p>{loadError}</p>
+                <p>{t(loadError)}</p>
                 <button onClick={load} data-graph-control>
-                  Thử tải lại bố cục
+                  {t("Thử tải lại bố cục")}
                 </button>
               </>
             ) : (
               <>
                 <LoaderCircle className="spin" size={22} />
-                Đang tải bố cục…
+                {t("Đang tải bố cục…")}
               </>
             )}
           </div>
@@ -875,8 +872,8 @@ export default function ResearchGraph({
                     }}
                   >
                     <button
-                      aria-label={"Đọc: " + n.title}
-                      title={n.question + (n.response_tab_title ? "\nTab ChatGPT: " + n.response_tab_title : "") + (n.hidden ? "\nĐã ẩn" : "")}
+                      aria-label={t("Đọc: {title}", { title: n.title })}
+                      title={n.question + (n.response_tab_title ? "\n" + t("Tab ChatGPT: {title}", { title: n.response_tab_title }) : "") + (n.hidden ? "\n" + t("Đã ẩn") : "")}
                       data-hidden={n.hidden || undefined}
                       className={`research-node ${selected === n.id ? "selected" : ""} ${picked.has(n.id) ? "picked" : ""} ${!n.parent_id ? "root" : ""} ${n.understood ? "understood" : ""} ${highlighted.has(n.id) ? "branch-highlighted" : ""}`}
                       onFocus={() => reveal(n.id, true)}
@@ -896,14 +893,14 @@ export default function ResearchGraph({
                         ) : (
                           <span className="research-status-dot" />
                         )}
-                        {statusOf(n)}
+                        {t(statusOf(n))}
                       </span>
                     </button>
                     <button data-graph-control className="research-open-chatgpt"
-                      aria-label={"Mở trên ChatGPT: " + n.title}
+                      aria-label={t("Mở trên ChatGPT: {title}", { title: n.title })}
                       title={n.response_conversation_url && n.response_position
-                        ? `Mở ChatGPT · câu trả lời thứ ${n.response_position}`
-                        : "Bổ sung link và số thứ tự trong Nguồn ChatGPT của node"}
+                        ? t("Mở ChatGPT · câu trả lời thứ {response_position}", { response_position: n.response_position })
+                        : t("Bổ sung link và số thứ tự trong Nguồn ChatGPT của node")}
                       disabled={!onOpenChatGPT || !!openingNode || n.status !== "done" || !n.response_conversation_url || !n.response_position}
                       onClick={() => onOpenChatGPT(n)}>
                       {openingNode === n.id ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}
@@ -913,9 +910,7 @@ export default function ResearchGraph({
                         data-graph-control
                         className="research-collapse"
                         aria-label={
-                          (data.collapsed.includes(n.id) ? "Mở" : "Thu") +
-                          " nhánh " +
-                          n.title
+                          t(data.collapsed.includes(n.id) ? "Mở nhánh {title}" : "Thu nhánh {title}", { title: n.title })
                         }
                         onClick={() => toggleCollapse(n.id)}
                       >
@@ -943,7 +938,7 @@ export default function ResearchGraph({
             <svg
               data-graph-control
               className="graph-minimap"
-              aria-label="Bản đồ thu nhỏ"
+              aria-label={t("Bản đồ thu nhỏ")}
               viewBox={`${miniBox.x} ${miniBox.y} ${miniBox.width} ${miniBox.height}`}
               preserveAspectRatio="none"
               onPointerDown={(e) => {
@@ -991,42 +986,42 @@ export default function ResearchGraph({
       <div className="graph-footer">
         <span className={"graph-save " + saveState} title={saveError}>
           {!ready ? (
-            "Đang tải bố cục…"
+            t("Đang tải bố cục…")
           ) : saveState === "error" ? (
-            <button onClick={flush}>Chưa lưu · Thử lại</button>
+            <button onClick={flush}>{t("Chưa lưu · Thử lại")}</button>
           ) : saveState === "saving" ? (
-            "Đang lưu…"
+            t("Đang lưu…")
           ) : (
             <>
               <Check size={12} />
-              Đã lưu DB
+              {t("Đã lưu DB")}
             </>
           )}
         </span>
-        <span className="graph-picked">{picked.size} node chọn</span>
+        <span className="graph-picked">{picked.size}{" "}{t("node chọn")}</span>
         <div className="graph-zoom">
           <button
-            title="Thu nhỏ"
+            title={t("Thu nhỏ")}
             disabled={!ready}
             onClick={() => zoom(1 / 1.2)}
           >
             <Minus size={14} />
           </button>
           <button
-            title="Zoom 100% (0)"
+            title={t("Zoom 100% (0)")}
             disabled={!ready}
             onClick={() => zoom(0)}
           >
             {Math.round(data.camera.zoom * 100)}%
           </button>
-          <button title="Phóng to" disabled={!ready} onClick={() => zoom(1.2)}>
+          <button title={t("Phóng to")} disabled={!ready} onClick={() => zoom(1.2)}>
             <Plus size={14} />
           </button>
-          <button title="Vừa khung" disabled={!ready} onClick={fit}>
+          <button title={t("Vừa khung")} disabled={!ready} onClick={fit}>
             <Maximize size={14} />
           </button>
           <button
-            title="Tới node đang đọc"
+            title={t("Tới node đang đọc")}
             disabled={!ready}
             onClick={() => reveal(selectedRef.current)}
           >

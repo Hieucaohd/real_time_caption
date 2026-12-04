@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, GitBranch, Paperclip, Plus, Save, Send, X } from "lucide-react";
 import ChatOptions from "./ChatOptions";
@@ -20,6 +21,7 @@ export default function BranchComposer({
   close,
   created,
 }) {
+  const { t } = useLocale();
   const [question, setQuestion] = useState(draft.question);
   const [titles, setTitles] = useState([]);
   const ancestors = draft.ancestors || [draft.parent];
@@ -236,12 +238,12 @@ export default function BranchComposer({
         >
           <div className="modal-head">
             <div>
-              <span className="eyebrow">ĐÀO SÂU TỪ NODE ĐANG ĐỌC</span>
-              <h2 id="branch-title">Tạo nhánh con</h2>
+              <span className="eyebrow">{t("ĐÀO SÂU TỪ NODE ĐANG ĐỌC")}</span>
+              <h2 id="branch-title">{t("Tạo nhánh con")}</h2>
             </div>
             <button
               type="button"
-              aria-label="Đóng tạo nhánh"
+              aria-label={t("Đóng tạo nhánh")}
               disabled={sending || saving || branching || !!uploads}
               onClick={close}
             >
@@ -249,7 +251,7 @@ export default function BranchComposer({
             </button>
           </div>
           <div className="modal-body">
-            <p className="muted">Node cha: {draft.parent.title}</p>
+            <p className="muted">{t("Node cha:")}{" "}{draft.parent.title}</p>
             {!apiProvider && <div className="branch-ancestor-options">
               {[
                 ["new", "Tạo cuộc hội thoại ChatGPT mới"],
@@ -260,25 +262,24 @@ export default function BranchComposer({
                     setError("");
                     setConfig((old) => ({ ...old, tab_mode: e.target.checked ? mode : "existing", new_chat: false }));
                   }} />
-                {label}
+                {t(label)}
               </label>)}
-              <p className="muted">Chỉ chọn một chế độ. Khi bật hoặc mở lại hộp tạo node con với chế độ đã lưu,
-                app tự mở và chọn tab mới. Bỏ cả hai để tự chọn tab ChatGPT đầu tiên; nếu chưa có, app mở một tab mới.</p>
+              <p className="muted">{t("Chỉ chọn một chế độ. Khi bật hoặc mở lại hộp tạo node con với chế độ đã lưu, app tự mở và chọn tab mới. Bỏ cả hai để tự chọn tab ChatGPT đầu tiên; nếu chưa có, app mở một tab mới.")}</p>
               {automaticTab && preparedMode !== tabMode && !branching && (tabMode !== "branch" || hasSource) &&
-                <button type="button" disabled={sending || saving} onClick={() => openChatGPTTab(tabMode, true)}>Thử tạo tab lại</button>}
+                <button type="button" disabled={sending || saving} onClick={() => openChatGPTTab(tabMode, true)}>{t("Thử tạo tab lại")}</button>}
             </div>}
             {!apiProvider && <div className="branch-save-settings">
               <button type="button" onClick={() => openChatGPTTab("new")} disabled={automaticTab || sending || saving || branching}>
-                <Plus size={15} />{tabAction === "new" ? "Đang mở tab ChatGPT…" : "Mở tab ChatGPT mới"}
+                <Plus size={15} />{tabAction === "new" ? t("Đang mở tab ChatGPT…") : t("Mở tab ChatGPT mới")}
               </button>
               <button type="button" onClick={() => openChatGPTTab("branch")} disabled={automaticTab || !hasSource || sending || saving || branching}>
-                <GitBranch size={15} />{tabAction === "branch" ? "Đang tạo nhánh ChatGPT…" : "Tạo nhánh ChatGPT"}
+                <GitBranch size={15} />{tabAction === "branch" ? t("Đang tạo nhánh ChatGPT…") : t("Tạo nhánh ChatGPT")}
               </button>
               <span role="status">
-                {tabAction === "new" ? "Đang mở ChatGPT trên Chrome 9222…"
-                  : tabNotice || (!hasSource ? "Hãy bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT của node cha để tạo nhánh ChatGPT."
-                  : branching ? `Đang mở nhánh từ câu trả lời thứ ${draft.parent.response_position}…`
-                  : `Tạo nhánh ChatGPT để giữ ngữ cảnh đến câu trả lời thứ ${draft.parent.response_position} của node cha.`)}
+                {tabAction === "new" ? t("Đang mở ChatGPT trên Chrome 9222…")
+                  : tabNotice || (!hasSource ? t("Hãy bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT của node cha để tạo nhánh ChatGPT.")
+                  : branching ? t("Đang mở nhánh từ câu trả lời thứ {response_position}…", { response_position: draft.parent.response_position })
+                  : t("Tạo nhánh ChatGPT để giữ ngữ cảnh đến câu trả lời thứ {response_position} của node cha.", { response_position: draft.parent.response_position }))}
               </span>
             </div>}
             <ChatOptions
@@ -305,79 +306,79 @@ export default function BranchComposer({
               <label className="toggle">
                 <input type="checkbox" checked={ancestorDepth !== 0} disabled={sending || saving || branching}
                   onChange={(e) => setConfig((old) => ({ ...old, ancestor_depth: e.target.checked ? 1 : 0 }))} />
-                {attachmentsAllowed ? "Đính kèm ngữ cảnh tổ tiên" : "Gửi ngữ cảnh tổ tiên dưới dạng văn bản"}
+                {attachmentsAllowed ? t("Đính kèm ngữ cảnh tổ tiên") : t("Gửi ngữ cảnh tổ tiên dưới dạng văn bản")}
               </label>
               {ancestorDepth !== 0 && <>
                 <label className="field">
-                  <span>Lấy ngữ cảnh ngược tới</span>
-                  <select aria-label="Lấy ngữ cảnh ngược tới" value={ancestorDepth} disabled={sending || saving || branching}
+                  <span>{t("Lấy ngữ cảnh ngược tới")}</span>
+                  <select aria-label={t("Lấy ngữ cảnh ngược tới")} value={ancestorDepth} disabled={sending || saving || branching}
                     onChange={(e) => setConfig((old) => ({ ...old, ancestor_depth: Number(e.target.value) }))}>
                     {[...ancestors].reverse().map((node, index) => <option key={node.id} value={index + 1}>
-                      {index === 0 ? "Cha" : index === 1 ? "Ông/bà" : index === 2 ? "Cụ" : `Tổ tiên cấp ${index + 1}`} — {node.title} ({index + 1} cặp)
+                      {index === 0 ? t("Cha") : index === 1 ? t("Ông/bà") : index === 2 ? t("Cụ") : t("Tổ tiên cấp {value1}", { value1: index + 1 })} — {node.title}{" "}{t("(")}{index + 1}{" "}{t("cặp)")}
                     </option>)}
-                    <option value={-1}>Toàn bộ về node gốc ({ancestors.length} cặp)</option>
+                    <option value={-1}>{t("Toàn bộ về node gốc (")}{ancestors.length}{" "}{t("cặp)")}</option>
                   </select>
                 </label>
                 <details>
-                  <summary>{attachmentsAllowed ? "Sẽ đính kèm" : "Sẽ gửi"} {selectedAncestors.length} cặp câu hỏi – câu trả lời</summary>
+                  <summary>{attachmentsAllowed ? t("Sẽ đính kèm") : t("Sẽ gửi")} {selectedAncestors.length}{" "}{t("cặp câu hỏi – câu trả lời")}</summary>
                   <ol>{selectedAncestors.map((node) => <li key={node.id}>{node.title}</li>)}</ol>
                   <p className="muted">{attachmentsAllowed
-                    ? "Câu hỏi và câu trả lời của các node trên được đính kèm thành một file, từ cũ đến mới."
-                    : "Câu hỏi và câu trả lời của các node trên được thêm trực tiếp vào prompt, từ cũ đến mới."}</p>
+                    ? t("Câu hỏi và câu trả lời của các node trên được đính kèm thành một file, từ cũ đến mới.")
+                    : t("Câu hỏi và câu trả lời của các node trên được thêm trực tiếp vào prompt, từ cũ đến mới.")}</p>
                 </details>
               </>}
             </div>
             <div className="branch-save-settings">
               <button type="button" onClick={saveSettings} disabled={sending || saving || branching}>
                 <Save size={15} />
-                {saving ? "Đang lưu…" : "Lưu cài đặt"}
+                {saving ? t("Đang lưu…") : t("Lưu cài đặt")}
               </button>
               <span role="status">
                 {savedConfig === JSON.stringify(config)
-                  ? "Đã lưu vào database. Áp dụng cho các nhánh tạo sau."
-                  : "Lưu các tùy chọn để dùng lại khi tạo nhánh tiếp theo."}
+                  ? t("Đã lưu vào database. Áp dụng cho các nhánh tạo sau.")
+                  : t("Lưu các tùy chọn để dùng lại khi tạo nhánh tiếp theo.")}
               </span>
             </div>
             {draft.excerpt && (
               <details className="research-excerpt">
-                <summary>Đoạn đã chọn từ node cha</summary>
+                <summary>{t("Đoạn đã chọn từ node cha")}</summary>
                 <blockquote>{draft.excerpt}</blockquote>
               </details>
             )}
             {(batch ? questions : [question]).map((q, index) => (
               <label className="field" key={index}>
-                <span>{batch ? `Tên node con ${index + 1}` : "Tên node con"}</span>
+                <span>{batch ? t("Tên node con {value1}", { value1: index + 1 }) : t("Tên node con")}</span>
                 <input
-                  aria-label={batch ? `Tên node con ${index + 1}` : "Tên node con"}
+                  aria-label={batch ? t("Tên node con {value1}", { value1: index + 1 }) : t("Tên node con")}
                   value={titles[index] || ""}
                   maxLength={100}
                   disabled={sending}
-                  placeholder="Để trống để dùng câu hỏi làm tên"
+                  placeholder={t("Để trống để dùng câu hỏi làm tên")}
                   onChange={(e) => setTitles((old) => {
                     const next = [...old];
                     next[index] = e.target.value;
                     return next;
                   })}
                 />
-                {batch && <small className="muted">Câu hỏi {index + 1}: {q}</small>}
+                {batch && <small className="muted">{t("Câu hỏi")}{" "}{index + 1}: {q}</small>}
               </label>
             ))}
             <div className="composer">
               {attachmentsAllowed ? <AttachmentList files={files} cid={cid} disabled={sending}
                 onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
-                : apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : <FreeAttachmentNotice />}
-              {attachmentsAllowed && draft.captureError && <p className="muted" role="status">Chưa đính kèm được ảnh node cha. {draft.captureError}</p>}
+                : apiProvider ? <small className="muted">{apiProvider.label}{" "}{t("chỉ nhận văn bản.")}</small> : <FreeAttachmentNotice />}
+              {attachmentsAllowed && draft.captureError && <p className="muted" role="status">{t("Chưa đính kèm được ảnh node cha.")}{" "}{draft.captureError}</p>}
               <textarea
                 ref={area}
-                aria-label="Câu hỏi nhánh"
+                aria-label={t("Câu hỏi nhánh")}
                 value={question}
                 disabled={sending}
                 onChange={(e) => setQuestion(e.target.value)}
                 rows="4"
                 placeholder={
                   batch
-                    ? "Mỗi dòng là một câu hỏi → một nhánh"
-                    : "Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng"
+                    ? t("Mỗi dòng là một câu hỏi → một nhánh")
+                    : t("Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng")
                 }
                 onKeyDown={(e) => {
                   if (
@@ -409,7 +410,7 @@ export default function BranchComposer({
                     disabled={!!uploads || sending || !attachmentsAllowed}
                   >
                     <Paperclip size={16} />
-                    Attach files
+                    {t("Attach files")}
                   </button>
                   <button
                     type="button"
@@ -417,7 +418,7 @@ export default function BranchComposer({
                     disabled={!!uploads || sending || !attachmentsAllowed}
                   >
                     <Camera size={16} />
-                    Screenshot
+                    {t("Screenshot")}
                   </button>
                   <input
                     type="file"
@@ -440,30 +441,29 @@ export default function BranchComposer({
                 disabled={sending}
                 onChange={(e) => setConfig(old => ({ ...old, batch_questions: e.target.checked }))}
               />
-              Tạo nhiều nhánh: mỗi dòng là một câu hỏi
+              {t("Tạo nhiều nhánh: mỗi dòng là một câu hỏi")}
             </label>
             <p className="branch-explanation">
-              {apiProvider ? `Gửi câu hỏi và ngữ cảnh đã chọn dưới dạng văn bản tới ${apiProvider.label}.` : automaticTab
-                ? "Gửi vào tab mới do chế độ đã chọn tạo ra. Nếu tạo nhiều nhánh cùng lúc, các câu hỏi dùng chung tab này."
-                : "Gửi vào cuộc hội thoại đang mở trong tab ChatGPT đã chọn."}{" "}
-              Dùng mẫu prompt của Chat. Ngữ cảnh
-              tổ tiên {ancestorDepth !== 0 ? `được đính kèm từ ${selectedAncestors.length} cặp câu hỏi – câu trả lời đã chọn.` : "chưa được đính kèm."}
+              {apiProvider ? t("Gửi câu hỏi và ngữ cảnh đã chọn dưới dạng văn bản tới {label}.", { label: apiProvider.label }) : automaticTab
+                ? t("Gửi vào tab mới do chế độ đã chọn tạo ra. Nếu tạo nhiều nhánh cùng lúc, các câu hỏi dùng chung tab này.")
+                : t("Gửi vào cuộc hội thoại đang mở trong tab ChatGPT đã chọn.")}{" "}
+              {t("Dùng mẫu prompt của Chat. Ngữ cảnh tổ tiên")}{" "}{ancestorDepth !== 0 ? t("được đính kèm từ {length} cặp câu hỏi – câu trả lời đã chọn.", { length: selectedAncestors.length }) : t("chưa được đính kèm.")}
             </p>
             {error && (
               <p role="alert" className="alert">
-                {error}
+                {t(error)}
               </p>
             )}
           </div>
           <div className="modal-foot">
-            <span>{questions.length} nhánh · tối đa 20 mỗi lần</span>
+            <span>{questions.length}{" "}{t("nhánh · tối đa 20 mỗi lần")}</span>
             <button type="submit" className="primary" disabled={!canSend}>
               <Send size={15} />
               {sending
-                ? "Đang xếp hàng…"
+                ? t("Đang xếp hàng…")
                 : uploads
-                  ? "Đang tải file…"
-                  : `Xếp hàng ${questions.length} nhánh`}
+                  ? t("Đang tải file…")
+                  : t("Xếp hàng {length} nhánh", { length: questions.length })}
             </button>
           </div>
         </form>

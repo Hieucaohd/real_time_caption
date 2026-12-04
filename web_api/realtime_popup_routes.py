@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Request
+from caption.settings import Settings
 from pydantic import BaseModel, ConfigDict, Field
 import logging
 
@@ -23,7 +24,8 @@ def font_size(cid: str, body: FontSizeInput, request: Request):
 @router.get('')
 def state(cid: str, request: Request):
     service = request.app.state.service
-    return {**service.realtime_popups.state(cid), 'theme': service.store.web_theme()}
+    return {**service.realtime_popups.state(cid), 'theme': service.store.web_theme(),
+            'language': Settings.load().web_language}
 
 
 @router.post('')

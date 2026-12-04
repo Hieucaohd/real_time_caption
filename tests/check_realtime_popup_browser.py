@@ -35,16 +35,16 @@ def main():
             context.on('page', lambda page: page.on('pageerror', lambda error: errors.append(str(error))))
             page = context.pages[0]
             page.goto(f'http://127.0.0.1:{port}')
-            page.get_by_role('button', name='Chat realtime', exact=True).click()
+            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
             with context.expect_page() as opened:
-                page.get_by_role('button', name='Popup Chat realtime', exact=True).click()
+                page.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True).click()
             popup_window = opened.value
             popup = popup_window.frame_locator('iframe')
             expect(popup.locator('.realtime-popup')).to_be_visible(timeout=20000)
-            expect(popup.get_by_label('Độ trong suốt popup', exact=True)).to_be_enabled(timeout=20000)
+            expect(popup.get_by_label('Độ trong suốt của cửa sổ nổi', exact=True)).to_be_enabled(timeout=20000)
             expect(popup.locator('.chat-settings')).to_have_count(0)
             expect(popup.get_by_role('button', name='Lưu cài đặt', exact=True)).to_have_count(0)
-            expect(popup.get_by_role('button', name='Popup Chat realtime', exact=True)).to_have_count(0)
+            expect(popup.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True)).to_have_count(0)
             windows = fixture.service.realtime_popups
             hwnd = windows.windows[fixture.cid]['hwnd']
             native = windows.native
@@ -52,7 +52,7 @@ def main():
             while not native.api.GetWindowLongPtrW(hwnd, -20) & 8 and time.monotonic() < deadline:
                 popup_window.wait_for_timeout(100)
             assert native.api.GetWindowLongPtrW(hwnd, -20) & 8, 'Window is not topmost'
-            slider = popup.get_by_label('Độ trong suốt popup', exact=True)
+            slider = popup.get_by_label('Độ trong suốt của cửa sổ nổi', exact=True)
             slider.fill('35'); slider.dispatch_event('input')
             expect(popup.locator('.rt-opacity')).to_contain_text('35%')
             popup_window.wait_for_timeout(700)
@@ -68,26 +68,26 @@ def main():
             page.bring_to_front()
             assert native.api.GetWindowLongPtrW(hwnd, -20) & 8
             popup_window.bring_to_front()
-            popup.get_by_role('button', name='Start', exact=True).click()
+            popup.get_by_role('button', name='Bắt đầu', exact=True).click()
             expect(popup.get_by_role('button', name='Explain', exact=True)).to_be_visible(timeout=10000)
             expect(popup.locator('.rt-summary')).to_have_count(1)
-            font = popup.get_by_label('Cỡ chữ popup', exact=True)
+            font = popup.get_by_label('Cỡ chữ cửa sổ nổi', exact=True)
             font.fill('24'); font.dispatch_event('input')
             expect(popup.locator('.rt-summary .response-markdown')).to_have_css('font-size', '24px')
             expect(popup.get_by_role('button', name='Explain', exact=True)).to_have_css('font-size', '24px')
-            expect(popup.get_by_label('Câu hỏi Chat realtime', exact=True)).to_have_css('font-size', '24px')
+            expect(popup.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True)).to_have_css('font-size', '24px')
             popup.get_by_role('button', name='Explain', exact=True).click()
             expect(popup.locator('.chat-scroll .message.bot')).to_contain_text('Answer to the question')
             expect(popup.locator('.chat-scroll .response-markdown').last).to_have_css('font-size', '24px')
             assert windows.font_size() == 24
             assert windows.opacity() == 65
-            popup.get_by_label('Câu hỏi Chat realtime', exact=True).fill('Question from popup')
-            popup.get_by_role('button', name='Send', exact=True).click()
+            popup.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True).fill('Question from popup')
+            popup.get_by_role('button', name='Gửi', exact=True).click()
             expect(popup.locator('.chat-scroll .message.bot')).to_have_count(2)
             expect(popup.locator('.chat-scroll .message.bot').last).to_contain_text('Answer to the question')
             expect(page.locator('.realtime-chat .chat-scroll .message.bot')).to_have_count(2)
             assert fixture.rt.state(fixture.cid)['running']
-            page.get_by_role('button', name='Popup Chat realtime', exact=True).click()
+            page.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True).click()
             assert len(context.pages) == 2, 'Open created a duplicate popup'
             slider.fill('0'); slider.dispatch_event('input'); popup_window.wait_for_timeout(400)
             popup_window.screenshot(path='cache/realtime-popup.png')
@@ -95,17 +95,17 @@ def main():
             popup_window.wait_for_timeout(250)
             popup_window.screenshot(path='cache/realtime-popup-dark.png')
             with popup_window.expect_event('close'):
-                popup.get_by_role('button', name='Đóng popup Chat realtime', exact=True).click()
+                popup.get_by_role('button', name='Đóng cửa sổ hỏi đáp trực tiếp', exact=True).click()
             assert fixture.rt.state(fixture.cid)['running'], 'Closing popup stopped realtime'
             with context.expect_page() as reopened:
-                page.get_by_role('button', name='Popup Chat realtime', exact=True).click()
+                page.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True).click()
             restored = reopened.value.frame_locator('iframe')
-            expect(restored.get_by_label('Cỡ chữ popup', exact=True)).to_have_value('24')
+            expect(restored.get_by_label('Cỡ chữ cửa sổ nổi', exact=True)).to_have_value('24')
             expect(restored.locator('.rt-summary .response-markdown')).to_have_css('font-size', '24px')
             with reopened.value.expect_event('close'):
-                restored.get_by_role('button', name='Đóng popup Chat realtime', exact=True).click()
-            page.locator('.realtime-chat').get_by_role('button', name='Stop', exact=True).click()
-            expect(page.locator('.realtime-chat').get_by_role('button', name='Start', exact=True)).to_be_enabled()
+                restored.get_by_role('button', name='Đóng cửa sổ hỏi đáp trực tiếp', exact=True).click()
+            page.locator('.realtime-chat').get_by_role('button', name='Dừng', exact=True).click()
+            expect(page.locator('.realtime-chat').get_by_role('button', name='Bắt đầu', exact=True)).to_be_enabled()
             assert not errors, errors
             context.close()
             print('Popup passed: real Windows topmost/opacity, no settings, actions, chat, summary, shared history, reuse and close without stopping.')

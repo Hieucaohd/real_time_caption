@@ -1,6 +1,8 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useId, useRef, useState } from "react";
 
 export default function LiveCaptionsSettings({ api, warning = "" }) {
+  const { t } = useLocale();
   const [draft, setDraft] = useState({ microphone: null, language: "" });
   const [languages, setLanguages] = useState([]);
   const [actual, setActual] = useState(null);
@@ -40,7 +42,7 @@ export default function LiveCaptionsSettings({ api, warning = "" }) {
         language: old.language || value.language,
       }));
       setNotice(!value.ready
-        ? `${save ? "Đã lưu lựa chọn. " : ""}Windows cần hoàn tất thiết lập hoặc tải gói ngôn ngữ. Mở cửa sổ Live Captions để tiếp tục, sau đó bấm Lưu và áp dụng lại.`
+        ? (save ? t("Đã lưu lựa chọn. ") : "") + t("Windows cần hoàn tất thiết lập hoặc tải gói ngôn ngữ. Mở cửa sổ Live Captions để tiếp tục, sau đó bấm Lưu và áp dụng lại.")
         : save ? "Đã lưu và xác nhận cài đặt trên Windows Live Captions." : "Đã đọc trạng thái và danh sách ngôn ngữ từ Windows.");
     } catch (e) { setError(e.message); }
     finally { running.current = false; setBusy(""); }
@@ -52,25 +54,25 @@ export default function LiveCaptionsSettings({ api, warning = "" }) {
     run(false);
   }
   const choices = ["", ...new Set([draft.language, ...languages].filter(Boolean))];
-  return <section className="livecaptions-settings" aria-label="Cài đặt Windows Live Captions">
+  return <section className="livecaptions-settings" aria-label={t("Cài đặt Windows Live Captions")}>
     <h3>Windows Live Captions</h3>
-    <p>Cài đặt đã lưu được tự khôi phục khi Windows Live Captions mở lại. App chỉ áp dụng một lần cho mỗi phiên cửa sổ, không lặp lại khi tạo cuộc hội thoại hoặc Pause / Continue.</p>
-    {!!busy && busy !== "loading" && <p className="muted">Nếu bạn chuyển ứng dụng, thao tác sẽ chờ chuột/bàn phím nghỉ rồi thử lại, tối đa 3 lần. Bạn vẫn có thể sử dụng máy bình thường.</p>}
-    {warning && <p role="status">{warning}</p>}
-    {actual && <small>Windows: {actual.language} · Micro: {actual.microphone == null ? "Chưa xác nhận" : actual.microphone ? "Bật" : "Tắt"}</small>}
+    <p>{t("Cài đặt đã lưu được tự khôi phục khi Windows Live Captions mở lại. App chỉ áp dụng một lần cho mỗi phiên cửa sổ, không lặp lại khi tạo cuộc hội thoại hoặc Pause / Continue.")}</p>
+    {!!busy && busy !== "loading" && <p className="muted">{t("Nếu bạn chuyển ứng dụng, thao tác sẽ chờ chuột/bàn phím nghỉ rồi thử lại, tối đa 3 lần. Bạn vẫn có thể sử dụng máy bình thường.")}</p>}
+    {warning && <p role="status">{t(warning)}</p>}
+    {actual && <small>{t("Windows:")}{" "}{actual.language}{" "}{t("· Micro:")}{" "}{actual.microphone == null ? t("Chưa xác nhận") : actual.microphone ? t("Bật") : t("Tắt")}</small>}
     <label className="inline">
       <input type="checkbox" checked={draft.microphone === true} disabled={!!busy}
         onChange={e => setDraft(old => ({ ...old, microphone: e.target.checked }))} />
-      Nhận giọng nói từ micro
+      {t("Nhận giọng nói từ micro")}
     </label>
-    {draft.microphone === null && <small>Chưa lưu tùy chọn micro; app giữ nguyên trạng thái Windows.</small>}
+    {draft.microphone === null && <small>{t("Chưa lưu tùy chọn micro; app giữ nguyên trạng thái Windows.")}</small>}
     <div className="field livecaptions-language" ref={chooser}
       onKeyDown={(event) => {
         if (event.key === "Escape" && languageOpen) {
           event.stopPropagation(); setLanguageOpen(false); trigger.current?.focus();
         }
       }}>
-      <span id={languageId}>Ngôn ngữ Windows Live Captions</span>
+      <span id={languageId}>{t("Ngôn ngữ Windows Live Captions")}</span>
       <button type="button" role="combobox" aria-labelledby={languageId} aria-haspopup="listbox"
         aria-expanded={languageOpen} aria-controls={`${languageId}-options`} aria-busy={busy === "reading"}
         ref={trigger} disabled={!!busy} onClick={openLanguages}
@@ -81,7 +83,7 @@ export default function LiveCaptionsSettings({ api, warning = "" }) {
             else list.current?.querySelector('[role="option"]')?.focus();
           }
         }}>
-        <span>{busy === "reading" ? "Đang tải ngôn ngữ từ Windows…" : draft.language || "Giữ ngôn ngữ hiện tại của Windows"}</span><span aria-hidden="true">▾</span>
+        <span>{busy === "reading" ? t("Đang tải ngôn ngữ từ Windows…") : draft.language || t("Giữ ngôn ngữ hiện tại của Windows")}</span><span aria-hidden="true">{t("▾")}</span>
       </button>
       {languageOpen && <div className="livecaptions-language-options" ref={list}
         id={`${languageId}-options`} role="listbox" aria-labelledby={languageId} aria-busy={busy === "reading"}
@@ -93,19 +95,19 @@ export default function LiveCaptionsSettings({ api, warning = "" }) {
             : event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 : null;
           if (next !== null) { event.preventDefault(); options[next]?.focus(); }
         }}>
-        {busy === "reading" ? <div role="status">Đang tải ngôn ngữ từ Windows…</div> : choices.map(language => (
+        {busy === "reading" ? <div role="status">{t("Đang tải ngôn ngữ từ Windows…")}</div> : choices.map(language => (
           <button type="button" role="option" aria-selected={draft.language === language} key={language}
             onClick={() => { setDraft(old => ({ ...old, language })); setLanguageOpen(false); trigger.current?.focus(); }}>
-            {language || "Giữ ngôn ngữ hiện tại của Windows"}
+            {language || t("Giữ ngôn ngữ hiện tại của Windows")}
           </button>
         ))}
       </div>}
     </div>
-    <small>Mở ô chọn để lấy danh sách mới từ Windows. Ngôn ngữ phụ đề này độc lập với phần Translation bên dưới.</small>
+    <small>{t("Mở ô chọn để lấy danh sách mới từ Windows. Ngôn ngữ phụ đề này độc lập với phần Translation bên dưới.")}</small>
     <div><button type="button" className="primary" disabled={!!busy} onClick={() => run(true)}>
-      {busy === "saving" ? "Đang áp dụng…" : "Lưu và áp dụng cho Windows"}
+      {busy === "saving" ? t("Đang áp dụng…") : t("Lưu và áp dụng cho Windows")}
     </button></div>
-    {notice && <p role="status">{notice}</p>}
-    {error && <p className="alert" role="alert">{error} Lỗi thao tác cài đặt không dừng việc đọc phụ đề; hãy kiểm tra trạng thái hiện tại trong Windows trước khi thử lại.</p>}
+    {notice && <p role="status">{t(notice)}</p>}
+    {error && <p className="alert" role="alert">{error}{" "}{t("Lỗi thao tác cài đặt không dừng việc đọc phụ đề; hãy kiểm tra trạng thái hiện tại trong Windows trước khi thử lại.")}</p>}
   </section>;
 }

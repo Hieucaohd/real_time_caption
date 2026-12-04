@@ -97,6 +97,7 @@ class Settings:
     ollama_setup_complete: bool = False
     chatgpt_plan: str = field(default_factory=lambda: defaults.get('settings', 'chatgpt_plan'))
     chatgpt_login_status: str = ''  # Device state, independent of build defaults.
+    web_language: str = field(default_factory=lambda: defaults.get("settings", "web_language"))
     web_capture_source: str = field(default_factory=lambda: defaults.get("settings", "web_capture_source"))
     device_label: str = field(default_factory=lambda: defaults.get("settings", "device_label"))
     model: str = field(default_factory=lambda: defaults.get("settings", "model"))

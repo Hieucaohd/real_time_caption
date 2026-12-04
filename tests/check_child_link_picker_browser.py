@@ -49,8 +49,8 @@ def main():
                     const rect = range.getBoundingClientRect(); return {x:rect.left+4, y:rect.top+4};
                 }''', start)
                 page.mouse.click(point['x'], point['y'], button='right')
-                page.get_by_role('menuitem', name='Chọn node con để liên kết', exact=True).click()
-                return page.get_by_role('dialog', name='Chọn node con để liên kết', exact=True)
+                page.get_by_role('menuitem', name='Chọn nút con để liên kết', exact=True).click()
+                return page.get_by_role('dialog', name='Chọn nút con để liên kết', exact=True)
 
             picker = choose_passage(text.rindex('Alpha'))
             expect(picker.get_by_role('button', name='Lưu liên kết')).to_be_disabled()

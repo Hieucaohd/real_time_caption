@@ -1,7 +1,9 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export default function ChildLinkPicker({ selection, nodes, onSave, close }) {
+  const { t } = useLocale();
   const dialog = useRef(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -26,23 +28,23 @@ export default function ChildLinkPicker({ selection, nodes, onSave, close }) {
   return createPortal(<dialog ref={dialog} className="child-link-picker" aria-labelledby="child-link-title"
     onCancel={e => { e.preventDefault(); if (!saving) close(); }}>
     <form onSubmit={save}>
-      <h3 id="child-link-title">Chọn node con để liên kết</h3>
+      <h3 id="child-link-title">{t("Chọn node con để liên kết")}</h3>
       <blockquote>{selection.excerpt}</blockquote>
-      <input autoFocus aria-label="Tìm node con để liên kết" placeholder="Tìm node con…"
+      <input autoFocus aria-label={t("Tìm node con để liên kết")} placeholder={t("Tìm node con…")}
         value={query} onChange={e => setQuery(e.target.value)} disabled={saving} />
       <div className="child-link-options">
         {matches.map(node => <label key={node.id}>
           <input type="radio" name="child-link" value={node.id} checked={selected === node.id}
             onChange={() => setSelected(node.id)} disabled={saving} />
-          <span>{node.title}{node.hidden ? " (đã ẩn)" : ""}</span>
+          <span>{node.title}{node.hidden ? t(" (đã ẩn)") : ""}</span>
         </label>)}
-        {!matches.length && <p>{children.length ? "Không tìm thấy node con phù hợp." : "Node này chưa có node con. Hãy tạo nhánh con trước."}</p>}
+        {!matches.length && <p>{children.length ? t("Không tìm thấy node con phù hợp.") : t("Node này chưa có node con. Hãy tạo nhánh con trước.")}</p>}
       </div>
-      {child?.excerpt && <p className="child-link-note">Node con này đã có đoạn liên kết. Lưu sẽ chuyển liên kết sang đoạn vừa bôi đen.</p>}
-      {error && <p className="alert" role="alert">{error}</p>}
+      {child?.excerpt && <p className="child-link-note">{t("Node con này đã có đoạn liên kết. Lưu sẽ chuyển liên kết sang đoạn vừa bôi đen.")}</p>}
+      {error && <p className="alert" role="alert">{t(error)}</p>}
       <div className="inline">
-        <button type="button" disabled={saving} onClick={close}>Hủy</button>
-        <button type="submit" className="primary" disabled={!child || saving}>{saving ? "Đang lưu…" : "Lưu liên kết"}</button>
+        <button type="button" disabled={saving} onClick={close}>{t("Hủy")}</button>
+        <button type="submit" className="primary" disabled={!child || saving}>{saving ? t("Đang lưu…") : t("Lưu liên kết")}</button>
       </div>
     </form>
   </dialog>, document.body);

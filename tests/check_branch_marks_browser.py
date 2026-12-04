@@ -108,11 +108,11 @@ def main():
             page.mouse.down(); page.mouse.move(point['x'] + 65, point['y'], steps=8); page.mouse.up()
             assert page.evaluate('window.getSelection().toString().length') > 0
             expect(page.locator('.research-answer')).to_have_text(text)
-            expect(page.get_by_role('dialog', name='Chọn node con', exact=True)).to_have_count(0)
+            expect(page.get_by_role('dialog', name='Chọn nút con', exact=True)).to_have_count(0)
             page.evaluate('window.getSelection().removeAllRanges()')
             # Multiple children use a chooser. Escape dismisses it; each entry lights its own edge.
             point = hover_mark(0); page.mouse.click(point['x'], point['y'])
-            picker = page.get_by_role('dialog', name='Chọn node con', exact=True)
+            picker = page.get_by_role('dialog', name='Chọn nút con', exact=True)
             expect(picker).to_be_visible()
             picker.get_by_role('button', name='First example', exact=True).hover()
             expect(glow(b)).to_have_count(1)
@@ -146,7 +146,7 @@ def main():
             hidden_link.focus(); hidden_link.press('Enter')
             expect(page.locator('.research-answer')).to_have_text('Answer: First example')
             page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
-            expect(page.get_by_label('Hiện node đã ẩn (1)', exact=True)).to_be_checked()
+            expect(page.get_by_label('Hiện nút đã ẩn (1)', exact=True)).to_be_checked()
             assert store.get(fixture.cid, b['id'])['hidden']
             page.screenshot(path='cache/research-branch-marks.png')
             assert not errors, errors

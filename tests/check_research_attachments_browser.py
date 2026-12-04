@@ -52,9 +52,9 @@ def main():
             expect(attachments.locator('img')).to_have_count(1)
             page.wait_for_function("document.querySelector('.research-attachments img')?.naturalWidth === 1600")
             def select(title):
-                page.get_by_label('Tìm node', exact=True).fill(title)
+                page.get_by_label('Tìm nút', exact=True).fill(title)
                 page.locator('.research-search-results button').first.click()
-                page.get_by_label('Tìm node', exact=True).fill('')
+                page.get_by_label('Tìm nút', exact=True).fill('')
             # Delete all disposable files; the child's SQL snapshot is still authoritative.
             request = store.get(fixture.cid, child['id'], private=True)['request']
             photo.unlink(); note.unlink()

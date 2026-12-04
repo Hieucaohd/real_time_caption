@@ -5,6 +5,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy } from "lucide-react";
+import { useLocale } from "./locale";
 import remarkDisplayMath from "./remarkDisplayMath";
 
 function nodeText(node) {
@@ -14,6 +15,7 @@ function nodeText(node) {
 }
 
 function CodeBlock({ node, children, ...props }) {
+  const { t } = useLocale();
   const code = node.children.find((child) => child.tagName === "code");
   const language =
     code?.properties?.className
@@ -36,14 +38,14 @@ function CodeBlock({ node, children, ...props }) {
     <div className="response-code-block">
       <div className="response-code-header">
         <span>{language}</span>
-        <button type="button" onClick={copy} aria-label="Copy code">
+        <button type="button" onClick={copy} aria-label={t("Copy code")}>
           {status === "copied" ? <Check size={14} /> : <Copy size={14} />}
           <span aria-live="polite">
             {status === "copied"
-              ? "Copied!"
+              ? t("Copied!")
               : status === "error"
-                ? "Không copy được"
-                : "Copy code"}
+                ? t("Không copy được")
+                : t("Copy code")}
           </span>
         </button>
       </div>
@@ -54,18 +56,23 @@ function CodeBlock({ node, children, ...props }) {
   );
 }
 
-const components = {
-  pre: CodeBlock,
-  table: ({ node, ...props }) => (
+function AnswerTable({ node, ...props }) {
+  const { t } = useLocale();
+  return (
     <div
       className="response-table-scroll"
       role="region"
-      aria-label="Bảng trong câu trả lời"
+      aria-label={t("Bảng trong câu trả lời")}
       tabIndex={0}
     >
       <table {...props} />
     </div>
-  ),
+  );
+}
+
+const components = {
+  pre: CodeBlock,
+  table: AnswerTable,
   a: ({ node, ...props }) => (
     <a {...props} target="_blank" rel="noopener noreferrer" />
   ),

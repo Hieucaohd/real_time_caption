@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useState } from "react";
 
 function conversationLink(value) {
@@ -10,6 +11,7 @@ function conversationLink(value) {
 }
 
 export default function ResponseSource({ response, onSave, chatgptAllowed = true }) {
+  const { t } = useLocale();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
@@ -38,33 +40,33 @@ export default function ResponseSource({ response, onSave, chatgptAllowed = true
   }
   return (
     <details className="response-source">
-      <summary>Nguồn ChatGPT</summary>
+      <summary>{t("Nguồn ChatGPT")}</summary>
       {url ? (chatgptAllowed ? <a href={url} target="_blank" rel="noopener noreferrer">{url}</a> : <p>{url}</p>)
-        : <p>Chưa lưu link cuộc hội thoại cho câu trả lời này.</p>}
+        : <p>{t("Chưa lưu link cuộc hội thoại cho câu trả lời này.")}</p>}
       <dl>
-        <dt>Vị trí trong cuộc hội thoại</dt>
-        <dd>{response.response_position ? `Câu trả lời thứ ${response.response_position}` : "Chưa có số thứ tự"}</dd>
+        <dt>{t("Vị trí trong cuộc hội thoại")}</dt>
+        <dd>{response.response_position ? t("Câu trả lời thứ {response_position}", { response_position: response.response_position }) : t("Chưa có số thứ tự")}</dd>
       </dl>
       {onSave && !editing && <button type="button" onClick={() => {
         setDraft(Object.fromEntries(fields.map(([key]) => [key, response[key] || ""])));
         setError("");
         setEditing(true);
-      }}>Cập nhật nguồn</button>}
+      }}>{t("Cập nhật nguồn")}</button>}
       {editing && <form className="response-source-editor" onSubmit={save}>
-        <p>Nhập thông tin bạn có; trường chưa biết có thể để trống.</p>
-        <p>Đếm các câu trả lời của ChatGPT từ đầu cuộc hội thoại: 1, 2, 3… Không đếm tin nhắn của bạn.</p>
+        <p>{t("Nhập thông tin bạn có; trường chưa biết có thể để trống.")}</p>
+        <p>{t("Đếm các câu trả lời của ChatGPT từ đầu cuộc hội thoại: 1, 2, 3… Không đếm tin nhắn của bạn.")}</p>
         {fields.map(([key, title, type]) => <label className="field" key={key}>
-          <span>{title}</span>
-          <input aria-label={title} type={type} value={draft[key]} disabled={saving}
+          <span>{t(title)}</span>
+          <input aria-label={t(title)} type={type} value={draft[key]} disabled={saving}
             maxLength={type === "url" ? 2000 : undefined}
             min={type === "number" ? 1 : undefined} max={type === "number" ? 2147483647 : undefined}
             step={type === "number" ? 1 : undefined}
             onChange={(e) => setDraft((old) => ({ ...old, [key]: e.target.value }))} />
         </label>)}
-        {error && <p className="alert" role="alert">{error}</p>}
+        {error && <p className="alert" role="alert">{t(error)}</p>}
         <div className="inline">
-          <button className="primary" type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu nguồn"}</button>
-          <button type="button" disabled={saving} onClick={() => setEditing(false)}>Hủy</button>
+          <button className="primary" type="submit" disabled={saving}>{saving ? t("Đang lưu…") : t("Lưu nguồn")}</button>
+          <button type="button" disabled={saving} onClick={() => setEditing(false)}>{t("Hủy")}</button>
         </div>
       </form>}
     </details>

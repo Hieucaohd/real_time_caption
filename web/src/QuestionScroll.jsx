@@ -1,12 +1,10 @@
+import { useLocale } from "./locale";
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./question-scroll.css";
 
-function questionText(text) {
-  return text?.trim() || "Câu hỏi không có nội dung văn bản";
-}
-
 export default function QuestionScroll({ questions, scrollRef, onJump, children }) {
+  const { t } = useLocale();
   const [preview, setPreview] = useState(null);
   const tooltip = useRef(null);
   const tooltipId = useId();
@@ -40,14 +38,14 @@ export default function QuestionScroll({ questions, scrollRef, onJump, children 
 
   return <div className="question-scroll">
     <div className="chat-scroll scroll" ref={scrollRef}>{children}</div>
-    {!!questions.length && <div className="question-rail" role="group" aria-label="Đi tới câu hỏi"
+    {!!questions.length && <div className="question-rail" role="group" aria-label={t("Đi tới câu hỏi")}
       onScroll={() => setPreview(null)}>
       <div className="question-rail-track">
         {questions.map(({ id, text }, index) => {
-          const label = questionText(text);
+          const label = text?.trim() || t("Câu hỏi không có nội dung văn bản");
           const show = event => setPreview({ id, text: label, element: event.currentTarget });
           return <button key={id} type="button" className="question-marker"
-            aria-label={`Câu hỏi ${index + 1}: ${label}`} aria-describedby={preview?.id === id ? tooltipId : undefined}
+            aria-label={t("Câu hỏi {value1}: {label}", { value1: index + 1, label: label })} aria-describedby={preview?.id === id ? tooltipId : undefined}
             onMouseEnter={show} onMouseLeave={() => setPreview(null)} onFocus={show} onBlur={() => setPreview(null)}
             onKeyDown={event => { if (event.key === "Escape") setPreview(null); }} onClick={() => jump(id)} />;
         })}

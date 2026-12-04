@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Copy, GitBranch, MessageSquare, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
@@ -13,10 +14,12 @@ import { apiProviderInfo } from "./llmProviders";
 import Md from "./MarkdownResponse";
 import "./realtime-chat.css";
 
-const stamp = value => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const stamp = (value, language) => new Date(value).toLocaleTimeString(language === "en" ? "en-GB" : "vi-VN",
+  { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
 
 export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, chatgptEnabled = true, providerSettingsReady = true, llmProvider, readingFocus = false, openSettings, onBranch, advancedSettings, settingsSlot }) {
+  const { language, t } = useLocale();
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -127,24 +130,24 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       setFiles([]); setNotice("");
     });
   }
-  if (!config) return <div className="rt-loading">{error || "Đang tải Chat realtime…"}</div>;
+  if (!config) return <div className="rt-loading">{error || t("Đang tải Chat realtime…")}</div>;
   const followChatOption = <label className="toggle">
-    <input type="checkbox" aria-label="Tự cuộn Chat" checked={followChat} onChange={e => setFollowChat(e.target.checked)} />
-    {popup ? "Tự cuộn" : "Tự cuộn Chat"}
+    <input type="checkbox" aria-label={t("Tự cuộn Chat")} checked={followChat} onChange={e => setFollowChat(e.target.checked)} />
+    {popup ? t("Tự cuộn") : t("Tự cuộn Chat")}
   </label>;
   const followSummaryOption = <label className="toggle">
-    <input type="checkbox" aria-label="Tự cuộn Tóm tắt" checked={followSummary} onChange={e => setFollowSummary(e.target.checked)} />
-    {popup ? "Tự cuộn" : "Tự cuộn Tóm tắt"}
+    <input type="checkbox" aria-label={t("Tự cuộn Tóm tắt")} checked={followSummary} onChange={e => setFollowSummary(e.target.checked)} />
+    {popup ? t("Tự cuộn") : t("Tự cuộn Tóm tắt")}
   </label>;
   return <div className="realtime-chat">
     <div className="rt-toolbar">
-      <strong><MessageSquare size={17} /> Chat realtime</strong>
-      <span className="muted">{state.running ? `Đang theo dõi · ${config.interval} giây/lượt` : "Đã dừng"}</span>
+      <strong><MessageSquare size={17} />{" "}{t("Chat realtime")}</strong>
+      <span className="muted">{state.running ? t("Đang theo dõi · {interval} giây/lượt", { interval: config.interval }) : t("Đã dừng")}</span>
       {state.events.length === 200 && moreHistory && <button disabled={busy} onClick={() => action(async () => {
         const result = await api(base + '/history?before=' + events[0].id);
         setOlder([...result, ...events]); setMoreHistory(result.length === 200);
-      })}>Tải lịch sử trước</button>}
-      {!popup && <button disabled={busy || !chatgptAllowed} onClick={() => action(() => post(`/conversations/${cid}/realtime-popup`))}><PanelTop size={16} /> Popup Chat realtime</button>}
+      })}>{t("Tải lịch sử trước")}</button>}
+      {!popup && <button disabled={busy || !chatgptAllowed} onClick={() => action(() => post(`/conversations/${cid}/realtime-popup`))}><PanelTop size={16} />{" "}{t("Popup Chat realtime")}</button>}
       <button className={active ? "danger" : "primary"} disabled={busy || (!chatgptAllowed && !active)} onClick={() => action(async () => {
         if (active) await post(base + "/stop");
         else {
@@ -152,10 +155,10 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
           const current = popup ? (await api(base)).config : config;
           const result = await post(base + "/start", current); setConfig(result.config); setState(result);
         }
-      })}>{active ? <Square size={16} /> : <Play size={16} />}{active ? "Stop" : "Start"}</button>
+      })}>{active ? <Square size={16} /> : <Play size={16} />}{active ? t("Stop") : t("Start")}</button>
     </div>
     {providerSettingsReady && !chatgptAllowed && (apiProvider
-      ? <p className="alert">Lưu {apiProvider.credentials} trong Settings để dùng Chat realtime.</p>
+      ? <p className="alert">{t("Lưu")}{" "}{apiProvider.credentials}{" "}{t("trong Settings để dùng Chat realtime.")}</p>
       : <SignedOutNotice openSettings={openSettings} />)}
     {settingsSlot && createPortal(<div className="rt-settings">
       <ChatOptions value={config} onChange={patch => setConfig(old => ({ ...old, ...patch }))}
@@ -163,59 +166,59 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         attachmentsAllowed={attachmentsAllowed}
         prompts={prompts} managedContext
         editPrompt={() => setEditingPrompt(true)} scope="realtime" disabled={settingsLocked}>
-        <label className="field"><span>Chu kỳ cập nhật (giây)</span><input aria-label="Chu kỳ Chat realtime" type="number" min="5" max="3600"
+        <label className="field"><span>{t("Chu kỳ cập nhật (giây)")}</span><input aria-label={t("Chu kỳ Chat realtime")} type="number" min="5" max="3600"
           value={config.interval} onChange={e => setConfig(old => ({ ...old, interval: Number(e.target.value) }))} /></label>
       </ChatOptions>
       <RealtimePrompts config={config} onChange={patch => setConfig(old => ({ ...old, ...patch }))}
         api={api} post={post} disabled={settingsLocked} />
       <p className="muted rt-help">{apiProvider
-        ? `${apiProvider.label} nhận bản ghi và câu hỏi dưới dạng văn bản. Tóm tắt tiếp tục cập nhật trong khi bạn hỏi đáp.`
-        : "Power Gợi ý áp dụng cho lượt lấy gợi ý. Power Hỏi đáp áp dụng khi bấm một gợi ý hoặc gửi câu hỏi. Tóm tắt chạy trên tab riêng và tiếp tục cập nhật khi bạn hỏi đáp."} Bấm Stop và chờ dừng xong để chỉnh cài đặt.</p>
-      <fieldset className="options" aria-label="Cuộn tự động">
+        ? t("{label} nhận bản ghi và câu hỏi dưới dạng văn bản. Tóm tắt tiếp tục cập nhật trong khi bạn hỏi đáp.", { label: apiProvider.label })
+        : t("Power Gợi ý áp dụng cho lượt lấy gợi ý. Power Hỏi đáp áp dụng khi bấm một gợi ý hoặc gửi câu hỏi. Tóm tắt chạy trên tab riêng và tiếp tục cập nhật khi bạn hỏi đáp.")}{" "}{t("Bấm Stop và chờ dừng xong để chỉnh cài đặt.")}</p>
+      <fieldset className="options" aria-label={t("Cuộn tự động")}>
         {followChatOption}
         {followSummaryOption}
-        <button type="button" disabled={settingsLocked} onClick={() => action(save)}><Save size={16} /> Lưu cài đặt</button>
+        <button type="button" disabled={settingsLocked} onClick={() => action(save)}><Save size={16} />{" "}{t("Lưu cài đặt")}</button>
       </fieldset>
       {advancedSettings?.(active || busy || !!state.settings_locked)}
     </div>, settingsSlot)}
-    {error && <div className="rt-error" role="alert">{error}<button onClick={() => setError("")}>Đóng</button></div>}
+    {error && <div className="rt-error" role="alert">{t(error)}<button onClick={() => setError("")}>{t("Đóng")}</button></div>}
     {Object.entries(lanes).filter(([, lane]) => lane.status === "error" && lane.error_code === "chatgpt_verification_required").map(([key, lane]) => (
       <div className="rt-error" role="alert" key={key}>
-        <div><strong>Cần xác minh ChatGPT — {key === "actions" ? "Gợi ý / hỏi đáp" : "Tóm tắt"}</strong>
-          <p>{lane.detail}</p>
-          <p>Tab: {(key === "actions" ? config.selected_tab_title : config.summary_tab_title) || "ChatGPT"}. Sau khi xác minh, bấm Stop rồi Start để tiếp tục theo dõi.</p>
+        <div><strong>{t("Cần xác minh ChatGPT —")}{" "}{key === "actions" ? t("Gợi ý / hỏi đáp") : t("Tóm tắt")}</strong>
+          <p>{t(lane.detail)}</p>
+          <p>{t("Tab:")}{" "}{(key === "actions" ? config.selected_tab_title : config.summary_tab_title) || "ChatGPT"}{t(". Sau khi xác minh, bấm Stop rồi Start để tiếp tục theo dõi.")}</p>
         </div>
       </div>
     ))}
-    {notice && <p className="rt-notice" role="status">{notice}</p>}
+    {notice && <p className="rt-notice" role="status">{t(notice)}</p>}
     <div className="rt-columns">
-      <section className="rt-chat-column" aria-label="Hỏi đáp realtime">
+      <section className="rt-chat-column" aria-label={t("Hỏi đáp realtime")}>
         <div className="rt-suggestions">
           <div className="rt-lane-status">
-            <strong>Gợi ý hành động</strong><small>{lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện"}</small>
+            <strong>{t("Gợi ý hành động")}</strong><small>{t(lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện")}</small>
             {popup && followChatOption}
           </div>
           <div className="rt-action-buttons">{state.actions.map(item => <button key={item.id} title={item.prompt} disabled={!chatgptAllowed || actionsTabFull || busy || uploading} onClick={() => send(item.id)}>{item.label}</button>)}</div>
           {state.actions.length > 0 && answerSource(lastSuggestion)}
-          {!state.actions.length && <small className="muted">Gợi ý sẽ xuất hiện khi {providerLabel} nhận transcript mới.</small>}
+          {!state.actions.length && <small className="muted">{t("Gợi ý sẽ xuất hiện khi")}{" "}{providerLabel}{" "}{t("nhận transcript mới.")}</small>}
         </div>
         <QuestionScroll scrollRef={chatScroll} questions={chat.map(event => ({ id: event.id, text: event.question }))}
           onJump={() => setFollowChat(false)}>
-          {!chat.length && <p className="muted rt-empty">Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.</p>}
+          {!chat.length && <p className="muted rt-empty">{t("Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.")}</p>}
           {chat.map(event => <React.Fragment key={event.id}>
-            <article className="message user" data-question-id={event.id}><div className="message-meta">Bạn · {stamp(event.created_at)}</div><p className="user-text">{event.question}</p>
+            <article className="message user" data-question-id={event.id}><div className="message-meta">{t("Bạn ·")}{" "}{stamp(event.created_at, language)}</div><p className="user-text">{event.question}</p>
               <AttachmentList cid={cid} files={attachments(event.files)} /></article>
             <article className="message bot"><div className="message-meta">{apiProviderInfo(event.response_source?.llm?.provider)?.label ??
               (["queued", "working"].includes(event.status) ? providerLabel : "ChatGPT")}</div>
-              {event.answer ? <Md text={event.markdown ?? event.answer} /> : <p className="muted">{event.detail || (event.status === "queued" ? "Đã xếp hàng…" : `Đang chờ ${providerLabel}…`)}</p>}
+              {event.answer ? <Md text={event.markdown ?? event.answer} /> : <p className="muted">{t(event.detail) || (event.status === "queued" ? t("Đã xếp hàng…") : t("Đang chờ {providerLabel}…", { providerLabel }))}</p>}
               {answerSource(event)}
               {event.status === "done" && <div className="answer-actions">
                 {onBranch && event.answer.trim() && <button disabled={busy} onClick={() => action(() => onBranch(event.id))}>
-                  <GitBranch size={16} /> Nghiên cứu theo nhánh
+                  <GitBranch size={16} />{" "}{t("Nghiên cứu theo nhánh")}
                 </button>}
-                <button onClick={() => navigator.clipboard.writeText(event.answer).catch(e => setError(e.message))}><Copy size={14} /> Copy</button>
+                <button onClick={() => navigator.clipboard.writeText(event.answer).catch(e => setError(e.message))}><Copy size={14} />{" "}{t("Copy")}</button>
               </div>}
-              {["error", "cancelled", "interrupted"].includes(event.status) && <button onClick={() => { setMessage(event.question); setFiles(attachments(event.files)); input.current?.focus(); }}>Dùng lại câu hỏi</button>}
+              {["error", "cancelled", "interrupted"].includes(event.status) && <button onClick={() => { setMessage(event.question); setFiles(attachments(event.files)); input.current?.focus(); }}>{t("Dùng lại câu hỏi")}</button>}
             </article>
           </React.Fragment>)}
           {chatPartial && <article className="message bot preview"><pre>{chatPartial}</pre></article>}
@@ -223,28 +226,28 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         <ReadingComposer readingFocus={readingFocus} inputRef={input}>
           {attachmentsAllowed ? <AttachmentList cid={cid} files={files} disabled={busy || uploading}
             onRemove={file => setFiles(old => old.filter(item => item.path !== file.path))} /> :
-            apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
-          <textarea ref={input} rows={1} aria-label="Câu hỏi Chat realtime" placeholder="Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng"
+            apiProvider ? <small className="muted">{apiProvider.label}{" "}{t("chỉ nhận văn bản.")}</small> : chatgptAllowed && <FreeAttachmentNotice />}
+          <textarea ref={input} rows={1} aria-label={t("Câu hỏi Chat realtime")} placeholder={t("Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng")}
             disabled={!chatgptAllowed}
             value={message} onChange={e => setMessage(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
             onPaste={e => { if (!attachmentsAllowed) return; const images = [...e.clipboardData.files].filter(file => file.type.startsWith("image/")); if (images.length) { e.preventDefault(); upload(images); } }} />
           <input type="file" multiple hidden ref={fileInput} disabled={!attachmentsAllowed} onChange={e => { upload([...e.target.files]); e.target.value = ""; }} />
           <div className="composer-actions"><div className="inline">
-            <button disabled={uploading || !attachmentsAllowed} onClick={() => fileInput.current?.click()}><Paperclip size={16} /> Attach files</button>
-            <button disabled={uploading || !attachmentsAllowed} onClick={screenshot}><Camera size={16} /> Screenshot</button>
-            <button title="Lên đầu" onClick={() => chatScroll.current?.scrollTo({ top: 0 })}><ArrowUp size={16} /></button>
-            <button title="Xuống cuối" onClick={() => chatScroll.current?.scrollTo({ top: chatScroll.current.scrollHeight })}><ArrowDown size={16} /></button>
-          </div><button className="primary" disabled={!chatgptAllowed || actionsTabFull || busy || uploading || !message.trim()} onClick={() => send()}><Send size={16} /> Send</button></div>
+            <button disabled={uploading || !attachmentsAllowed} onClick={() => fileInput.current?.click()}><Paperclip size={16} />{" "}{t("Attach files")}</button>
+            <button disabled={uploading || !attachmentsAllowed} onClick={screenshot}><Camera size={16} />{" "}{t("Screenshot")}</button>
+            <button title={t("Lên đầu")} onClick={() => chatScroll.current?.scrollTo({ top: 0 })}><ArrowUp size={16} /></button>
+            <button title={t("Xuống cuối")} onClick={() => chatScroll.current?.scrollTo({ top: chatScroll.current.scrollHeight })}><ArrowDown size={16} /></button>
+          </div><button className="primary" disabled={!chatgptAllowed || actionsTabFull || busy || uploading || !message.trim()} onClick={() => send()}><Send size={16} />{" "}{t("Send")}</button></div>
         </ReadingComposer>
       </section>
-      <section className="rt-summary-column" aria-label="Tóm tắt realtime">
+      <section className="rt-summary-column" aria-label={t("Tóm tắt realtime")}>
         <div className="rt-lane-status">
-          <strong>Tóm tắt cuộc trò chuyện</strong><small>{lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật"}</small>
+          <strong>{t("Tóm tắt cuộc trò chuyện")}</strong><small>{t(lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật")}</small>
           {popup && followSummaryOption}
         </div>
         <div className="rt-summaries scroll" ref={summaryScroll}>
-          {!summaries.length && <p className="muted rt-empty">Mỗi lượt thêm một bản tóm tắt phần mới. Nội dung được lưu vào cuộc hội thoại.</p>}
-          {summaries.map(event => <article className="rt-summary" key={event.id}><time>{stamp(event.created_at)}</time><Md text={event.markdown ?? event.answer} />{answerSource(event)}</article>)}
+          {!summaries.length && <p className="muted rt-empty">{t("Mỗi lượt thêm một bản tóm tắt phần mới. Nội dung được lưu vào cuộc hội thoại.")}</p>}
+          {summaries.map(event => <article className="rt-summary" key={event.id}><time>{stamp(event.created_at, language)}</time><Md text={event.markdown ?? event.answer} />{answerSource(event)}</article>)}
           {summaryPartial && <article className="rt-summary preview"><pre className="partial">{summaryPartial}</pre></article>}
         </div>
       </section>

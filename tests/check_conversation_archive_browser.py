@@ -28,9 +28,9 @@ def main():
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[]))
             page.goto(f'http://127.0.0.1:{port}')
-            expect(page.get_by_role('button', name='Export hội thoại', exact=True)).to_be_enabled()
+            expect(page.get_by_role('button', name='Xuất cuộc hội thoại', exact=True)).to_be_enabled()
             with page.expect_download() as download:
-                page.get_by_role('button', name='Export hội thoại', exact=True).click()
+                page.get_by_role('button', name='Xuất cuộc hội thoại', exact=True).click()
             package = fixture.root / download.value.suggested_filename
             download.value.save_as(package)
             assert package.name.endswith('.rtc-conversation.zip')
@@ -39,7 +39,7 @@ def main():
                 assert 'files/attachments/ảnh.png' in archive.namelist()
             # Exercise the actual Import button and native file-picker hook.
             with page.expect_file_chooser() as chooser:
-                page.get_by_role('button', name='Import hội thoại', exact=True).click()
+                page.get_by_role('button', name='Nhập cuộc hội thoại', exact=True).click()
             chooser.value.set_files(str(package))
             expect(page.locator('.conversation-list .conversation')).to_have_count(2)
             expect(page.get_by_text('Đã import bản sao hội thoại: Shared lesson', exact=True)).to_be_visible()
@@ -53,13 +53,13 @@ def main():
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
             expect(page.locator('.research-answer')).to_contain_text('Alpha concept')
             page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
-            page.get_by_label('Hiện node đã ẩn (2)', exact=True).check()
-            page.get_by_label('Tìm node', exact=True).fill('Deeper')
+            page.get_by_label('Hiện nút đã ẩn (2)', exact=True).check()
+            page.get_by_label('Tìm nút', exact=True).fill('Deeper')
             page.locator('.research-search-results button').first.click()
             expect(page.locator('.research-detail')).to_contain_text('Đã nhập từ thiết bị khác')
             assert not fixture.service.research.active
             # Invalid uploads keep the current selection and existing data intact.
-            page.get_by_label('Chọn file hội thoại để import', exact=True).set_input_files({
+            page.get_by_label('Chọn tệp cuộc hội thoại để nhập', exact=True).set_input_files({
                 'name':'broken.zip', 'mimeType':'application/zip', 'buffer':b'broken'})
             expect(page.get_by_text('Không import được gói hội thoại:', exact=False)).to_be_visible()
             expect(page.locator('.conversation-list .conversation')).to_have_count(2)
@@ -113,8 +113,8 @@ def main():
             page.wait_for_function("getComputedStyle(document.querySelector('.conversation-transfer button')).backgroundColor === 'rgb(34, 42, 37)'")
             page.screenshot(path='cache/conversation-transfer.png')
             page.set_viewport_size({'width':390, 'height':844})
-            expect(page.get_by_role('button', name='Export hội thoại', exact=True)).to_be_in_viewport()
-            expect(page.get_by_role('button', name='Import hội thoại', exact=True)).to_be_in_viewport()
+            expect(page.get_by_role('button', name='Xuất cuộc hội thoại', exact=True)).to_be_in_viewport()
+            expect(page.get_by_role('button', name='Nhập cuộc hội thoại', exact=True)).to_be_in_viewport()
             page.get_by_role('button', name='Thu gọn thanh hội thoại', exact=True).click()
             page.get_by_role('button', name='Mở danh sách hội thoại', exact=True).click()
             active_card = page.locator('.conversation-list .conversation.selected')

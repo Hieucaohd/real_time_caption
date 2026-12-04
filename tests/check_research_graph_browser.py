@@ -188,7 +188,7 @@ def main():
 
             # Renaming uses the app dialog and updates only the tree title.
             rename = page.get_by_role('button', name='Đổi tên', exact=True)
-            naming = page.get_by_role('dialog', name='Đổi tên node', exact=True)
+            naming = page.get_by_role('dialog', name='Đổi tên nút', exact=True)
             title = naming.get_by_role('textbox', name='Tên hiển thị trên cây', exact=True)
             rename.click()
             expect(title).to_have_value('Explore calculus')

@@ -86,7 +86,7 @@ def main():
                 assert all(color != (240, 0, 205) for _, color in image.convert('RGB').getcolors(image.width * image.height))
             assert reader.evaluate('el => el.scrollTop') == scroll
             expect(dialog.locator('.attachment-preview img')).to_be_visible()
-            expect(dialog.get_by_label('Auto screenshot', exact=True)).not_to_be_checked()
+            expect(dialog.get_by_label('Tự chụp màn hình', exact=True)).not_to_be_checked()
             expect(dialog.get_by_role('textbox', name='Câu hỏi nhánh')).to_have_value('Explanation')
             with page.expect_response('**/children') as queued:
                 dialog.get_by_role('button', name='Xếp hàng 1 nhánh', exact=True).click()

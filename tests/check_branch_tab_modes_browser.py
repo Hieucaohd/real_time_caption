@@ -60,8 +60,8 @@ def main():
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')
             new = dialog.get_by_label('Tạo cuộc hội thoại ChatGPT mới', exact=True)
-            branch = dialog.get_by_label('Tạo nhánh từ cuộc hội thoại của node cha', exact=True)
-            tabs = dialog.get_by_label('research ChatGPT tab', exact=True)
+            branch = dialog.get_by_label('Tạo nhánh từ cuộc hội thoại của nút cha', exact=True)
+            tabs = dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT', exact=True)
             question = dialog.get_by_label('Câu hỏi nhánh', exact=True)
             save = dialog.get_by_role('button', name='Lưu cài đặt', exact=True)
             close = dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True)
@@ -108,14 +108,14 @@ def main():
             expect(tabs).to_have_value('branch-5')
             assert caller_ids[-1] == page.locator('html').get_attribute('data-rtc-tab-id')
             question.fill('Queued into the prepared branch')
-            dialog.get_by_label('research Power', exact=True).select_option('2')
+            dialog.get_by_label('Nghiên cứu theo nhánh · Mức suy luận', exact=True).select_option('2')
             with page.expect_response('**/research/*/children') as queued:
                 send.click()
             # A queue validation error must not create another external tab on retry.
             assert queued.value.status == 400, queued.value.text()
             expect(dialog.get_by_role('alert')).to_contain_text('chưa có transcript')
             expect(tabs).to_have_value('branch-5')
-            dialog.get_by_label('Đính kèm transcript', exact=True).uncheck()
+            dialog.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
             with page.expect_response('**/research/*/children') as queued:
                 send.click()
             assert queued.value.status == 200, queued.value.text()
@@ -129,9 +129,9 @@ def main():
             assert calls == ['new', 'new', 'branch', 'branch', 'branch'], calls
             # A saved branch mode cannot accidentally send from a source-less parent.
             store.update(fixture.cid, child['id'], status='done', answer='Child without source')
-            page.get_by_label('Tìm node', exact=True).fill('Queued into')
+            page.get_by_label('Tìm nút', exact=True).fill('Queued into')
             page.locator('.research-search-results button').first.click()
-            page.get_by_label('Tìm node', exact=True).fill('')
+            page.get_by_label('Tìm nút', exact=True).fill('')
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             expect(branch).to_be_checked()
             expect(dialog.get_by_role('alert')).to_contain_text('Node cha chưa có link')

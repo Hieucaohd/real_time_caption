@@ -69,6 +69,7 @@ $$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
 
 def main():
     fixture = WebApiTests(); fixture.setUp()
+    fixture.service.store.save_web_theme('light')
     fixture.service.busy = True
     fixture.service.store.add_message(fixture.cid, 'user', 'You', 'Giải thích khái niệm')
     mid = fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', ANSWER,
@@ -135,9 +136,9 @@ def main():
             assert not page.evaluate('window.__unsafe || false')
             assert not md.locator('a[href^="javascript:"]').count()
             code = md.locator('.response-code-block').first
-            code.get_by_role('button', name='Copy code', exact=True).click()
+            code.get_by_role('button', name='Sao chép mã', exact=True).click()
             expected = 'def square(x):\n    # Keep the original source when copying.\n    return x ** 2\n'
-            expect(code).to_contain_text('Copied!')
+            expect(code).to_contain_text('Đã sao chép!')
             copied = page.evaluate('window.__copiedCode')
             assert copied == expected, repr(copied)
             metrics = md.evaluate('el => {const s=getComputedStyle(el);return [s.fontSize,s.lineHeight,s.color,s.maxWidth]}')
@@ -189,9 +190,9 @@ def main():
             assert fixture.service.research.store.get(fixture.cid, root['id'])['reading_mark'] == saved_mark
             branch_from_heading()
             mark_dialog.get_by_role('button', name='Mở tab ChatGPT mới', exact=True).click()
-            expect(mark_dialog.get_by_label('research ChatGPT tab')).to_have_value('fresh-empty-tab')
-            mark_dialog.get_by_label('Auto screenshot', exact=True).uncheck()
-            mark_dialog.get_by_label('Đính kèm transcript', exact=True).uncheck()
+            expect(mark_dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT')).to_have_value('fresh-empty-tab')
+            mark_dialog.get_by_label('Tự chụp màn hình', exact=True).uncheck()
+            mark_dialog.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
             mark_dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Explain selected heading')
             mark_dialog.get_by_role('button', name='Xếp hàng 1 nhánh', exact=True).click()
             expect(mark_dialog).to_have_count(0)
@@ -215,9 +216,9 @@ def main():
             page.get_by_role('menuitem', name='Tạo nhánh từ đoạn đã chọn', exact=True).click()
             expect(mark_dialog.get_by_label('Câu hỏi nhánh', exact=True)).to_have_value(selected_math['excerpt'])
             mark_dialog.get_by_role('button', name='Mở tab ChatGPT mới', exact=True).click()
-            expect(mark_dialog.get_by_label('research ChatGPT tab')).to_have_value('fresh-empty-tab')
-            mark_dialog.get_by_label('Auto screenshot', exact=True).uncheck()
-            mark_dialog.get_by_label('Đính kèm transcript', exact=True).uncheck()
+            expect(mark_dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT')).to_have_value('fresh-empty-tab')
+            mark_dialog.get_by_label('Tự chụp màn hình', exact=True).uncheck()
+            mark_dialog.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
             mark_dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Prove selected math theorem')
             mark_dialog.locator('input[type=file]').set_input_files({'name':'proof-note.txt', 'mimeType':'text/plain', 'buffer':b'Proof context'})
             expect(mark_dialog.locator('.composer-files')).to_contain_text('proof-note.txt')
@@ -242,7 +243,7 @@ def main():
             child = fixture.service.research.children(fixture.cid, root['id'],
                 {'questions': ['Child mark test'], 'config': {'selected_tab': 'fake-tab'}})[0]
             fixture.service.research.store.update(fixture.cid, child['id'], status='done', answer='A different answer')
-            page.get_by_label('Tìm node', exact=True).fill('Child mark test')
+            page.get_by_label('Tìm nút', exact=True).fill('Child mark test')
             page.locator('.research-search-results button').first.click()
             expect(branch).to_have_text('A different answer')
             assert not page.evaluate("CSS.highlights.has('rtc-reading-mark')")
@@ -261,7 +262,7 @@ def main():
             expect(missing_source_dialog).to_contain_text('Hãy bổ sung link và số thứ tự câu trả lời')
             missing_source_dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Keep draft while opening tab')
             missing_source_dialog.get_by_role('button', name='Mở tab ChatGPT mới', exact=True).click()
-            expect(missing_source_dialog.get_by_label('research ChatGPT tab')).to_have_value('fresh-empty-tab')
+            expect(missing_source_dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT')).to_have_value('fresh-empty-tab')
             expect(missing_source_dialog.get_by_label('Tạo cuộc hội thoại ChatGPT mới', exact=True)).not_to_be_checked()
             expect(missing_source_dialog.get_by_label('Câu hỏi nhánh', exact=True)).to_have_value('Keep draft while opening tab')
             assert tab_events[-2:] == ['new-tab', 'scan']
@@ -295,7 +296,7 @@ def main():
             branch.locator('.response-code-block code').first.evaluate('el=>{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r)}')
             page.get_by_role('button', name='Đánh dấu', exact=True).click()
             page.wait_for_function("[...CSS.highlights.get('rtc-reading-mark')][0].toString().includes('def square')")
-            page.get_by_label('Tìm node', exact=True).fill('Child mark test')
+            page.get_by_label('Tìm nút', exact=True).fill('Child mark test')
             page.locator('.research-search-results button').first.click()
             expect(branch).to_have_text('A different answer')
             page.locator('.research-breadcrumb').get_by_role('button', name='Gốc', exact=True).click()
@@ -327,9 +328,9 @@ def main():
             assert branch.evaluate('el=>el.scrollWidth <= el.clientWidth + 1')
             # Theme setting is global, durable in SQLite, and covers controls and responses.
             page.set_viewport_size({'width':1440,'height':1000})
-            page.get_by_role('button', name='Settings', exact=True).click()
+            page.get_by_role('button', name='Cài đặt', exact=True).click()
             page.get_by_label('Chế độ hiển thị', exact=True).select_option('dark')
-            page.get_by_role('button', name='Save settings', exact=True).click()
+            page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
             assert fixture.service.store.web_theme() == 'dark'
             assert branch.evaluate('el=>getComputedStyle(el).color') == 'rgb(236, 236, 236)'
@@ -356,18 +357,18 @@ def main():
             dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Keep this draft question')
             dialog.get_by_role('button', name='Tạo nhánh ChatGPT', exact=True).click()
             expect(dialog.get_by_role('alert')).to_contain_text('Branch unavailable')
-            expect(dialog.get_by_label('research ChatGPT tab')).to_have_value('')
+            expect(dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT')).to_have_value('')
             expect(dialog.get_by_role('button', name='Xếp hàng 1 nhánh', exact=True)).to_be_disabled()
             dialog.get_by_role('button', name='Tạo nhánh ChatGPT', exact=True).click()
-            expect(dialog.get_by_label('research ChatGPT tab')).to_have_value('fresh-branch-tab')
+            expect(dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT')).to_have_value('fresh-branch-tab')
             assert tab_events[-2:] == ['branch', 'scan']
             expect(dialog.get_by_label('Tạo cuộc hội thoại ChatGPT mới', exact=True)).not_to_be_checked()
             expect(dialog.get_by_label('Câu hỏi nhánh', exact=True)).to_have_value('Keep this draft question')
             expect(dialog).to_contain_text('Đã mở nhánh ChatGPT trong tab mới')
             assert len(branch_requests) == 2 and all(root['id'] in url for url in branch_requests)
             assert fixture.service.research.store.get(fixture.cid, root['id'])['response_position'] == 5
-            dialog.get_by_label('Auto screenshot', exact=True).uncheck()
-            dialog.get_by_label('Đính kèm transcript', exact=True).uncheck()
+            dialog.get_by_label('Tự chụp màn hình', exact=True).uncheck()
+            dialog.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
             with page.expect_response('**/research/*/children') as queued_response:
                 dialog.get_by_role('button', name='Xếp hàng 1 nhánh', exact=True).click()
             assert queued_response.value.status == 200, queued_response.value.text()
@@ -385,14 +386,14 @@ def main():
             page.screenshot(path='cache/theme-dark-chat.png')
             page.reload()
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
-            page.get_by_role('button', name='Settings', exact=True).click()
+            page.get_by_role('button', name='Cài đặt', exact=True).click()
             expect(page.get_by_label('Chế độ hiển thị', exact=True)).to_have_value('dark')
             page.get_by_label('Chế độ hiển thị', exact=True).select_option('light')
-            page.get_by_role('button', name='Close settings', exact=True).click()
+            page.get_by_role('button', name='Đóng cài đặt', exact=True).click()
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
-            page.get_by_role('button', name='Settings', exact=True).click()
+            page.get_by_role('button', name='Cài đặt', exact=True).click()
             page.get_by_label('Chế độ hiển thị', exact=True).select_option('light')
-            page.get_by_role('button', name='Save settings', exact=True).click()
+            page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(page.locator('html')).to_have_attribute('data-theme', 'light')
             page.locator('nav button').nth(1).click()
             assert md.evaluate('el=>getComputedStyle(el).color') == 'rgb(13, 13, 13)'

@@ -1,3 +1,4 @@
+import { LocaleProvider, useLocale } from "./locale";
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Md from "./MarkdownResponse";
@@ -160,9 +161,9 @@ function Empty({ icon: Icon = FileText, title, text }) {
     </div>
   );
 }
-const stamp = (text) =>
+const stamp = (text, language) =>
   text
-    ? new Date(text).toLocaleString("vi-VN", {
+    ? new Date(text).toLocaleString(language === "en" ? "en-GB" : "vi-VN", {
         day: "2-digit",
         month: "2-digit",
         hour: "2-digit",
@@ -175,9 +176,17 @@ const vocabularyWords = (value) => Array.isArray(value)
   : [];
 
 function App() {
+  const { language, setLanguage, t } = useLocale();
+  const dateLabel = (value) => stamp(value, language);
   const [boot, setBoot] = useState(null),
     [detail, setDetail] = useState(null);
   const settings = boot?.settings || {};
+  useEffect(() => {
+    if (settings.web_language) setLanguage(settings.web_language);
+  }, [settings.web_language, setLanguage]);
+  useEffect(() => {
+    document.title = t("Real-time Caption");
+  }, [t]);
   const globalProvider = apiProviderInfo(settings.llm_provider);
   const chatgptAllowed = settings.chatgpt_login_status === "signed_in";
   const globalTarget = {
@@ -270,9 +279,11 @@ function App() {
   }, [message, tab, readingFocus, sidebarDocked]);
   const jobSeen = useRef(new Set());
   const [dismissedCaptureError, setDismissedCaptureError] = useState("");
-  const captureError = boot?.capture?.error || (boot?.translation_error ? `Dịch: ${boot.translation_error} Transcript vẫn được thu bình thường khi đang ghi.` : "");
+  const captureError = boot?.capture?.error || boot?.translation_error || "";
   useEffect(() => { setDismissedCaptureError(""); }, [captureError, boot?.capture?.conversation_id]);
-  const visibleError = error || (captureError !== dismissedCaptureError ? captureError : "");
+  const visibleError = error ? t(error) : captureError === dismissedCaptureError ? ""
+    : boot?.capture?.error ? t(captureError)
+      : captureError && t("Dịch: {error} Transcript vẫn được thu bình thường khi đang ghi.", { error: t(captureError) });
   const active = boot?.capture?.active;
   const needsChatGPTProfile = !settings.chatgpt_plan || !settings.chatgpt_login_status;
   const needsLLMSetup = globalProvider
@@ -535,7 +546,7 @@ function App() {
     finally { setSavingGoogleModel(false); }
   }
   function create() {
-    setConversationDialog({ title: "New conversation" });
+    setConversationDialog({ title: t("New conversation") });
   }
   function pinSidebar(pinned) {
     if (readingFocus) setReadingSidebarPinned(pinned);
@@ -593,7 +604,7 @@ function App() {
       const item = await post("/conversations/import", body);
       choose(item.id); setQuery(""); setTab("transcript");
       await refresh();
-      setNotice("Đã import bản sao hội thoại: " + item.title);
+      setNotice(t("Đã import bản sao hội thoại: {title}", { title: item.title }));
     } catch (e) { setError(e.message); }
     finally { transferRef.current = false; setTransferring(""); }
   }
@@ -617,8 +628,8 @@ function App() {
   async function prepareChatTab() {
     const revision = ++chatPreparation.current;
     const { selected_tab: previous, selected_tab_title: previousTitle } = chatConfigRef.current;
-    const oldTab = previousTitle ? `Tab ChatGPT “${previousTitle}”` : "Tab ChatGPT đã chọn";
-    const missing = previous ? `${oldTab} không còn mở. ` : "";
+    const oldTab = previousTitle ? t("Tab ChatGPT “{title}”", { title: previousTitle }) : t("Tab ChatGPT đã chọn");
+    const missing = previous ? t("{tab} không còn mở. ", { tab: oldTab }) : "";
     let openingTab = false;
     setPreparingChatTab(true);
     setChatTabWarning("");
@@ -626,20 +637,20 @@ function App() {
       const tabs = await scanTabs({ ensure: true, beforeOpen: () => {
         if (revision !== chatPreparation.current) return false;
         openingTab = true;
-        setChatTabWarning(`${missing}Không tìm thấy tab ChatGPT nào. Đang mở tab mới…`);
+        setChatTabWarning(missing + t("Không tìm thấy tab ChatGPT nào. Đang mở tab mới…"));
         return true;
       } });
       if (revision !== chatPreparation.current) return;
       if (!Array.isArray(tabs)) {
-        if (openingTab) setChatTabWarning(`${missing}Không mở được tab ChatGPT mới.`);
+        if (openingTab) setChatTabWarning(missing + t("Không mở được tab ChatGPT mới."));
         return;
       }
       const chosen = tabs.find((t) => t.key === previous) || tabs[0];
       setChatDraft((old) => ({ ...(old || chatConfigRef.current),
         selected_tab: chosen.key, selected_tab_title: chosen.title }));
-      if (openingTab) setChatTabWarning(`${missing}Đã mở và chọn tab ChatGPT mới “${chosen.title}”.`);
+      if (openingTab) setChatTabWarning(missing + t("Đã mở và chọn tab ChatGPT mới “{title}”.", { title: chosen.title }));
       else if (previous && chosen.key !== previous) {
-        setChatTabWarning(`${missing}Đã chọn tab đầu tiên trong danh sách: “${chosen.title}”.`);
+        setChatTabWarning(missing + t("Đã chọn tab đầu tiên trong danh sách: “{title}”.", { title: chosen.title }));
       }
     } catch (e) { setError(e.message); }
     finally { if (revision === chatPreparation.current) setPreparingChatTab(false); }
@@ -805,11 +816,11 @@ function App() {
               })
             }
           >
-            Nghiên cứu theo nhánh
+            {t("Nghiên cứu theo nhánh")}
           </Button>
         )}
         <Button icon={Copy} onClick={() => copy(m.content)}>
-          Copy
+          {t("Copy")}
         </Button>
         {["md", "docx", "pdf"].map((f) => (
           <a key={f} href={download(f, m.id)} download>
@@ -853,14 +864,14 @@ function App() {
       );
     return (
       <fieldset className="options chat-options" disabled={savingSummary}>
-        {!apiProvider && <Field label="ChatGPT tab">
+        {!apiProvider && <Field label={t("ChatGPT tab")}>
           <div className="inline">
             <select
-              aria-label={kind + " ChatGPT tab"}
+              aria-label={t("summary ChatGPT tab")}
               value={summaryConfig.selected_tab}
               onChange={(e) => setSummaryOption("selected_tab", e.target.value)}
             >
-              <option value="">Chọn tab Chrome…</option>
+              <option value="">{t("Chọn tab Chrome…")}</option>
               {chromeTabs.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.title}
@@ -869,22 +880,22 @@ function App() {
               {!chromeTabs.some((t) => t.key === summaryConfig.selected_tab) &&
                 summaryConfig.selected_tab && (
                   <option value={summaryConfig.selected_tab}>
-                    Tab đã lưu — Refresh để xem
+                    {t("Tab đã lưu — Refresh để xem")}
                   </option>
                 )}
             </select>
             <Button
               icon={RefreshCw}
-              title="Refresh Chrome tabs"
+              title={t("Refresh Chrome tabs")}
               onClick={scanTabs}
               disabled={loadingTabs}
             />
           </div>
         </Field>}
-        <Field label="Prompt">
+        <Field label={t("Prompt")}>
           <div className="inline">
             <select
-              aria-label="summary Prompt"
+              aria-label={t("summary Prompt")}
               value={
                 summaryConfig.prompt || boot.prompts.summary?.at(-1) || ""
               }
@@ -896,27 +907,27 @@ function App() {
             </select>
             <Button
               icon={Pencil}
-              title="Edit prompt"
+              title={t("Edit prompt")}
               onClick={() => setPromptKind(kind)}
             />
           </div>
         </Field>
-        {!apiProvider && <Field label="Power">
+        {!apiProvider && <Field label={t("Power")}>
           <select
-            aria-label="summary Power"
+            aria-label={t("summary Power")}
             value={summaryConfig.power}
             onChange={(e) => setSummaryOption("power", +e.target.value)}
           >
             {["Giữ nguyên", "Instant", "Medium", "High"].map((p, i) => (
               <option key={p} value={i - 1}>
-                {p}
+                {t(p)}
               </option>
             ))}
           </select>
         </Field>}
-        <Field label="Số dòng transcript (0 = tất cả)">
+        <Field label={t("Số dòng transcript (0 = tất cả)")}>
           <input
-            aria-label="summary transcript lines"
+            aria-label={t("summary transcript lines")}
             type="number"
             min="0"
             max="1000000"
@@ -926,18 +937,18 @@ function App() {
         </Field>
         <>
           <Toggle
-            label={attachmentsAllowed ? "Đính kèm transcript" : "Gửi transcript dưới dạng văn bản"}
+            label={attachmentsAllowed ? t("Đính kèm transcript") : t("Gửi transcript dưới dạng văn bản")}
             checked={summaryConfig.attach_transcript}
             onChange={(v) => setSummaryOption("attach_transcript", v)}
           />
           {!apiProvider && <Toggle
-            label="New ChatGPT chat"
+            label={t("New ChatGPT chat")}
             checked={summaryConfig.new_chat}
             onChange={(v) => setSummaryOption("new_chat", v)}
           />}
         </>
         <Button type="button" icon={Save} disabled={savingSummary || loadingTabs} onClick={saveSummarySettings}>
-          {savingSummary ? "Đang lưu…" : "Lưu cài đặt Summary"}
+          {savingSummary ? t("Đang lưu…") : t("Lưu cài đặt Summary")}
         </Button>
       </fieldset>
     );
@@ -956,41 +967,41 @@ function App() {
 
   function tabOptions() {
     return <>
-      {tab === "transcript" && <fieldset className="options" aria-label="Tùy chọn transcript">
-        <Toggle label="Auto-scroll" checked={follow} onChange={setFollow} />
-        <Field label="Số dòng tải xuống (0 = tất cả)">
-          <input type="number" min="0" title="Download last N lines (0 = all)" value={lastCount}
+      {tab === "transcript" && <fieldset className="options" aria-label={t("Tùy chọn transcript")}>
+        <Toggle label={t("Auto-scroll")} checked={follow} onChange={setFollow} />
+        <Field label={t("Số dòng tải xuống (0 = tất cả)")}>
+          <input type="number" min="0" title={t("Download last N lines (0 = all)")} value={lastCount}
             onChange={e => setLastCount(Math.max(0, +e.target.value))} />
         </Field>
       </fieldset>}
       {tab === "chat" && options("chat")}
       {tab === "summary" && options("summary")}
       {tab === "translation" && <>
-        <fieldset className="options chat-options translation-language-options" aria-label="Ngôn ngữ dịch"
+        <fieldset className="options chat-options translation-language-options" aria-label={t("Ngôn ngữ dịch")}
           disabled={!savedLanguages || savingTranslation}>
           {[["source", "Ngôn ngữ nguồn"], ["target", "Ngôn ngữ đích"]].map(([key, label]) => (
-            <Field key={key} label={label}>
+            <Field key={key} label={t(label)}>
               <select value={languageDraft[key] || ""} onChange={e => setTranslationDraft({
                 ...languageDraft, cid, [key]: e.target.value,
               })}>
-                {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{t(name)}</option>)}
               </select>
             </Field>
           ))}
           {languageDraft.source === languageDraft.target &&
-            <small role="status">Chọn hai ngôn ngữ khác nhau.</small>}
-          <Button type="button" onClick={() => setSettingsOpen(true)}>Cài đặt phương thức dịch</Button>
+            <small role="status">{t("Chọn hai ngôn ngữ khác nhau.")}</small>}
+          <Button type="button" onClick={() => setSettingsOpen(true)}>{t("Cài đặt phương thức dịch")}</Button>
           {settings.translation_engine === "chrome" && languageDraft.source !== languageDraft.target &&
             <ChromeTranslatorSettings source={languageDraft.source} target={languageDraft.target} />}
         </fieldset>
-        <fieldset className="options" aria-label="Cách hiển thị và tự động dịch">
-          {settings.translation_engine === "google_web" && <Field label="Mô hình Google Translate">
-            <select aria-label="Mô hình Google Translate" value={settings.translation_google_web_model ?? ""}
-              title="Nếu Google không hiện lựa chọn này cho cặp ngôn ngữ hiện tại, app sẽ dịch theo chế độ của tab."
+        <fieldset className="options" aria-label={t("Cách hiển thị và tự động dịch")}>
+          {settings.translation_engine === "google_web" && <Field label={t("Mô hình Google Translate")}>
+            <select aria-label={t("Mô hình Google Translate")} value={settings.translation_google_web_model ?? ""}
+              title={t("Nếu Google không hiện lựa chọn này cho cặp ngôn ngữ hiện tại, app sẽ dịch theo chế độ của tab.")}
               disabled={savingGoogleModel || savingTranslation} onChange={(e) => saveGoogleModel(e.target.value)}>
-              <option value="">Theo tab Google Translate</option>
-              <option value="classic">Classic</option>
-              <option value="advanced">Advanced</option>
+              <option value="">{t("Theo tab Google Translate")}</option>
+              <option value="classic">{t("Classic")}</option>
+              <option value="advanced">{t("Advanced")}</option>
             </select>
           </Field>}
           {settings.translation_engine !== "google_web" && <Button
@@ -1005,17 +1016,17 @@ function App() {
               finally { setTranslationViewOverride(null); }
             }}
           >
-            {translationView === "parallel" ? "Theo từng câu" : "Đọc song song"}
+            {translationView === "parallel" ? t("Theo từng câu") : t("Đọc song song")}
           </Button>}
           <Toggle
-            label="Auto translate"
+            label={t("Auto translate")}
             checked={settings.translation_enabled}
             onChange={(v) =>
               action(() => changeSettings({ translation_enabled: v }))
             }
           />
           <Toggle
-            label="Tự cuộn xuống cuối"
+            label={t("Tự cuộn xuống cuối")}
             checked={translationFollow}
             onChange={async (v) => {
               setTranslationFollowOverride(v);
@@ -1025,27 +1036,27 @@ function App() {
             }}
           />
           {supportsLiveTranslation(settings.translation_engine) && <Toggle
-            label="Dịch ngay khi đang nói"
+            label={t("Dịch ngay khi đang nói")}
             checked={settings.translation_partial}
             onChange={(v) => action(() => changeSettings({ translation_partial: v }))}
           />}
           <Button icon={Save} disabled={!savedLanguages || languageDraft.source === languageDraft.target ||
             savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
             onClick={saveTranslationSettings}>
-            {savingTranslation ? "Đang lưu…" : "Lưu cài đặt"}
+            {savingTranslation ? t("Đang lưu…") : t("Lưu cài đặt")}
           </Button>
         </fieldset>
       </>}
-      {tab === "vocab" && <fieldset className="options" aria-label="Tùy chọn Vocabulary">
+      {tab === "vocab" && <fieldset className="options" aria-label={t("Tùy chọn Vocabulary")}>
         {!apiProvider && <Toggle
-          label="New ChatGPT chat"
+          label={t("New ChatGPT chat")}
           checked={vocabConfig.new_chat}
           onChange={(value) => setVocabOption("new_chat", value)}
           disabled={savingVocab}
         />}
-        {!apiProvider && <Field label="Power">
+        {!apiProvider && <Field label={t("Power")}>
           <select
-            aria-label="vocab Power"
+            aria-label={t("vocab Power")}
             value={vocabConfig.power}
             onChange={(e) => setVocabOption("power", +e.target.value)}
             disabled={savingVocab}
@@ -1053,7 +1064,7 @@ function App() {
             {["Giữ nguyên", "Instant", "Medium", "High"].map(
               (p, i) => (
                 <option key={p} value={i - 1}>
-                  {p}
+                  {t(p)}
                 </option>
               ),
             )}
@@ -1063,15 +1074,15 @@ function App() {
           globalId={settings.voca_collection_id} collectionId={current?.voca_collection_id ?? null}
           saving={savingVocaCollection} onChange={saveVocaCollection} />
         <Toggle
-          label="Tự lưu lên Voca"
+          label={t("Tự lưu lên Voca")}
           checked={vocabConfig.save_voca}
           onChange={(value) => setVocabOption("save_voca", value)}
           disabled={savingVocab}
         />
         <Button type="button" icon={Save} disabled={savingVocab} onClick={saveVocabSettings}>
-          {savingVocab ? "Đang lưu…" : "Lưu cài đặt Vocabulary"}
+          {savingVocab ? t("Đang lưu…") : t("Lưu cài đặt Vocabulary")}
         </Button>
-        <Button type="button" onClick={() => setSettingsOpen(true)}>Cài đặt Voca</Button>
+        <Button type="button" onClick={() => setSettingsOpen(true)}>{t("Cài đặt Voca")}</Button>
       </fieldset>}
       {llmPreferences && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings tab={tab} tabs={llmTabChoices}
         settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
@@ -1085,9 +1096,9 @@ function App() {
     return (
       <div className="loading">
         <AudioLines size={38} />
-        <h2>Real-time Caption</h2>
-        <p>{error || "Đang kết nối…"}</p>
-        <Button onClick={() => location.reload()}>Thử lại</Button>
+        <h2>{t("Real-time Caption")}</h2>
+        <p>{error || t("Đang kết nối…")}</p>
+        <Button onClick={() => location.reload()}>{t("Thử lại")}</Button>
       </div>
     );
   return (
@@ -1099,7 +1110,7 @@ function App() {
     >
       <div className={`sidebar-dock${sidebarDocked ? " pinned" : ""}`} ref={sidebar.root} {...sidebar.events}>
         {!sidebarDocked && <button type="button" className="sidebar-peek-trigger" ref={sidebar.trigger}
-          aria-label="Mở danh sách hội thoại" title="Mở danh sách hội thoại" aria-controls="conversation-sidebar"
+          aria-label={t("Mở danh sách hội thoại")} title={t("Mở danh sách hội thoại")} aria-controls="conversation-sidebar"
           aria-expanded={sidebar.open} onClick={sidebar.reveal}><PanelLeftOpen size={17} aria-hidden="true" /></button>}
         <aside className="sidebar" id="conversation-sidebar" ref={sidebar.panel} hidden={!sidebarDocked && !sidebar.open}>
         <div className="brand">
@@ -1107,39 +1118,39 @@ function App() {
             <AudioLines size={22} />
           </div>
           <div>
-            Real-time Caption<small>YOUR LEARNING WORKSPACE</small>
+            {t("Real-time Caption")}<small>{t("YOUR LEARNING WORKSPACE")}</small>
           </div>
           <Button icon={sidebarDocked ? PinOff : Pin} className="sidebar-pin"
-            aria-label={sidebarDocked ? "Thu gọn thanh hội thoại" : "Ghim thanh hội thoại"}
-            title={sidebarDocked ? "Thu gọn thanh hội thoại" : "Ghim thanh hội thoại"}
+            aria-label={sidebarDocked ? t("Thu gọn thanh hội thoại") : t("Ghim thanh hội thoại")}
+            title={sidebarDocked ? t("Thu gọn thanh hội thoại") : t("Ghim thanh hội thoại")}
             onClick={() => pinSidebar(!sidebarDocked)} />
         </div>
         <Button className="primary new" icon={Plus} onClick={create}>
-          New conversation
+          {t("New conversation")}
         </Button>
         <div className="conversation-transfer">
           <Button icon={Download} onClick={exportConversation} disabled={!cid || !!transferring}
-            aria-label="Export hội thoại" title="Export toàn bộ hội thoại thành ZIP">
-            {transferring === "export" ? "Đang export…" : "Export"}
+            aria-label={t("Export hội thoại")} title={t("Export toàn bộ hội thoại thành ZIP")}>
+            {transferring === "export" ? t("Đang export…") : t("Export")}
           </Button>
           <Button icon={Upload} onClick={() => importInput.current.click()} disabled={!!transferring}
-            aria-label="Import hội thoại" title="Import hội thoại từ file ZIP">
-            {transferring === "import" ? "Đang import…" : "Import"}
+            aria-label={t("Import hội thoại")} title={t("Import hội thoại từ file ZIP")}>
+            {transferring === "import" ? t("Đang import…") : t("Import")}
           </Button>
-          <input ref={importInput} hidden type="file" accept=".zip" aria-label="Chọn file hội thoại để import"
+          <input ref={importInput} hidden type="file" accept=".zip" aria-label={t("Chọn file hội thoại để import")}
             onChange={(e) => { importConversation(e.target.files[0]); e.target.value = ""; }} />
         </div>
         <div className="search">
           <Search size={15} />
           <input
-            aria-label="Search conversations"
-            placeholder="Tìm cuộc hội thoại…"
+            aria-label={t("Search conversations")}
+            placeholder={t("Tìm cuộc hội thoại…")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
         <div className="section-label">
-          CONVERSATIONS <span>{activeConversations.length}</span>
+          {t("CONVERSATIONS")}{" "}<span>{activeConversations.length}</span>
         </div>
         <div id="conversation-list" className="conversation-list">
           {activeConversations
@@ -1158,8 +1169,8 @@ function App() {
                   <span className="conversation-info">
                     <strong>{c.title}</strong>
                     <small>
-                      {stamp(c.updated_at)}{" "}
-                      {c.status === "recording" && <span className="live-dot">● LIVE</span>}
+                      {dateLabel(c.updated_at)}{" "}
+                      {c.status === "recording" && <span className="live-dot">{t("● LIVE")}</span>}
                     </small>
                   </span>
                 </button>
@@ -1171,13 +1182,13 @@ function App() {
         </div>
         <div className="sidebar-bottom">
           <div className="sync">
-            <span /> Dùng chung dữ liệu với desktop
+            <span />{" "}{t("Dùng chung dữ liệu với desktop")}
           </div>
-          <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-label="Đã lưu trữ" title="Đã lưu trữ">
-            Đã lưu trữ{archivedConversations.length > 0 && ` (${archivedConversations.length})`}
+          <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-label={t("Đã lưu trữ")} title={t("Đã lưu trữ")}>
+            {t("Đã lưu trữ")}{archivedConversations.length > 0 && ` (${archivedConversations.length})`}
           </Button>
           <Button icon={Settings2} onClick={() => setSettingsOpen(true)}>
-            Settings
+            {t("Settings")}
           </Button>
         </div>
         </aside>
@@ -1187,7 +1198,7 @@ function App() {
           <header>
             <div className="conversation-title">
               <h1 title={current?.title}>
-                {current?.title || "Bắt đầu cuộc hội thoại mới"}
+                {current?.title || t("Bắt đầu cuộc hội thoại mới")}
               </h1>
             </div>
             <div className="header-actions">
@@ -1195,13 +1206,13 @@ function App() {
                 icon={readingFocus ? Minimize2 : Maximize2}
                 className="reading-focus-toggle"
                 aria-pressed={readingFocus}
-                title={readingFocus ? "Thoát tập trung" : "Tập trung đọc"}
+                title={readingFocus ? t("Thoát tập trung") : t("Tập trung đọc")}
                 onClick={() => {
                   sidebar.close();
                   setReadingFocus(v => !v);
                 }}
               >
-                {readingFocus ? "Thoát tập trung" : "Tập trung đọc"}
+                {readingFocus ? t("Thoát tập trung") : t("Tập trung đọc")}
               </Button>
             </div>
           </header>
@@ -1210,21 +1221,21 @@ function App() {
               <AudioLines size={23} />
             </div>
             <div>
-              <select className="capture-source" aria-label="Nguồn transcript" value={captureSource} disabled={active}
+              <select className="capture-source" aria-label={t("Nguồn transcript")} value={captureSource} disabled={active}
                 onChange={(e) => action(() => api("/settings", { method: "PATCH", body: { web_capture_source: e.target.value } }))}>
                 <option value="windows">Windows Live Captions</option>
-                <option value="chatgpt" disabled={!chatgptAllowed}>ChatGPT · Micro</option>
+                <option value="chatgpt" disabled={!chatgptAllowed}>{t("ChatGPT · Micro")}</option>
               </select>
-              <small title={captureSource === "chatgpt" && boot.capture.warning || boot.capture.status}>
-                {captureSource === "chatgpt" && boot.capture.warning || boot.capture.status}
+              <small title={t(captureSource === "chatgpt" && boot.capture.warning || boot.capture.status)}>
+                {t(captureSource === "chatgpt" && boot.capture.warning || boot.capture.status)}
               </small>
             </div>
-            <span className="source-tag">{captureSource === "chatgpt" ? "Realtime" : "Win + Ctrl + L"}</span>
+            <span className="source-tag">{captureSource === "chatgpt" ? t("Realtime") : t("Win + Ctrl + L")}</span>
             <Button icon={PanelTop}
               aria-pressed={!!boot.overlay_visible} disabled={togglingPopup}
-              title="Hiển thị transcript và bản dịch trên các ứng dụng khác"
+              title={t("Hiển thị transcript và bản dịch trên các ứng dụng khác")}
               onClick={toggleTranscriptPopup}>
-              {boot.overlay_visible ? "Ẩn popup" : "Popup transcript"}
+              {boot.overlay_visible ? t("Ẩn popup") : t("Popup transcript")}
             </Button>
             <Button
               className={active ? "stop" : "primary"}
@@ -1240,7 +1251,7 @@ function App() {
                 )
               }
             >
-              {active ? "Pause" : "Start / Continue"}
+              {active ? t("Pause") : t("Start / Continue")}
             </Button>
           </div>
         </div>
@@ -1257,38 +1268,38 @@ function App() {
                 }}
               >
                 <Icon size={17} />
-                {label}
+                {t(label)}
               </button>
             ))}
           </nav>
           {cid && <WorkspacePanels key={`${cid}:${tab}`} jobs={jobs} settings={tabOptions()} settingsSlotRef={setTabSettingsSlot}
-            label={tabs.find(([key]) => key === tab)[2]} viewed={viewedJobs}
+            label={t(tabs.find(([key]) => key === tab)[2])} viewed={viewedJobs}
             markViewed={items => setViewedJobs(old => new Set([...old, ...items.map(job => job.id)]))} {...jobActions} />}
         </div>
         {tab === "chat" && !apiProvider && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
           <div role="status" className="alert">
             {chatTabWarning}
-            <button onClick={() => setChatTabWarning("")} aria-label="Đóng thông báo tab ChatGPT"><X size={16} /></button>
+            <button onClick={() => setChatTabWarning("")} aria-label={t("Đóng thông báo tab ChatGPT")}><X size={16} /></button>
           </div>
         )}
         {llmBackendOutdated && (llmTabs.has(tab) || globalProviderLocked) && <div className="alert" role="status">
-          Backend đang chạy bản cũ. Hãy khởi động lại backend để dùng cấu hình AI theo cuộc hội thoại.
+          {t("Backend đang chạy bản cũ. Hãy khởi động lại backend để dùng cấu hình AI theo cuộc hội thoại.")}
         </div>}
         {globalProviderLocked && !llmBackendOutdated && !needsLLMSetup && !llmTabs.has(tab) && <>
           <div className="alert" role="status">
-            Các tab dùng Settings chung đang khóa. Lưu {globalProvider.credentials} để mở lại.
-            <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
+            {t("Các tab dùng Settings chung đang khóa. Lưu")}{" "}{t(globalProvider.credentials)}{" "}{t("để mở lại.")}
+            <button onClick={() => setSettingsOpen(true)}>{t("Mở Settings")}</button>
           </div>
         </>}
         {llmPreferences && apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" && <div className="alert" role="status">
-          Lưu {apiProvider.credentials} trong Settings để gửi câu hỏi.
-          <button onClick={() => setSettingsOpen(true)}>Mở Settings</button>
+          {t("Lưu")}{" "}{t(apiProvider.credentials)}{" "}{t("trong Settings để gửi câu hỏi.")}
+          <button onClick={() => setSettingsOpen(true)}>{t("Mở Settings")}</button>
         </div>}
         {llmPreferences && !apiProvider && !llmAllowed && llmTabs.has(tab) && tab !== "realtime" &&
           <SignedOutNotice openSettings={() => setSettingsOpen(true)} />}
         {busyJob?.kind === "research" && tab !== "research" && (
           <div className="research-notice">
-            Đang trả lời một nhánh nghiên cứu.{" "}
+            {t("Đang trả lời một nhánh nghiên cứu.")}{" "}
             <button
               onClick={() => {
                 if (cid !== busyJob.conversation_id)
@@ -1297,14 +1308,14 @@ function App() {
                 setTab("research");
               }}
             >
-              Xem tiến độ / hủy
+              {t("Xem tiến độ / hủy")}
             </button>
           </div>
         )}
         {visibleError && (
           <div role="alert" className="alert">
             {visibleError}
-            <button onClick={() => { setError(""); setDismissedCaptureError(captureError); }} aria-label="Close error">
+            <button onClick={() => { setError(""); setDismissedCaptureError(captureError); }} aria-label={t("Close error")}>
               <X size={16} />
             </button>
           </div>
@@ -1312,13 +1323,13 @@ function App() {
         {notice && (
           <div className="toast" role="status">
             <Check size={16} />
-            {notice}
+            {t(notice)}
           </div>
         )}
         {!cid ? (
           <Empty
-            title="Không có cuộc hội thoại"
-            text="Tạo cuộc hội thoại để ghi transcript, hỏi ChatGPT và lưu kiến thức."
+            title={t("Không có cuộc hội thoại")}
+            text={t("Tạo cuộc hội thoại để ghi transcript, hỏi ChatGPT và lưu kiến thức.")}
           />
         ) : (
           <div className="workspace">
@@ -1349,9 +1360,9 @@ function App() {
               <>
                 <div className="panel-toolbar">
                   <div>
-                    <h2>Live transcript</h2>
+                    <h2>{t("Live transcript")}</h2>
                     <span className="muted">
-                      Nội dung tự động lưu vào cuộc hội thoại
+                      {t("Nội dung tự động lưu vào cuộc hội thoại")}
                     </span>
                   </div>
                   <div className="inline">
@@ -1359,10 +1370,10 @@ function App() {
                       icon={Copy}
                       onClick={() => copy(detail?.transcript || "")}
                     >
-                      Copy
+                      {t("Copy")}
                     </Button>
                     <Button onClick={() => setHiddenTranscript((v) => !v)}>
-                      {hiddenTranscript ? "Hiện lại" : "Clear view"}
+                      {hiddenTranscript ? t("Hiện lại") : t("Clear view")}
                     </Button>
                     <a
                       className="button"
@@ -1375,7 +1386,7 @@ function App() {
                       download
                     >
                       <Download size={16} />
-                      Download
+                      {t("Download")}
                     </a>
                   </div>
                 </div>
@@ -1383,8 +1394,8 @@ function App() {
                   {!detail?.transcript && (
                     <Empty
                       icon={AudioLines}
-                      title="Sẵn sàng lắng nghe"
-                      text={captureSource === "chatgpt" ? "Bấm Start để mở tab ChatGPT thu micro. App đọc chữ đang hiện trong ô nhập theo thời gian thực; cho phép micro trong Chrome nếu được hỏi." : "Bấm Start, mở Windows Live Captions rồi phát âm thanh có lời nói."}
+                      title={t("Sẵn sàng lắng nghe")}
+                      text={captureSource === "chatgpt" ? t("Bấm Start để mở tab ChatGPT thu micro. App đọc chữ đang hiện trong ô nhập theo thời gian thực; cho phép micro trong Chrome nếu được hỏi.") : t("Bấm Start, mở Windows Live Captions rồi phát âm thanh có lời nói.")}
                     />
                   )}
                   {!hiddenTranscript && <pre>{detail?.transcript}</pre>}
@@ -1411,18 +1422,18 @@ function App() {
                   {!chatMessages.length && (
                     <Empty
                       icon={MessageSquare}
-                      title="Hỏi sâu hơn về nội dung"
-                      text={apiProvider ? `Gửi câu hỏi và transcript dạng văn bản tới ${apiProvider.label}.` : "Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh."}
+                      title={t("Hỏi sâu hơn về nội dung")}
+                      text={apiProvider ? t("Gửi câu hỏi và transcript dạng văn bản tới {label}.", { label: apiProvider.label }) : t("Đính kèm transcript, ảnh hoặc tài liệu để ChatGPT trả lời theo ngữ cảnh.")}
                     />
                   )}
                   {chatMessages.map((m) => (
                       <article className={"message " + m.role} key={m.id} data-question-id={m.role === "user" ? m.id : undefined}>
                         <div className="message-meta">
-                          {m.role === "bot" ? m.header : "Bạn"}{" "}
-                          <time>{stamp(m.created_at)}</time>
+                          {m.role === "bot" ? m.header : t("Bạn")}{" "}
+                          <time>{dateLabel(m.created_at)}</time>
                         </div>
                         {m.role === "bot" ? (
-                          m.content ? <Md text={m.markdown} /> : <p className="muted">Chưa lấy được nội dung. Bấm “Lấy lại câu trả lời” để copy lại từ ChatGPT.</p>
+                          m.content ? <Md text={m.markdown} /> : <p className="muted">{t("Chưa lấy được nội dung. Bấm “Lấy lại câu trả lời” để copy lại từ ChatGPT.")}</p>
                         ) : (
                           <p className="user-text">{m.content}</p>
                         )}
@@ -1434,7 +1445,7 @@ function App() {
                         {m.role === "bot" && answerActions(m)}
                         {m.role === "user" && (
                           <Button onClick={() => setMessage(m.content)}>
-                            Dùng lại câu hỏi
+                            {t("Dùng lại câu hỏi")}
                           </Button>
                         )}
                       </article>
@@ -1450,13 +1461,13 @@ function App() {
                 <ReadingComposer readingFocus={readingFocus} inputRef={messageInput}>
                   {attachmentsAllowed ? <AttachmentList files={files} cid={cid}
                     onRemove={(file) => setFiles((old) => old.filter((item) => item.path !== file.path))} />
-                    : apiProvider ? <small className="muted">{apiProvider.label} chỉ nhận văn bản.</small> : chatgptAllowed && <FreeAttachmentNotice />}
+                    : apiProvider ? <small className="muted">{apiProvider.label}{" "}{t("chỉ nhận văn bản.")}</small> : chatgptAllowed && <FreeAttachmentNotice />}
                   <textarea
                     ref={messageInput}
                     rows={1}
-                    aria-label="Câu hỏi Chat"
+                    aria-label={t("Câu hỏi Chat")}
                     disabled={!llmAllowed}
-                    placeholder="Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng"
+                    placeholder={t("Nhập câu hỏi… Enter để gửi, Shift + Enter xuống dòng")}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     onKeyDown={(e) => {
@@ -1484,23 +1495,23 @@ function App() {
                         onClick={() => fileInput.current.click()}
                         disabled={uploading || !attachmentsAllowed}
                       >
-                        Attach files
+                        {t("Attach files")}
                       </Button>
                       <Button
                         icon={Camera}
                         onClick={screen}
                         disabled={uploading || !attachmentsAllowed}
                       >
-                        Screenshot
+                        {t("Screenshot")}
                       </Button>
                       <Button
                         icon={ArrowUp}
-                        title="Top"
+                        title={t("Top")}
                         onClick={() => chatScroll.current.scrollTo({ top: 0 })}
                       />
                       <Button
                         icon={ArrowDown}
-                        title="Bottom"
+                        title={t("Bottom")}
                         onClick={() => {
                           chatFollowing.current = true;
                           chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
@@ -1524,7 +1535,7 @@ function App() {
                       disabled={!llmAllowed || !message.trim() || !!busyJob || uploading || (!apiProvider && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab))}
                       onClick={() => submit("chat")}
                     >
-                      {uploading ? "Uploading…" : "Send"}
+                      {uploading ? t("Uploading…") : t("Send")}
                     </Button>
                   </div>
                 </ReadingComposer>
@@ -1533,7 +1544,7 @@ function App() {
             {tab === "summary" && (
               <>
                 <div className="panel-toolbar">
-                  <Field label="Lịch sử tóm tắt">
+                  <Field label={t("Lịch sử tóm tắt")}>
                     <select
                       value={
                         summaryId ||
@@ -1546,12 +1557,12 @@ function App() {
                       }
                       onChange={(e) => setSummaryId(+e.target.value)}
                     >
-                      <option value="">Chọn bản tóm tắt</option>
+                      <option value="">{t("Chọn bản tóm tắt")}</option>
                       {messages
                         .filter((m) => m.kind === "summary" && m.role === "bot")
                         .map((m) => (
                           <option key={m.id} value={m.id}>
-                            {stamp(m.created_at)} · #{m.id}
+                            {dateLabel(m.created_at)}{" "}{t("· #")}{m.id}
                           </option>
                         ))}
                     </select>
@@ -1562,7 +1573,7 @@ function App() {
                     onClick={() => submit("summary")}
                     disabled={!llmAllowed || !!busyJob || savingSummary}
                   >
-                    Summarize
+                    {t("Summarize")}
                   </Button>
                 </div>
                 <div className="summary scroll">
@@ -1580,8 +1591,8 @@ function App() {
                     ) : (
                       <Empty
                         icon={BookOpen}
-                        title="Kiến thức sau mỗi buổi học"
-                        text="Chọn prompt để tóm tắt, giải thích hoặc tạo bài tập từ transcript."
+                        title={t("Kiến thức sau mỗi buổi học")}
+                        text={t("Chọn prompt để tóm tắt, giải thích hoặc tạo bài tập từ transcript.")}
                       />
                     );
                   })()}
@@ -1599,9 +1610,9 @@ function App() {
               <>
                 <div className="panel-toolbar">
                   <div>
-                    <h2>Transcript translation</h2>
+                    <h2>{t("Transcript translation")}</h2>
                     <span className="muted">
-                      {boot.engines[settings.translation_engine]} ·{" "}
+                      {t(boot.engines[settings.translation_engine])} ·{" "}
                       {translationLanguages.source} →{" "}
                       {translationLanguages.target}
                     </span>
@@ -1615,13 +1626,13 @@ function App() {
                         )
                       }
                     >
-                      {settings.translation_engine === "google_web" ? "Đồng bộ bản dịch" : "Translate missing"}
+                      {settings.translation_engine === "google_web" ? t("Đồng bộ bản dịch") : t("Translate missing")}
                     </Button>
                     <Button
                       icon={Square}
                       onClick={() => action(() => post("/translation/stop"))}
                     >
-                      Stop
+                      {t("Stop")}
                     </Button>
                   </div>
                 </div>
@@ -1635,27 +1646,27 @@ function App() {
                     {!detail?.lines.length && (
                       <Empty
                         icon={Languages}
-                        title="Chưa có câu để dịch"
-                        text="Ghi transcript hoặc chọn một cuộc hội thoại có sẵn."
+                        title={t("Chưa có câu để dịch")}
+                        text={t("Ghi transcript hoặc chọn một cuộc hội thoại có sẵn.")}
                       />
                     )}
-                    {detail?.lines.map((l) => (
-                      <button
-                        key={l.id}
-                        className={
-                          "translation-line " +
-                          (l.id === lineId ? "selected" : "")
-                        }
-                        onClick={() => setLineId(l.id)}
-                      >
-                        <time>{l.stamp}</time>
-                        <p>{l.source_text}</p>
-                        <small>{l.last_state || "Chưa dịch"}</small>
-                      </button>
-                    ))}
+                    {detail?.lines.map((l) => {
+                      const [engine, status] = (l.last_state || "").split(": ", 2);
+                      return (
+                        <button
+                          key={l.id}
+                          className={"translation-line " + (l.id === lineId ? "selected" : "")}
+                          onClick={() => setLineId(l.id)}
+                        >
+                          <time>{l.stamp}</time>
+                          <p>{l.source_text}</p>
+                          <small>{status ? `${t(boot.engines[engine] || engine)} · ${t(status)}` : t("Chưa dịch")}</small>
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="translation-history scroll" ref={translationHistoryScroll}>
-                    <h3>Lịch sử bản dịch</h3>
+                    <h3>{t("Lịch sử bản dịch")}</h3>
                     {lineId ? (
                       <>
                         <Button
@@ -1669,41 +1680,41 @@ function App() {
                             )
                           }
                         >
-                          Translate / Retry selected
+                          {t("Translate / Retry selected")}
                         </Button>
                         {history.map((h) => (
                           <article key={h.id} className="translation-attempt">
                             <small>
-                              {h.engine} · {h.source_lang} → {h.target_lang} ·{" "}
-                              {h.status} · {stamp(h.created_at)}
+                              {t(boot.engines[h.engine] || h.engine)} · {h.source_lang} → {h.target_lang} ·{" "}
+                              {t(h.status)} · {dateLabel(h.created_at)}
                             </small>
                             {h.batch_size > 1 && (
                               <details>
-                                <summary>Nhóm {h.batch_size} câu</summary>
+                                <summary>{t("Nhóm")}{" "}{h.batch_size}{" "}{t("câu")}</summary>
                                 <pre>{h.batch_source}</pre>
                               </details>
                             )}
                             <p>
-                              {h.translated_text || h.error || "Đang xử lý…"}
+                              {h.translated_text || t(h.error) || t("Đang xử lý…")}
                             </p>
                             {h.translated_text && (
                               <Button
                                 icon={Copy}
                                 onClick={() => copy(h.translated_text)}
                               >
-                                Copy
+                                {t("Copy")}
                               </Button>
                             )}
                           </article>
                         ))}
                       </>
                     ) : (
-                      <p className="muted">Chọn một câu để xem và dịch lại.</p>
+                      <p className="muted">{t("Chọn một câu để xem và dịch lại.")}</p>
                     )}
                     {supportsLiveTranslation(settings.translation_engine) && settings.translation_partial &&
                       boot.capture.conversation_id === cid && boot.translation_preview && (
-                      <div className="partial" aria-label="Bản dịch tạm">
-                        <small>Bản dịch tạm · Câu chưa kết thúc</small>
+                      <div className="partial" aria-label={t("Bản dịch tạm")}>
+                        <small>{t("Bản dịch tạm · Câu chưa kết thúc")}</small>
                         <div>{boot.translation_preview}</div>
                       </div>
                     )}
@@ -1715,9 +1726,9 @@ function App() {
               <>
                 <div className="panel-toolbar">
                   <div>
-                    <h2>Your vocabulary</h2>
+                    <h2>{t("Your vocabulary")}</h2>
                     <span className="muted">
-                      Từ mới, nghĩa và ngữ cảnh trong transcript
+                      {t("Từ mới, nghĩa và ngữ cảnh trong transcript")}
                     </span>
                   </div>
                   <div className="inline">
@@ -1727,13 +1738,13 @@ function App() {
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Open Voca ↗
+                      {t("Open Voca ↗")}
                     </a>
                   </div>
                 </div>
                 <div className="vocab-input">
                   <textarea
-                    placeholder="Mỗi từ/cụm từ một dòng, hoặc ngăn cách bằng dấu phẩy…"
+                    placeholder={t("Mỗi từ/cụm từ một dòng, hoặc ngăn cách bằng dấu phẩy…")}
                     disabled={!llmAllowed}
                     value={words}
                     onChange={(e) => setWords(e.target.value)}
@@ -1745,7 +1756,7 @@ function App() {
                       onClick={() => submit("vocab")}
                       disabled={!llmAllowed || !words.trim() || !!busyJob || (vocabConfig.save_voca && savingVocaCollection)}
                     >
-                      Translate words
+                      {t("Translate words")}
                     </Button>
                     <Button
                       onClick={() =>
@@ -1758,16 +1769,16 @@ function App() {
                       }
                       disabled={!displayWords.length || !!busyJob || !settings.voca_api_key || savingVocaCollection}
                     >
-                      Save to Voca
+                      {t("Save to Voca")}
                     </Button>
                     {!!vocabBatches.length && <details className="vocab-exports" key={cid}>
-                      <summary className="button"><Download size={16} /> Xuất từ vựng</summary>
-                      <ul className="vocab-export-list scroll" aria-label="Các lượt từ vựng đã lưu">
+                      <summary className="button"><Download size={16} />{" "}{t("Xuất từ vựng")}</summary>
+                      <ul className="vocab-export-list scroll" aria-label={t("Các lượt từ vựng đã lưu")}>
                         {[...vocabBatches].reverse().map((batch) => (
                           <li key={batch.id}>
                             <span>
                               <strong>{batch.words[0].word}{batch.words.length > 1 && ` +${batch.words.length - 1}`}</strong>
-                              <small>{stamp(batch.createdAt)}</small>
+                              <small>{dateLabel(batch.createdAt)}</small>
                             </span>
                             <div className="inline">
                               {["md", "docx", "pdf"].map((format) => (
@@ -1784,8 +1795,8 @@ function App() {
                   {!displayWords.length && (
                     <Empty
                       icon={BookOpen}
-                      title="Ghi nhớ từ mới trong ngữ cảnh"
-                      text="Nhập từ cần học. App tìm câu chứa từ trong transcript và nhờ ChatGPT giải thích."
+                      title={t("Ghi nhớ từ mới trong ngữ cảnh")}
+                      text={t("Nhập từ cần học. App tìm câu chứa từ trong transcript và nhờ ChatGPT giải thích.")}
                     />
                   )}
                   {displayWords.map((w, i) => (
@@ -1815,10 +1826,10 @@ function App() {
         )}
         <footer>
           <span>
-            <span className="live-dot">●</span> Local workspace
+            <span className="live-dot">●</span>{" "}{t("Local workspace")}
           </span>
-          <span>{captureLabel} · Chrome 9222</span>
-          <span>{detail?.lines.length || 0} transcript lines</span>
+          <span>{t(captureLabel)} · Chrome 9222</span>
+          <span>{detail?.lines.length || 0}{" "}{t("transcript lines")}</span>
         </footer>
       </main>
       {archiveOpen && <ArchivedConversations conversations={archivedConversations} pending={archivePending}
@@ -1826,9 +1837,9 @@ function App() {
         close={() => setArchiveOpen(false)}
         open={id => { choose(id); setArchiveOpen(false); }} />}
       {conversationDialog && <NameModal
-        heading={conversationDialog.cid ? "Đổi tên cuộc hội thoại" : "Tạo cuộc hội thoại mới"}
-        label="Tên cuộc hội thoại" initialTitle={conversationDialog.title}
-        submitLabel={conversationDialog.cid ? "Lưu tên" : "Tạo cuộc hội thoại"}
+        heading={conversationDialog.cid ? t("Đổi tên cuộc hội thoại") : t("Tạo cuộc hội thoại mới")}
+        label={t("Tên cuộc hội thoại")} initialTitle={conversationDialog.title}
+        submitLabel={t(conversationDialog.cid ? "Lưu tên" : "Tạo cuộc hội thoại")}
         close={() => setConversationDialog(null)}
         save={async (title) => {
           if (conversationDialog.cid) {
@@ -1851,7 +1862,7 @@ function App() {
         setupChatGPT={async plan => {
           const result = await scanChatGPTLogin(plan, !!globalProvider);
           if (result.status === "unknown") setError(result.detail);
-          else setNotice(`${loginStatusLabel(result.status)} ChatGPT trên Chrome.`);
+          else setNotice(t("{status} ChatGPT trên Chrome.", { status: t(loginStatusLabel(result.status)) }));
         }}
         setupApiProvider={changeSettings} />}
       {settingsOpen && (
@@ -1902,6 +1913,7 @@ function Attachments({ message, cid }) {
 }
 
 function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) {
+  const { t } = useLocale();
   const webEngines = webTranslationEngines;
   const baseline = useRef(settings);
   const [draft, setDraft] = useState({ ...settings });
@@ -1918,10 +1930,10 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
   const editApiKey = (value, remove = false) =>
     setApiKeys(old => ({ ...old, [provider]: { value, remove } }));
   const apiKeyField = apiProvider && (
-    <Field label={apiProvider.keyLabel}>
-      <input aria-label={apiProvider.keyLabel} type="password" autoComplete="new-password" maxLength={512}
+    <Field label={t(apiProvider.keyLabel)}>
+      <input aria-label={t(apiProvider.keyLabel)} type="password" autoComplete="new-password" maxLength={512}
         value={apiKey} disabled={saving}
-        placeholder={savedApiKey ? "Đã lưu khóa · nhập để thay" : "Nhập API key"}
+        placeholder={savedApiKey ? t("Đã lưu khóa · nhập để thay") : t("Nhập API key")}
         onChange={e => editApiKey(e.target.value)} />
     </Field>
   );
@@ -1967,7 +1979,7 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
     }
   }
   const input = (key, label, type = "text") => (
-    <Field label={label} key={key}>
+    <Field label={t(label)} key={key}>
       <input
         type={type}
         value={draft[key] ?? ""}
@@ -1982,38 +1994,38 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
       <section className="modal">
         <div className="modal-head">
           <div>
-            <span className="eyebrow">SHARED PREFERENCES</span>
-            <h2>Settings</h2>
+            <span className="eyebrow">{t("SHARED PREFERENCES")}</span>
+            <h2>{t("Settings")}</h2>
           </div>
-          <Button icon={X} onClick={close} disabled={saving || checkingLogin} aria-label="Close settings" />
+          <Button icon={X} onClick={close} disabled={saving || checkingLogin} aria-label={t("Close settings")} />
         </div>
         <div className="modal-body">
-          <h3>Nhà cung cấp LLM</h3>
+          <h3>{t("Nhà cung cấp LLM")}</h3>
           <LLMProviderField provider={provider} disabled={saving}
             setProvider={(value) => set("llm_provider", value)} />
           {provider === "openrouter" && <>
             <div className="form-grid">
               {apiKeyField}
-              <Field label="Mô hình OpenRouter">
+              <Field label={t("Mô hình OpenRouter")}>
                 <div className="inline">
-                  <input aria-label="Mô hình OpenRouter" list="openrouter-models" spellCheck={false}
+                  <input aria-label={t("Mô hình OpenRouter")} list="openrouter-models" spellCheck={false}
                     value={draft.openrouter_model ?? ""} disabled={saving}
                     onChange={(e) => set("openrouter_model", e.target.value)} />
                   <datalist id="openrouter-models">
                     {routerModels.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                   </datalist>
                   <Button type="button" icon={RefreshCw} disabled={saving || loadingModels} onClick={loadModels}>
-                    {loadingModels ? "Đang tải…" : "Tải model"}
+                    {loadingModels ? t("Đang tải…") : t("Tải model")}
                   </Button>
                 </div>
               </Field>
             </div>
-            {modelsError && <p role="status">{modelsError}</p>}
+            {modelsError && <p role="status">{t(modelsError)}</p>}
           </>}
           {(provider === "cloudflare" || provider === "groq") && (
             <div className="form-grid">
-              {provider === "cloudflare" && <Field label="Cloudflare Account ID">
-                <input aria-label="Cloudflare Account ID" autoComplete="off" spellCheck={false} maxLength={32}
+              {provider === "cloudflare" && <Field label={t("Cloudflare Account ID")}>
+                <input aria-label={t("Cloudflare Account ID")} autoComplete="off" spellCheck={false} maxLength={32}
                   value={draft.cloudflare_account_id ?? ""} disabled={saving}
                   onChange={e => set("cloudflare_account_id", e.target.value)} />
               </Field>}
@@ -2025,53 +2037,59 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
           {provider === "ollama" && <OllamaSettings url={draft.ollama_base_url ?? ""} model={draft.ollama_model ?? ""}
             disabled={saving} onChange={set} loadModels={loadOllamaModels} />}
           {apiProvider && <>
-            {savedApiKey && <Toggle label={provider === "openrouter" ? "Xóa API key đã lưu" : `Xóa ${apiProvider.keyLabel} đã lưu`}
+            {savedApiKey && <Toggle label={provider === "openrouter" ? t("Xóa API key đã lưu") : t("Xóa {keyLabel} đã lưu", { keyLabel: t(apiProvider.keyLabel) })}
               checked={removeApiKey} disabled={saving} onChange={remove => editApiKey("", remove)} />}
-            <p className="muted">{apiProvider.label} chỉ nhận văn bản trong app. Lưu {apiProvider.credentials} để sử dụng các tab hỏi đáp.</p>
+            <p className="muted">{apiProvider.label}{" "}{t("chỉ nhận văn bản trong app. Lưu")}{" "}{t(apiProvider.credentials)}{" "}{t("để sử dụng các tab hỏi đáp.")}</p>
           </>}
-          <h3>Tài khoản ChatGPT</h3>
+          <h3>{t("Tài khoản ChatGPT")}</h3>
           <div className="form-grid">
             <ChatGPTPlanField plan={draft.chatgpt_plan} setPlan={plan => set("chatgpt_plan", plan)} disabled={saving} />
             <div className="field">
-              <span>Đăng nhập ChatGPT</span>
+              <span>{t("Đăng nhập ChatGPT")}</span>
               <div className="inline">
-                <strong role="status">{checkingLogin ? "Đang kiểm tra…" : loginStatusLabel(settings.chatgpt_login_status)}</strong>
-                <button type="button" onClick={checkLogin} disabled={saving || checkingLogin}>Kiểm tra trên Chrome</button>
+                <strong role="status">{checkingLogin ? t("Đang kiểm tra…") : t(loginStatusLabel(settings.chatgpt_login_status))}</strong>
+                <button type="button" onClick={checkLogin} disabled={saving || checkingLogin}>{t("Kiểm tra trên Chrome")}</button>
               </div>
             </div>
           </div>
-          {loginDetail && <p className="muted" role="status">{loginDetail}</p>}
+          {loginDetail && <p className="muted" role="status">{t(loginDetail)}</p>}
           {!chatgptAllowed ? <SignedOutNotice /> : draft.chatgpt_plan === "free" && <FreeAttachmentNotice setup />}
-          <h3>Giao diện web</h3>
-          <Field label="Chế độ hiển thị">
-            <select aria-label="Chế độ hiển thị" value={draft.web_theme || "light"} onChange={(e) => set("web_theme", e.target.value)}>
-              <option value="light">Sáng</option>
-              <option value="dark">Tối</option>
+          <h3>{t("Giao diện web")}</h3>
+          <Field label={t("Ngôn ngữ giao diện")}>
+            <select value={draft.web_language ?? "vi"} onChange={e => set("web_language", e.target.value)} disabled={saving}>
+              <option value="vi">{t("Tiếng Việt")}</option>
+              <option value="en">{t("Tiếng Anh")}</option>
             </select>
           </Field>
-          <h3>Nguồn transcript</h3>
-          <Field label="Chọn một nguồn">
-            <select aria-label="Nguồn transcript trong Settings" value={!chatgptAllowed ? "windows" : draft.web_capture_source || "windows"}
+          <Field label={t("Chế độ hiển thị")}>
+            <select aria-label={t("Chế độ hiển thị")} value={draft.web_theme || "light"} onChange={(e) => set("web_theme", e.target.value)}>
+              <option value="light">{t("Sáng")}</option>
+              <option value="dark">{t("Tối")}</option>
+            </select>
+          </Field>
+          <h3>{t("Nguồn transcript")}</h3>
+          <Field label={t("Chọn một nguồn")}>
+            <select aria-label={t("Nguồn transcript trong Settings")} value={!chatgptAllowed ? "windows" : draft.web_capture_source || "windows"}
               disabled={boot.capture.active} onChange={(e) => set("web_capture_source", e.target.value)}>
               <option value="windows">Windows Live Captions</option>
-              <option value="chatgpt" disabled={!chatgptAllowed}>ChatGPT · Micro (Dictate)</option>
+              <option value="chatgpt" disabled={!chatgptAllowed}>{t("ChatGPT · Micro (Dictate)")}</option>
             </select>
           </Field>
-          {boot.capture.active && <p className="muted">Bấm Pause và chờ chốt transcript trước khi đổi cấu hình thu âm.</p>}
+          {boot.capture.active && <p className="muted">{t("Bấm Pause và chờ chốt transcript trước khi đổi cấu hình thu âm.")}</p>}
           {draft.web_capture_source === "chatgpt" && chatgptAllowed ? <section className="livecaptions-settings">
-            <h3>Thu âm realtime bằng ChatGPT</h3>
-            <p>ChatGPT dùng micro được chọn trong Chrome và xử lý âm thanh trên máy chủ. Nguồn này không tự thu âm thanh hệ thống như Windows Live Captions.</p>
-            <p>Một tab ChatGPT nghe liên tục. App đọc chữ đang cập nhật trong ô nhập; phần đang nói hiện ngay và phần ổn định được lưu vào transcript, đồng thời dùng cho dịch.</p>
-            <p>Tab thu âm không nhận câu hỏi từ app. Pause lưu phần chữ cuối, dừng micro và đóng tab thu âm.</p>
+            <h3>{t("Thu âm realtime bằng ChatGPT")}</h3>
+            <p>{t("ChatGPT dùng micro được chọn trong Chrome và xử lý âm thanh trên máy chủ. Nguồn này không tự thu âm thanh hệ thống như Windows Live Captions.")}</p>
+            <p>{t("Một tab ChatGPT nghe liên tục. App đọc chữ đang cập nhật trong ô nhập; phần đang nói hiện ngay và phần ổn định được lưu vào transcript, đồng thời dùng cho dịch.")}</p>
+            <p>{t("Tab thu âm không nhận câu hỏi từ app. Pause lưu phần chữ cuối, dừng micro và đóng tab thu âm.")}</p>
           </section> : <LiveCaptionsSettings api={api} warning={boot.capture.warning} />}
-          <h3>Translation</h3>
+          <h3>{t("Translation")}</h3>
           {!webEngines.includes(draft.translation_engine) && <p className="muted">
-            Phương thức đã lưu đang được ẩn trên bản web. Chọn phương thức dịch bên dưới rồi lưu để chuyển sang dùng.
+            {t("Phương thức đã lưu đang được ẩn trên bản web. Chọn phương thức dịch bên dưới rồi lưu để chuyển sang dùng.")}
           </p>}
           <div className="form-grid">
-            <Field label="Engine">
+            <Field label={t("Engine")}>
               <select
-                aria-label="Phương thức dịch"
+                aria-label={t("Phương thức dịch")}
                 value={webEngines.includes(draft.translation_engine) ? draft.translation_engine : ""}
                 onChange={(e) => {
                   const engine = e.target.value;
@@ -2079,10 +2097,10 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
                   if (engine === "ollama") set("translation_partial", true);
                 }}
               >
-                {!webEngines.includes(draft.translation_engine) && <option value="" disabled>Chọn phương thức dịch</option>}
+                {!webEngines.includes(draft.translation_engine) && <option value="" disabled>{t("Chọn phương thức dịch")}</option>}
                 {Object.entries(boot.engines).filter(([k]) => webEngines.includes(k)).map(([k, v]) => (
                   <option key={k} value={k}>
-                    {v}
+                    {t(v)}
                   </option>
                 ))}
               </select>
@@ -2095,32 +2113,25 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
             )}
           </div>
           {supportsLiveTranslation(draft.translation_engine) && <Toggle
-            label="Dịch ngay khi đang nói"
+            label={t("Dịch ngay khi đang nói")}
             checked={draft.translation_partial}
             onChange={(v) => set("translation_partial", v)}
           />}
           {draft.translation_engine === "ollama" && <>
             {provider !== "ollama" && <OllamaSettings url={draft.ollama_base_url ?? ""} model={draft.ollama_model ?? ""}
               disabled={saving} onChange={set} loadModels={loadOllamaModels} />}
-            <Field label="Prompt dịch Ollama">
-              <textarea aria-label="Prompt dịch Ollama" rows={3} maxLength={4000} disabled={saving} value={draft.translation_ollama_prompt ?? ""}
+            <Field label={t("Prompt dịch Ollama")}>
+              <textarea aria-label={t("Prompt dịch Ollama")} rows={3} maxLength={4000} disabled={saving} value={draft.translation_ollama_prompt ?? ""}
                 onChange={(e) => set("translation_ollama_prompt", e.target.value)} />
             </Field>
-            <p className="muted">Giữ {"{source}"} và {"{target}"} trong prompt. App gửi từng đoạn ngắn và dùng vài lượt dịch gần nhất để giữ nhất quán thuật ngữ.</p>
+            <p className="muted">{t("Giữ")}{" "}{t("{source}")}{" "}{t("và")}{" "}{t("{target}")}{" "}{t("trong prompt. App gửi từng đoạn ngắn và dùng vài lượt dịch gần nhất để giữ nhất quán thuật ngữ.")}</p>
           </>}
           {draft.translation_engine === "google_web" && <p className="muted">
-            Không cần API key. App tự mở hoặc dùng lại tab Google Translate trong Chrome 9222,
-            nối chữ mới vào cuối ô nguồn và đồng bộ trực tiếp ô dịch về app. Khi Google sửa câu,
-            phần dịch đang chạy trong app cũng cập nhật theo; các phần của tab đã đầy được giữ lại.
-            Gửi cả chữ đang nói, không đợi chốt câu. Mỗi lần Start / Continue chỉ dịch nội dung mới từ lần đó,
-            không gửi lại lịch sử transcript; bản dịch cũ vẫn được lưu và hiển thị.
-            Không xóa nguồn trong tab, không thay phần dịch đã hiển thị. Nội dung được lưu vào database.
-            Khi tab đạt 5.000 ký tự, app mở tab tiếp theo. Sau khi đã lấy và lưu bản dịch,
-            app đóng các tab dịch cũ do app quản lý; nội dung vẫn còn trong app và database.
+            {t("Không cần API key. App tự mở hoặc dùng lại tab Google Translate trong Chrome 9222, nối chữ mới vào cuối ô nguồn và đồng bộ trực tiếp ô dịch về app. Khi Google sửa câu, phần dịch đang chạy trong app cũng cập nhật theo; các phần của tab đã đầy được giữ lại. Gửi cả chữ đang nói, không đợi chốt câu. Mỗi lần Start / Continue chỉ dịch nội dung mới từ lần đó, không gửi lại lịch sử transcript; bản dịch cũ vẫn được lưu và hiển thị. Không xóa nguồn trong tab, không thay phần dịch đã hiển thị. Nội dung được lưu vào database. Khi tab đạt 5.000 ký tự, app mở tab tiếp theo. Sau khi đã lấy và lưu bản dịch, app đóng các tab dịch cũ do app quản lý; nội dung vẫn còn trong app và database.")}
           </p>}
           {webEngines.includes(settings.translation_engine) && <div className="inline">
             <Button disabled={!canRun} onClick={() => run("translation-test")}>
-              Test saved configuration
+              {t("Test saved configuration")}
             </Button>
           </div>}
           <h3>Voca</h3>
@@ -2131,32 +2142,32 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
               collectionId={draft.voca_collection_id ?? ""} saving={saving}
               onChange={(value) => set("voca_collection_id", value)} />
           </div>
-          <h3>Caption overlay</h3>
+          <h3>{t("Caption overlay")}</h3>
           <div className="form-grid">
             {input("overlay_font_size", "Cỡ chữ", "number")}
             {input("overlay_lines", "Số dòng", "number")}
             {input("overlay_alpha", "Độ đậm nền (0.1–1)", "number")}
           </div>
           <Toggle
-            label="Hiện bản dịch realtime trong popup transcript"
+            label={t("Hiện bản dịch realtime trong popup transcript")}
             checked={draft.overlay_show_translation}
             onChange={(v) => set("overlay_show_translation", v)}
           />
           <Toggle
-            label="Nền trong suốt"
+            label={t("Nền trong suốt")}
             checked={draft.overlay_transparent}
             onChange={(v) => set("overlay_transparent", v)}
           />
           <Toggle
-            label="Click-through"
+            label={t("Click-through")}
             checked={draft.overlay_click_through}
             onChange={(v) => set("overlay_click_through", v)}
           />
         </div>
         <div className="modal-foot">
-          {saveError ? <span role="alert">{saveError}</span> : <span>Cài đặt dùng chung với native app</span>}
+          {saveError ? <span role="alert">{t(saveError)}</span> : <span>{t("Cài đặt dùng chung với native app")}</span>}
           <Button className="primary" disabled={saving || checkingLogin} onClick={submitSettings}>
-            {saving ? "Đang lưu…" : "Save settings"}
+            {saving ? t("Đang lưu…") : t("Save settings")}
           </Button>
         </div>
       </section>
@@ -2165,5 +2176,8 @@ function SettingsModal({ settings, boot, close, save, scanLogin, run, canRun }) 
 }
 
 const realtimePopupCid = new URLSearchParams(window.location.search).get('realtime_popup');
-createRoot(document.getElementById("root")).render(realtimePopupCid
-  ? <RealtimePopup cid={realtimePopupCid} api={api} post={post} /> : <App />);
+createRoot(document.getElementById("root")).render(
+  <LocaleProvider>
+    {realtimePopupCid ? <RealtimePopup cid={realtimePopupCid} api={api} post={post} /> : <App />}
+  </LocaleProvider>,
+);

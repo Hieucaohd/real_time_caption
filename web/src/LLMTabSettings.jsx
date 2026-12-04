@@ -1,9 +1,11 @@
+import { useLocale } from "./locale";
 import React, { useState } from "react";
 import { ChevronDown, Save, Settings2 } from "lucide-react";
 import { LLMProviderField } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
 
 export default function LLMTabSettings({ tab, tabs, settings, preferences, save, openSettings, locked = false }) {
+  const { t } = useLocale();
   const [selectedTab, setSelectedTab] = useState(tabs[0][0]);
   const scope = tab || selectedTab;
   const saved = preferences.llm_tab_overrides?.[scope] || { provider: "", model: "" };
@@ -34,38 +36,38 @@ export default function LLMTabSettings({ tab, tabs, settings, preferences, save,
   }
 
   return <details className="llm-tab-settings">
-    <summary><Settings2 size={14} /><strong>Cài đặt nâng cao</strong><ChevronDown className="settings-chevron" size={15} /></summary>
+    <summary><Settings2 size={14} /><strong>{t("Cài đặt nâng cao")}</strong><ChevronDown className="settings-chevron" size={15} /></summary>
     <form className="llm-tab-form" onSubmit={submit}>
-      <p className="muted">Cấu hình AI này áp dụng cho tab trong cuộc hội thoại hiện tại.</p>
+      <p className="muted">{t("Cấu hình AI này áp dụng cho tab trong cuộc hội thoại hiện tại.")}</p>
       <div className="form-grid">
-        {!tab && <label className="field"><span>Tab hỏi đáp</span>
+        {!tab && <label className="field"><span>{t("Tab hỏi đáp")}</span>
           <select value={selectedTab} disabled={saving} onChange={event => {
             setSelectedTab(event.target.value);
             setDraft(null);
             setError("");
           }}>
-            {tabs.map(([key, , label]) => <option key={key} value={key}>{label}</option>)}
+            {tabs.map(([key, , label]) => <option key={key} value={key}>{t(label)}</option>)}
           </select>
         </label>}
         <LLMProviderField provider={value.provider} setProvider={provider => setDraft({ provider, model: "" })}
           disabled={readOnly} inherit />
-        {provider && <label className="field"><span>Mô hình {provider.label}</span>
+        {provider && <label className="field"><span>{t("Mô hình")}{" "}{provider.label}</span>
           {models ? <select value={value.model} disabled={readOnly}
             onChange={event => setDraft({ ...value, model: event.target.value })}>
-            <option value="">Dùng model trong Settings ({defaultModel})</option>
+            <option value="">{t("Dùng model trong Settings (")}{defaultModel}{t(")")}</option>
             {Object.entries(models).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select> : <input value={value.model} maxLength={200} spellCheck={false} disabled={readOnly}
             placeholder={defaultModel} onChange={event => setDraft({ ...value, model: event.target.value })} />}
         </label>}
       </div>
       <div className="inline">
-        <button type="submit" disabled={disabled}><Save size={15} />{saving ? "Đang lưu…" : "Lưu cấu hình AI"}</button>
-        {effective && <small className="muted">Đang dùng {apiProviderInfo(effective.provider)?.label || "ChatGPT"}{effective.model && ` · ${effective.model}`}</small>}
+        <button type="submit" disabled={disabled}><Save size={15} />{saving ? t("Đang lưu…") : t("Lưu cấu hình AI")}</button>
+        {effective && <small className="muted">{t("Đang dùng")}{" "}{apiProviderInfo(effective.provider)?.label || "ChatGPT"}{effective.model && ` · ${effective.model}`}</small>}
       </div>
-      {provider && <p className="muted">Thông tin kết nối dùng từ <button type="button" onClick={openSettings}>Settings chung</button>.
-        {!models && " Để trống model để dùng model trong Settings."}</p>}
-      {locked && <p className="muted">Bấm Stop và chờ Chat realtime dừng để đổi cấu hình AI.</p>}
-      {error && <p role="alert">{error}</p>}
+      {provider && <p className="muted">{t("Thông tin kết nối dùng từ")}{" "}<button type="button" onClick={openSettings}>{t("Settings chung")}</button>.
+        {!models && t(" Để trống model để dùng model trong Settings.")}</p>}
+      {locked && <p className="muted">{t("Bấm Stop và chờ Chat realtime dừng để đổi cấu hình AI.")}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </form>
   </details>;
 }

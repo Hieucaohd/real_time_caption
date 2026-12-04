@@ -1,8 +1,10 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import RealtimeChat from "./RealtimeChat";
 
 export default function RealtimePopup({ cid, api, post }) {
+  const { setLanguage, t } = useLocale();
   const [meta, setMeta] = useState(null), [opacity, setOpacity] = useState(null), [error, setError] = useState('');
   const [fontSize, setFontSize] = useState(null);
   const savedFont = useRef(null);
@@ -14,11 +16,14 @@ export default function RealtimePopup({ cid, api, post }) {
       if (!alive) return;
       setMeta(value); saved.current = value.opacity; setOpacity(value.opacity);
       savedFont.current = value.font_size ?? 16; setFontSize(savedFont.current);
-      document.title = 'Chat realtime · ' + value.title;
+      if (value.language) setLanguage(value.language);
       document.documentElement.dataset.theme = value.theme === 'dark' ? 'dark' : 'light';
     }).catch(e => { if (alive) setError(e.message); });
     return () => { alive = false; };
-  }, [cid, api]);
+  }, [cid, api, setLanguage]);
+  useEffect(() => {
+    document.title = meta ? t("Chat realtime") + " · " + meta.title : t("Chat realtime");
+  }, [meta, t]);
   useEffect(() => {
     if (opacity === null || opacity === saved.current) return;
     const timer = setTimeout(() => {
@@ -46,22 +51,22 @@ export default function RealtimePopup({ cid, api, post }) {
   }, [fontSize, api, base]);
   return <main className="realtime-popup" style={{ '--rt-popup-font-size': `${fontSize ?? 16}px` }}>
     <header className="rt-popup-header">
-      <strong title={meta?.title}>{meta?.title || 'Chat realtime'}</strong>
-      <label className="rt-font-size">Cỡ chữ
-        <input aria-label="Cỡ chữ popup" type="range" min="1" max="32" step="1"
+      <strong title={meta?.title}>{meta?.title || t("Chat realtime")}</strong>
+      <label className="rt-font-size">{t("Cỡ chữ")}
+        <input aria-label={t("Cỡ chữ popup")} type="range" min="1" max="32" step="1"
           disabled={!meta} value={fontSize ?? 16} onChange={e => setFontSize(Number(e.target.value))} />
-        <span>{fontSize ?? 16}px</span>
+        <span>{fontSize ?? 16}{t("px")}</span>
       </label>
-      <label className="rt-opacity">Độ trong suốt
-        <input aria-label="Độ trong suốt popup" type="range" min="0" max="60" step="5"
+      <label className="rt-opacity">{t("Độ trong suốt")}
+        <input aria-label={t("Độ trong suốt popup")} type="range" min="0" max="60" step="5"
           disabled={!meta?.visible} value={100 - (opacity ?? 100)} onChange={e => setOpacity(100 - Number(e.target.value))} />
         <span>{100 - (opacity ?? 100)}%</span>
       </label>
-      <button title="Đóng popup (tiếp tục phiên chat)" aria-label="Đóng popup Chat realtime"
+      <button title={t("Đóng popup (tiếp tục phiên chat)")} aria-label={t("Đóng popup Chat realtime")}
         onClick={() => api(base, { method: 'DELETE' }).catch(e => setError(e.message))}><X size={17} /></button>
     </header>
-    {error && <p className="rt-error" role="alert">{error}</p>}
-    {meta && !meta.visible && <p className="rt-notice">Mở lại popup bằng nút Popup Chat realtime ở cửa sổ chính để kết nối điều khiển độ trong suốt.</p>}
+    {error && <p className="rt-error" role="alert">{t(error)}</p>}
+    {meta && !meta.visible && <p className="rt-notice">{t("Mở lại popup bằng nút Popup Chat realtime ở cửa sổ chính để kết nối điều khiển độ trong suốt.")}</p>}
     <RealtimeChat key={cid} cid={cid} api={api} post={post} popup />
   </main>;
 }

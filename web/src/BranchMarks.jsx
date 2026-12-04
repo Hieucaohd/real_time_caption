@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { readingMarkRange } from "./readingMark";
 
@@ -10,6 +11,7 @@ function sourceRange(root, group) {
 }
 
 export default function BranchMarks({ answerRef, nodeId, content, marks = [], onSelect, onHover }) {
+  const { t } = useLocale();
   const signature = JSON.stringify(marks);
   const groups = useMemo(() => {
     const byRange = new Map();
@@ -115,28 +117,28 @@ export default function BranchMarks({ answerRef, nodeId, content, marks = [], on
     {interactive ? <button type="button" className="branch-mark-link" onClick={() => open(child)}
       onPointerEnter={() => setHover({ children: [child] })} onPointerLeave={() => setHover(null)}
       onFocus={() => setHover({ children: [child] })} onBlur={() => setHover(null)}>
-      {child.title}{child.hidden ? " (đã ẩn)" : ""}
-    </button> : <>{child.title}{child.hidden ? " (đã ẩn)" : ""}</>}
+      {child.title}{child.hidden ? t(" (đã ẩn)") : ""}
+    </button> : <>{child.title}{child.hidden ? t(" (đã ẩn)") : ""}</>}
   </li>)}</ul>;
   const location = (item) => ({ left: item.x,
     ...(item.y > window.innerHeight / 2 ? { bottom: window.innerHeight - item.y + 12 } : { top: item.y + 16 }) });
   if (!groups.length) return null;
   return <>
     <details className="branch-marks-list">
-      <summary>Các đoạn đã tạo nhánh ({groups.length})</summary>
-      <p className="muted">Di chuột lên dấu xanh để làm sáng node con và đường nối. Bấm đoạn đánh dấu hoặc tên node để mở câu trả lời.</p>
+      <summary>{t("Các đoạn đã tạo nhánh (")}{groups.length}{t(")")}</summary>
+      <p className="muted">{t("Di chuột lên dấu xanh để làm sáng node con và đường nối. Bấm đoạn đánh dấu hoặc tên node để mở câu trả lời.")}</p>
       {groups.map((group) => <div className="branch-mark-entry" key={group.key}>
         <blockquote>{group.excerpt}</blockquote>
-        <small>Node con đã tạo:</small>{names(group.children, true)}
+        <small>{t("Node con đã tạo:")}</small>{names(group.children, true)}
       </div>)}
     </details>
     {!picker && hover?.x !== undefined && <div role="tooltip" className="branch-mark-tooltip" style={location(hover)}>
-      <strong>Node con từ đoạn này</strong>{names(hover.children)}
-      <small>Bấm để {hover.children.length === 1 ? "mở node con" : "chọn node con"}.</small>
+      <strong>{t("Node con từ đoạn này")}</strong>{names(hover.children)}
+      <small>{t("Bấm để")}{" "}{hover.children.length === 1 ? t("mở node con") : t("chọn node con")}.</small>
     </div>}
-    {picker && <div ref={popup} role="dialog" aria-label="Chọn node con" className="branch-mark-tooltip branch-mark-picker" style={location(picker)}>
-      <strong>Chọn node con</strong>{names(picker.children, true)}
-      <button type="button" onClick={() => { setPicker(null); setHover(null); }}>Đóng</button>
+    {picker && <div ref={popup} role="dialog" aria-label={t("Chọn node con")} className="branch-mark-tooltip branch-mark-picker" style={location(picker)}>
+      <strong>{t("Chọn node con")}</strong>{names(picker.children, true)}
+      <button type="button" onClick={() => { setPicker(null); setHover(null); }}>{t("Đóng")}</button>
     </div>}
   </>;
 }

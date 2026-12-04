@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React from "react";
 import { Pencil, RefreshCw, Save } from "lucide-react";
 
@@ -21,20 +22,23 @@ export default function ChatOptions({
   apiProvider = false,
   children,
 }) {
+  const { t } = useLocale();
   const set = (key, next) => onChange({ [key]: next });
   const newTab = scope === "chat" && showNewChat && !!value.new_chat;
+  const scopeLabel = t({ chat: "Chat", research: "Nghiên cứu theo nhánh", realtime: "Chat realtime" }[scope]);
+  const fieldLabel = (label) => t("{scope} · {field}", { scope: scopeLabel, field: t(label) });
   return (
     <fieldset className="options chat-options" disabled={disabled}>
       {!managedContext && !apiProvider && <label className="field">
-        <span>ChatGPT tab</span>
+        <span>{t("ChatGPT tab")}</span>
         <div className="inline">
           <select
-            aria-label={scope + " ChatGPT tab"}
+            aria-label={fieldLabel("ChatGPT tab")}
             value={value.selected_tab || ""}
             disabled={tabDisabled || newTab}
             onChange={(e) => set("selected_tab", e.target.value)}
           >
-            <option value="">Chọn tab Chrome…</option>
+            <option value="">{t("Chọn tab Chrome…")}</option>
             {tabs.map((t) => (
               <option key={t.key} value={t.key}>
                 {t.title}
@@ -43,14 +47,14 @@ export default function ChatOptions({
             {value.selected_tab &&
               !tabs.some((t) => t.key === value.selected_tab) && (
                 <option value={value.selected_tab}>
-                  {value.selected_tab_title || "Tab đã lưu — Refresh để xem"}
+                  {value.selected_tab_title || t("Tab đã lưu — Refresh để xem")}
                 </option>
               )}
           </select>
           <button
             type="button"
-            title="Refresh Chrome tabs"
-            aria-label="Refresh Chrome tabs"
+            title={t("Refresh Chrome tabs")}
+            aria-label={t("Refresh Chrome tabs")}
             onClick={scanTabs}
             disabled={loadingTabs || tabDisabled || newTab}
           >
@@ -59,10 +63,10 @@ export default function ChatOptions({
         </div>
       </label>}
       <label className="field">
-        <span>{managedContext ? "Prompt · Hỏi đáp" : "Prompt"}</span>
+        <span>{managedContext ? t("Prompt · Hỏi đáp") : t("Prompt")}</span>
         <div className="inline">
           <select
-            aria-label={scope + " Prompt"}
+            aria-label={fieldLabel("Prompt")}
             value={value.prompt || prompts.at(-1) || ""}
             onChange={(e) => set("prompt", e.target.value)}
           >
@@ -72,8 +76,8 @@ export default function ChatOptions({
           </select>
           <button
             type="button"
-            title="Edit prompt"
-            aria-label="Edit prompt"
+            title={t("Edit prompt")}
+            aria-label={t("Edit prompt")}
             onClick={editPrompt}
           >
             <Pencil size={16} />
@@ -81,27 +85,27 @@ export default function ChatOptions({
         </div>
       </label>
       {!apiProvider && (managedContext ? [
-        ["power", "Power · Gợi ý", "Suggestions Power"],
-        ["reply_power", "Power · Hỏi đáp", "Reply Power"],
-        ["summary_power", "Power · Tóm tắt", "Summary Power"],
-      ] : [["power", "Power", "Power"]]).map(([key, label, control]) => <label className="field" key={key}>
-        <span>{label}</span>
+        ["power", "Power · Gợi ý"],
+        ["reply_power", "Power · Hỏi đáp"],
+        ["summary_power", "Power · Tóm tắt"],
+      ] : [["power", "Power"]]).map(([key, label]) => <label className="field" key={key}>
+        <span>{t(label)}</span>
         <select
-          aria-label={`${scope} ${control}`}
+          aria-label={fieldLabel(label)}
           value={value[key] ?? -1}
           onChange={(e) => set(key, +e.target.value)}
         >
           {["Giữ nguyên", "Instant", "Medium", "High"].map((p, i) => (
             <option key={p} value={i - 1}>
-              {p}
+              {t(p)}
             </option>
           ))}
         </select>
       </label>)}
       {!managedContext && <label className="field">
-        <span>Số dòng transcript (0 = tất cả)</span>
+        <span>{t("Số dòng transcript (0 = tất cả)")}</span>
         <input
-          aria-label={scope + " transcript lines"}
+          aria-label={fieldLabel("Số dòng transcript (0 = tất cả)")}
           disabled={!attachmentsAllowed && !apiProvider}
           type="number"
           min="0"
@@ -123,13 +127,13 @@ export default function ChatOptions({
             disabled={!attachmentsAllowed && key !== "new_chat" && !(apiProvider && key !== "screenshot")}
             onChange={(e) => set(key, e.target.checked)}
           />
-          {apiProvider && key === "attach_transcript" ? "Gửi transcript dạng văn bản" :
-            apiProvider && key === "attach_history" ? "Gửi lịch sử dạng văn bản" : label}
+          {apiProvider && key === "attach_transcript" ? t("Gửi transcript dạng văn bản") :
+            apiProvider && key === "attach_history" ? t("Gửi lịch sử dạng văn bản") : t(label)}
         </label>
       ))}
       {children}
       {onSave && <button type="button" onClick={onSave} disabled={saving || loadingTabs}>
-        <Save size={16} /> {saving ? "Đang lưu…" : "Lưu cài đặt Chat"}
+        <Save size={16} /> {saving ? t("Đang lưu…") : t("Lưu cài đặt Chat")}
       </button>}
     </fieldset>
   );

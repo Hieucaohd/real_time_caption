@@ -10,6 +10,7 @@
     "ollama_model": "qwen3.5:4b-q4_K_M",
     "chatgpt_plan": "",
     "chatgpt_login_status": "",
+    "web_language": "vi",
     "web_capture_source": "chatgpt",
     "device_label": "",
     "model": "small.en",

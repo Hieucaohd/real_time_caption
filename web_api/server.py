@@ -45,8 +45,9 @@ ROOT = paths.BUNDLE_DIR
 DIST = ROOT / 'web' / 'dist'
 SettingsPatch = create_model('SettingsPatch', __config__=ConfigDict(extra='forbid', strict=True),
     web_theme=(Literal['light', 'dark'] | None, None),
+    web_language=(Literal['vi', 'en'] | None, None),
     **{name: (kind | None, None) for name, kind in get_type_hints(Settings).items()
-       if name not in ('chatgpt_login_status', 'openrouter_setup_complete',
+       if name not in ('web_language', 'chatgpt_login_status', 'openrouter_setup_complete',
                        'cloudflare_setup_complete', 'groq_setup_complete', 'ollama_setup_complete')})
 
 

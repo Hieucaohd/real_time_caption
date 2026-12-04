@@ -39,60 +39,60 @@ def main():
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
             page.locator('nav button').nth(1).click()
-            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
-            chosen = page.get_by_label('chat ChatGPT tab', exact=True)
+            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
+            chosen = page.get_by_label('Hỏi đáp · Tab ChatGPT', exact=True)
             expect(chosen).to_have_value('closed')
             expect(chosen.locator('option[value="first"]')).to_have_count(1)
             scan.assert_called_once()
             available.pop(0)  # The tab closes between entering Chat and pressing Send.
-            page.get_by_label('chat Power', exact=True).select_option('2')
+            page.get_by_label('Hỏi đáp · Mức suy luận', exact=True).select_option('2')
             page.locator('.chat-composer textarea').fill('Keep my question for manual retry')
-            page.get_by_role('button', name='Send', exact=True).click()
-            chat_bell = page.get_by_role('button', name='Thông báo Chat', exact=True)
+            page.get_by_role('button', name='Gửi', exact=True).click()
+            chat_bell = page.get_by_role('button', name='Thông báo Hỏi đáp', exact=True)
             expect(chat_bell.locator('.job-notification-badge')).to_have_text('1')
             expect(page.locator('.workspace .job')).to_have_count(0)
             chat_bell.click()
-            chat_notifications = page.get_by_role('dialog', name='Thông báo Chat', exact=True)
+            chat_notifications = page.get_by_role('dialog', name='Thông báo Hỏi đáp', exact=True)
             expect(chat_notifications.locator('.job.error')).to_contain_text('hiện tại đang chọn tab này: First ChatGPT')
             expect(chat_bell.locator('.job-notification-badge')).to_have_count(0)
             expect(chosen).to_have_value('first')
-            expect(page.get_by_label('chat Power', exact=True)).to_have_value('2')
+            expect(page.get_by_label('Hỏi đáp · Mức suy luận', exact=True)).to_have_value('2')
             assert Settings.load().chatgpt_selected_tab == 'first'
             page.wait_for_timeout(1500)
             ask.assert_called_once(); assert scan.call_count == 2
             assert len(fixture.service.jobs) == 1
             # Manual choice overrides the recovered tab only when Retry is clicked.
-            page.get_by_label('Câu hỏi Chat', exact=True).click()
+            page.get_by_label('Câu hỏi ở tab Hỏi đáp', exact=True).click()
             expect(chat_notifications).to_have_count(0)  # Clicking outside closes the list.
-            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
             chosen.select_option('second')
             chat_bell.click()
             chat_notifications.get_by_role('button', name='Thử lại', exact=True).click()
-            expect(chat_notifications.get_by_role('listitem').first).to_contain_text('Chat · Hoàn tất')
+            expect(chat_notifications.get_by_role('listitem').first).to_contain_text('Hỏi đáp · Hoàn tất')
             assert ask.call_count == 2
             assert ask.call_args.kwargs['selected_tab'] == 'second'
             assert [m.role for m in fixture.service.store.messages(fixture.cid)] == ['user', 'bot']
             page.reload()
             page.locator('nav button').nth(1).click()
-            page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
+            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
             expect(chosen).to_have_value('first')  # Recovered selection was persisted.
             expect(chosen.locator('option[value="second"]')).to_have_count(1)
             assert scan.call_count == 3  # Reload checks the tab without resending the question.
             assert ask.call_count == 2 and not errors, errors
             with patch('web_api.service.chatgpt.open_new_chatgpt_tab', return_value=tab('fresh', 'Fresh ChatGPT')) as open_tab, \
                     patch('web_api.service.chatgpt.ask', return_value='Answer in a fresh tab') as new_ask:
-                page.get_by_label('New ChatGPT chat', exact=True).check()
+                page.get_by_label('Cuộc hội thoại ChatGPT mới', exact=True).check()
                 expect(chosen).to_be_disabled()
-                expect(page.get_by_role('button', name='Refresh Chrome tabs', exact=True)).to_be_disabled()
+                expect(page.get_by_role('button', name='Tải lại danh sách tab Chrome', exact=True)).to_be_disabled()
                 page.locator('.chat-composer textarea').fill('Use a fresh tab')
-                page.get_by_role('button', name='Send', exact=True).click()
+                page.get_by_role('button', name='Gửi', exact=True).click()
                 expect(page.locator('.chat-scroll')).to_contain_text('Answer in a fresh tab')
                 open_tab.assert_called_once()
                 assert open_tab.call_args.kwargs['return_tab']
                 assert new_ask.call_args.kwargs['selected_tab'] == 'fresh'
                 assert new_ask.call_args.kwargs['new_chat'] is False
-                page.get_by_role('button', name='Cài đặt Chat', exact=True).click()
-                page.get_by_label('New ChatGPT chat', exact=True).uncheck()
+                page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
+                page.get_by_label('Cuộc hội thoại ChatGPT mới', exact=True).uncheck()
                 expect(chosen).to_be_enabled()
                 expect(chosen).to_have_value('first')
                 assert scan.call_count == 4
@@ -107,11 +107,11 @@ def main():
                     fixture.service.jobs[job_id] = dict(id=job_id, kind=kind, status=status, detail=detail, conversation_id=fixture.cid)
                 fixture.service.job_cancel['demo-summary'] = stop_summary
             nav = page.locator('nav')
-            nav.get_by_role('button', name='Summary', exact=True).click()
-            summary_bell = page.get_by_role('button', name='Thông báo Summary', exact=True)
+            nav.get_by_role('button', name='Tóm tắt', exact=True).click()
+            summary_bell = page.get_by_role('button', name='Thông báo Tóm tắt', exact=True)
             expect(summary_bell.locator('.job-notification-running')).to_be_visible()
             summary_bell.click()
-            summary_notifications = page.get_by_role('dialog', name='Thông báo Summary', exact=True)
+            summary_notifications = page.get_by_role('dialog', name='Thông báo Tóm tắt', exact=True)
             expect(summary_notifications.get_by_role('listitem')).to_have_count(1)
             expect(page.locator('.workspace .job')).to_have_count(0)
             with page.expect_response('**/jobs/demo-summary/cancel'):
@@ -120,11 +120,11 @@ def main():
             page.keyboard.press('Escape')
             expect(summary_notifications).to_have_count(0)
             expect(summary_bell).to_be_focused()
-            nav.get_by_role('button', name='Vocabulary', exact=True).click()
-            words_bell = page.get_by_role('button', name='Thông báo Vocabulary', exact=True)
+            nav.get_by_role('button', name='Từ vựng', exact=True).click()
+            words_bell = page.get_by_role('button', name='Thông báo Từ vựng', exact=True)
             expect(words_bell.locator('.job-notification-badge')).to_have_text('2')
             words_bell.click()
-            words_notifications = page.get_by_role('dialog', name='Thông báo Vocabulary', exact=True)
+            words_notifications = page.get_by_role('dialog', name='Thông báo Từ vựng', exact=True)
             expect(words_notifications.get_by_role('listitem')).to_have_count(2)
             expect(words_notifications.get_by_role('listitem').first).to_contain_text('Đã lưu từ vào Voca')
             expect(words_notifications.get_by_role('listitem').last).to_contain_text('Đã giải thích từ')
@@ -133,12 +133,12 @@ def main():
             page.evaluate("document.documentElement.dataset.theme = 'dark'")
             expect(words_notifications).to_be_in_viewport(ratio=1)
             page.keyboard.press('Escape')
-            page.get_by_role('button', name='Cài đặt Vocabulary', exact=True).click()
-            expect(page.get_by_role('dialog', name='Cài đặt Vocabulary', exact=True)).to_be_in_viewport(ratio=1)
+            page.get_by_role('button', name='Cài đặt Từ vựng', exact=True).click()
+            expect(page.get_by_role('dialog', name='Cài đặt Từ vựng', exact=True)).to_be_in_viewport(ratio=1)
             page.set_viewport_size({'width': 1440, 'height': 1000})
 
-            for label in ('Transcript', 'Chat', 'Nghiên cứu theo nhánh', 'Summary',
-                          'Translation', 'Vocabulary', 'Chat realtime'):
+            for label in ('Bản ghi', 'Hỏi đáp', 'Nghiên cứu theo nhánh', 'Tóm tắt',
+                          'Bản dịch', 'Từ vựng', 'Hỏi đáp trực tiếp'):
                 nav.get_by_role('button', name=label, exact=True).click()
                 gear = page.get_by_role('button', name='Cài đặt ' + label, exact=True)
                 bell = page.get_by_role('button', name='Thông báo ' + label, exact=True)
@@ -154,8 +154,8 @@ def main():
                 expect(bell).to_be_focused()
             page.get_by_role('button', name='Tập trung đọc', exact=True).click()
             gear.click()
-            expect(settings.get_by_label('Chu kỳ Chat realtime')).to_be_visible()
-            settings.get_by_role('button', name='Đóng cài đặt chat realtime').click()
+            expect(settings.get_by_label('Chu kỳ hỏi đáp trực tiếp')).to_be_visible()
+            settings.get_by_role('button', name='Đóng cài đặt hỏi đáp trực tiếp').click()
             expect(gear).to_be_focused()
             assert not errors, errors
             browser.close()

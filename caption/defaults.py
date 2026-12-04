@@ -64,7 +64,7 @@ def validate(data):
                                     'cloudflare_model': DEFAULT_CLOUDFLARE_MODEL, 'groq_model': DEFAULT_GROQ_MODEL,
                                     'ollama_model': DEFAULT_OLLAMA_MODEL,
                                     'cloudflare_account_id': '', 'ollama_base_url': '',
-                                    'transcript_export_max_lines': 0,
+                                    'transcript_export_max_lines': 0, 'web_language': 'vi',
                                     **settings}}
     if isinstance(data['research'], dict):
         data = {**data, 'research': {'batch_questions': False, **data['research']}}
@@ -114,6 +114,7 @@ def validate(data):
     data['settings'].update(cloudflare_account_id=account_id, ollama_base_url=base_url)
     choice('settings', 'chatgpt_login_status', CHATGPT_LOGIN_STATUSES)
     choice('settings', 'web_capture_source', ('windows', 'chatgpt'))
+    choice('settings', 'web_language', ('vi', 'en'))
     choice('settings', 'translation_engine', ('azure', 'google', 'chrome', 'google_web', 'ollama', 'gemini', 'vinai'))
     choice('settings', 'translation_google_web_model', ('', 'classic', 'advanced'))
     prompt = data['settings']['translation_ollama_prompt']

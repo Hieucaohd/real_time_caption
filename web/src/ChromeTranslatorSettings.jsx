@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useState } from "react";
 import { chromeTranslator } from "./chromeTranslator";
 
@@ -9,6 +10,7 @@ const errors = {
 };
 
 export default function ChromeTranslatorSettings({ source, target }) {
+  const { t } = useLocale();
   const [, render] = useState(0);
   const [availability, setAvailability] = useState({});
   const pair = `${source}:${target}`;
@@ -26,19 +28,18 @@ export default function ChromeTranslatorSettings({ source, target }) {
   const error = current.error || (current.value === "unavailable" ? "unavailable" : "") || state.code;
   const busy = state.status === "preparing";
   return <section className="card" aria-label="Chrome Translator API">
-    <p>Dịch ngay trên máy, không cần API key và không tính phí theo ký tự.
-      Giữ tab ứng dụng mở trong Chrome được chạy bằng launch_chrome.bat.</p>
-    <p>Lần đầu dùng một cặp ngôn ngữ có thể cần tải gói qua Internet.</p>
+    <p>{t("Dịch ngay trên máy, không cần API key và không tính phí theo ký tự. Giữ tab ứng dụng mở trong Chrome được chạy bằng launch_chrome.bat.")}</p>
+    <p>{t("Lần đầu dùng một cặp ngôn ngữ có thể cần tải gói qua Internet.")}</p>
     <button type="button" disabled={busy || !!current.error || current.value === "unavailable" || state.status === "ready"}
       onClick={() => chromeTranslator.prepare(source, target).catch(() => {})}>
-      {busy ? "Đang khởi tạo…" : state.status === "ready" ? "Đã sẵn sàng" : "Tải / khởi tạo gói ngôn ngữ"}
+      {busy ? t("Đang khởi tạo…") : state.status === "ready" ? t("Đã sẵn sàng") : t("Tải / khởi tạo gói ngôn ngữ")}
     </button>
-    <p role="status">{state.status === "ready" ? `Sẵn sàng dịch ${source} → ${target}.`
-      : busy ? `Đang chuẩn bị ${source} → ${target}: ${state.progress}%`
-      : current.value === "available" ? "Gói ngôn ngữ đã có trên máy; có thể khởi tạo ngay."
-      : "Sau khi khởi tạo, bấm Lưu cài đặt và bật Auto translate để dịch tự động."}</p>
-    {busy && <progress max="100" value={state.progress} aria-label="Tiến trình tải gói ngôn ngữ" />}
+    <p role="status">{state.status === "ready" ? t("Sẵn sàng dịch {source} → {target}.", { source: source, target: target })
+      : busy ? t("Đang chuẩn bị {source} → {target}: {progress}%", { source: source, target: target, progress: state.progress })
+      : current.value === "available" ? t("Gói ngôn ngữ đã có trên máy; có thể khởi tạo ngay.")
+      : t("Sau khi khởi tạo, bấm Lưu cài đặt và bật Auto translate để dịch tự động.")}</p>
+    {busy && <progress max="100" value={state.progress} aria-label={t("Tiến trình tải gói ngôn ngữ")} />}
     {error && <p role="alert" className="alert">{errors[error] || errors.prepare}</p>}
-    <small>Để cập nhật nhanh: đặt Số câu mỗi nhóm = 1; bật Dịch ngay khi đang nói để dịch trước khi hết câu. Bản dịch tạm có thể thay đổi khi có thêm từ.</small>
+    <small>{t("Để cập nhật nhanh: đặt Số câu mỗi nhóm = 1; bật Dịch ngay khi đang nói để dịch trước khi hết câu. Bản dịch tạm có thể thay đổi khi có thêm từ.")}</small>
   </section>;
 }

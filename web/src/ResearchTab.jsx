@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import RecopyAnswer from "./RecopyAnswer";
@@ -79,6 +80,7 @@ export default function ResearchTab({
   uiDefaults,
   settingsSlot,
 }) {
+  const { t } = useLocale();
   const storageKey = "rtc-research-" + cid;
   const [nodes, setNodes] = useState([]),
     [selected, setSelected] = useState(() => readSaved(storageKey, ""));
@@ -230,7 +232,7 @@ export default function ResearchTab({
     setNotice("");
     try {
       const result = await post(base + "/" + node.id + "/open-chatgpt", {});
-      setNotice(`Đã mở ChatGPT và cuộn tới câu trả lời thứ ${result.response_position}.`);
+      setNotice(t("Đã mở ChatGPT và cuộn tới câu trả lời thứ {position}.", { position: result.response_position }));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -247,7 +249,7 @@ export default function ResearchTab({
       nodes.forEach((n) => { if (ids.has(n.parent_id)) ids.add(n.id); });
     } while (size !== ids.size);
     if (operation === "delete" && !window.confirm(
-      `Xóa vĩnh viễn “${node.title}” và ${ids.size - 1} node con? Câu trả lời và ảnh của nhánh sẽ bị xóa. Lịch sử Chat gốc vẫn được giữ.`,
+      t("Xóa vĩnh viễn “{title}” và {count} node con? Câu trả lời và ảnh của nhánh sẽ bị xóa. Lịch sử Chat gốc vẫn được giữ.", { title: node.title, count: ids.size - 1 }),
     )) return;
     setChangingBranch(true);
     await action(async () => {
@@ -373,25 +375,25 @@ export default function ResearchTab({
   return (
     <section className="research">
       {settingsSlot && createPortal(
-        <fieldset className="options" aria-label="Hiển thị nhánh">
+        <fieldset className="options" aria-label={t("Hiển thị nhánh")}>
           <label className="toggle">
             <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-            Hiện node đã ẩn ({nodes.filter((n) => n.hidden).length})
+            {t("Hiện node đã ẩn (")}{nodes.filter((n) => n.hidden).length}{t(")")}
           </label>
         </fieldset>, settingsSlot)}
       <div className="research-toolbar">
         <div className="research-heading">
           <GitBranch size={21} />
           <div>
-            <h2>Nghiên cứu theo nhánh</h2>
+            <h2>{t("Nghiên cứu theo nhánh")}</h2>
             <span>
               {treeNodes.filter((n) => n.understood).length}/{treeNodes.length}{" "}
-              node đã hiểu ·{" "}
+              {t("node đã hiểu ·")}{" "}
               {
                 nodes.filter((n) => ["queued", "working"].includes(n.status))
                   .length
               }{" "}
-              đang xử lý
+              {t("đang xử lý")}
             </span>
           </div>
         </div>
@@ -404,33 +406,32 @@ export default function ResearchTab({
             }}
           >
             {readerExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-            {readerExpanded ? "Hiện đồ thị" : "Mở rộng câu trả lời"}
+            {readerExpanded ? t("Hiện đồ thị") : t("Mở rộng câu trả lời")}
           </button>
         )}
       </div>
       {error && (
         <div role="alert" className="alert">
-          {error}
-          <button aria-label="Đóng lỗi nghiên cứu" onClick={() => setError("")}>
+          {t(error)}
+          <button aria-label={t("Đóng lỗi nghiên cứu")} onClick={() => setError("")}>
             <X size={14} />
           </button>
         </div>
       )}
       {notice && (
         <div className="research-notice" role="status">
-          {notice}
+          {t(notice)}
         </div>
       )}
       {!roots.length ? (
         <div className="research-welcome">
           <GitBranch size={42} />
-          <h3>Một câu trả lời. Nhiều hướng tìm hiểu.</h3>
+          <h3>{t("Một câu trả lời. Nhiều hướng tìm hiểu.")}</h3>
           <p>
-            Ở tab Chat hoặc Chat realtime, bấm “Nghiên cứu theo nhánh” dưới câu trả lời. Sau đó bôi
-            đen một khái niệm và chuột phải để tạo nhánh con.
+            {t("Ở tab Chat hoặc Chat realtime, bấm “Nghiên cứu theo nhánh” dưới câu trả lời. Sau đó bôi đen một khái niệm và chuột phải để tạo nhánh con.")}
           </p>
           <button className="primary" onClick={goChat}>
-            Mở Chat
+            {t("Mở Chat")}
           </button>
         </div>
       ) : (
@@ -447,21 +448,21 @@ export default function ResearchTab({
           <div className="research-graph">
             <div className="research-map-toolbar">
               <select
-                aria-label="Cây nghiên cứu"
+                aria-label={t("Cây nghiên cứu")}
                 value={rootId || ""}
                 onChange={(e) => select(e.target.value)}
               >
                 {roots.map((n) => (
                   <option key={n.id} value={n.id}>
-                    {n.hidden ? "[Ẩn] " : ""}{n.title}
+                    {n.hidden ? t("[Ẩn] ") : ""}{n.title}
                   </option>
                 ))}
               </select>
               <div className="research-search">
                 <Search size={14} />
                 <input
-                  aria-label="Tìm node"
-                  placeholder="Tìm khái niệm…"
+                  aria-label={t("Tìm node")}
+                  placeholder={t("Tìm khái niệm…")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -485,7 +486,7 @@ export default function ResearchTab({
                       }}
                     >
                       {n.title}
-                      <small>{statusOf(n)}</small>
+                      <small>{t(statusOf(n))}</small>
                     </button>
                   ))}
               </div>
@@ -516,7 +517,7 @@ export default function ResearchTab({
                 <React.Fragment key={n.id}>
                   {i > 0 && <ChevronRight size={11} />}
                   <button title={n.title} onClick={() => select(n.id)}>
-                    {i === 0 ? "Gốc" : n.title}
+                    {i === 0 ? t("Gốc") : n.title}
                   </button>
                 </React.Fragment>
               ))}
@@ -525,31 +526,31 @@ export default function ResearchTab({
               <>
                 <div className="research-reader-head">
                   <span className={"research-status " + reading.status}>
-                    {statusOf(reading)}{reading.hidden ? " · Đã ẩn" : ""}
+                    {t(statusOf(reading))}{reading.hidden ? t(" · Đã ẩn") : ""}
                   </span>
                   <div className="inline">
                     <button onClick={() => openChatGPT(reading)}
                       disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
                       title={reading.response_conversation_url && reading.response_position
-                        ? `Mở tab mới và cuộn tới câu trả lời thứ ${reading.response_position}`
-                        : "Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT"}>
+                        ? t("Mở tab mới và cuộn tới câu trả lời thứ {response_position}", { response_position: reading.response_position })
+                        : t("Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT")}>
                       {openingNode === reading.id ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}
-                      {openingNode === reading.id ? "Đang mở…" : "Mở trên ChatGPT"}
+                      {openingNode === reading.id ? t("Đang mở…") : t("Mở trên ChatGPT")}
                     </button>
                     <button disabled={changingBranch} onClick={() => changeBranch(reading, reading.hidden ? "show" : "hide")}
-                      title="Áp dụng cho node này và toàn bộ node con">
+                      title={t("Áp dụng cho node này và toàn bộ node con")}>
                       {reading.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
-                      {reading.hidden ? "Hiện lại nhánh" : "Ẩn nhánh"}
+                      {reading.hidden ? t("Hiện lại nhánh") : t("Ẩn nhánh")}
                     </button>
                     <button disabled={changingBranch} onClick={() => changeBranch(reading, "delete")}
-                      title="Xóa node này và toàn bộ node con">
-                      <Trash2 size={13} />Xóa nhánh
+                      title={t("Xóa node này và toàn bộ node con")}>
+                      <Trash2 size={13} />{t("Xóa nhánh")}
                     </button>
                     <button
-                      title="Đổi tên node"
+                      title={t("Đổi tên node")}
                       onClick={() => setRenaming({ id: reading.id, title: reading.title })}
                     >
-                      Đổi tên
+                      {t("Đổi tên")}
                     </button>
                     <label className="toggle">
                       <input
@@ -567,7 +568,7 @@ export default function ResearchTab({
                           );
                         }}
                       />
-                      Đã hiểu
+                      {t("Đã hiểu")}
                     </label>
                   </div>
                 </div>
@@ -575,24 +576,24 @@ export default function ResearchTab({
                   <p className="research-response-tab" title={reading.response_tab_title || ""}>
                     {reading.config?.llm
                       ? <strong>{apiProviderInfo(reading.config.llm.provider)?.label} · {reading.config.llm.model}</strong>
-                      : <>Tab ChatGPT trả lời: <strong>{reading.response_tab_title || "Chưa có tên tab được lưu"}</strong></>}
+                      : <>{t("Tab ChatGPT trả lời:")}{" "}<strong>{reading.response_tab_title || t("Chưa có tên tab được lưu")}</strong></>}
                   </p>
                   {!reading.config?.llm && <ResponseSource key={reading.id} response={reading} chatgptAllowed={browserAllowed} onSave={!["queued", "working"].includes(reading.status) ? async (values) => {
                     await api(base + "/" + reading.id + "/source", { method: "PUT", body: values });
                     await refresh();
                   } : undefined} />}
                   <div className="research-question">
-                    <small>CÂU HỎI</small>
+                    <small>{t("CÂU HỎI")}</small>
                     <h3>{reading.question}</h3>
                     {!!reading.attachments?.length && <div className="research-attachments">
-                      <small>ĐÍNH KÈM KHI HỎI ({reading.attachments.length})</small>
+                      <small>{t("ĐÍNH KÈM KHI HỎI (")}{reading.attachments.length}{t(")")}</small>
                       <AttachmentList key={reading.id} files={reading.attachments} cid={cid} className="attachments"
                         getUrl={(file) => `/api${base}/${reading.id}/attachments/${file.position}`} />
                     </div>}
                   </div>
                   {reading.excerpt && (
                     <details className="research-excerpt">
-                      <summary>Đoạn trích từ node cha</summary>
+                      <summary>{t("Đoạn trích từ node cha")}</summary>
                       <blockquote>{reading.excerpt}</blockquote>
                     </details>
                   )}
@@ -607,7 +608,7 @@ export default function ResearchTab({
                     ) : reading.partial ? (
                       <>
                         <small className="muted">
-                          {reading.status === "working" ? "Câu trả lời đang được tạo" : "Nội dung đã nhận trước khi dừng"}
+                          {reading.status === "working" ? t("Câu trả lời đang được tạo") : t("Nội dung đã nhận trước khi dừng")}
                         </small>
                         <pre className="research-stream">{reading.partial}</pre>
                       </>
@@ -618,8 +619,8 @@ export default function ResearchTab({
                         )}
                         <p>
                           {reading.status === "queued"
-                            ? "Đã xếp hàng. Bạn có thể tiếp tục tạo những nhánh khác."
-                            : reading.detail || "Đang chuẩn bị…"}
+                            ? t("Đã xếp hàng. Bạn có thể tiếp tục tạo những nhánh khác.")
+                            : reading.detail || t("Đang chuẩn bị…")}
                         </p>
                       </div>
                     )}
@@ -634,36 +635,32 @@ export default function ResearchTab({
                     reading.status,
                   ) && (
                     <p className={"research-detail " + reading.status}>
-                      {reading.detail}
+                      {t(reading.detail)}
                     </p>
                   )}
                   {reading.parent_id && (
                     <details className="research-request">
-                      <summary>Tùy chỉnh đã dùng cho node này</summary>
+                      <summary>{t("Tùy chỉnh đã dùng cho node này")}</summary>
                       <p>
-                        Power:{" "}
-                        {
-                          ["Giữ nguyên", "Instant", "Medium", "High"][
-                            (reading.config.power ?? -1) + 1
-                          ]
-                        }{" "}
+                        {t("Power:")}{" "}
+                        {t(["Giữ nguyên", "Instant", "Medium", "High"][(reading.config.power ?? -1) + 1])}{" "}
                         ·{" "}
                         {reading.config.attach_transcript
-                          ? "Có transcript"
-                          : "Không kèm transcript"}{" "}
+                          ? t("Có transcript")
+                          : t("Không kèm transcript")}{" "}
                         ·{" "}
                         {reading.config.screenshot
-                          ? "Có ảnh chụp lúc xếp hàng"
-                          : "Không tự chụp màn hình"}
+                          ? t("Có ảnh chụp lúc xếp hàng")
+                          : t("Không tự chụp màn hình")}
                       </p>
                       <p>
-                        Prompt:{" "}
+                        {t("Prompt:")}{" "}
                         {reading.config.prompt ||
-                          "Yêu cầu đã lưu từ phiên bản cũ"}{" "}
+                          t("Yêu cầu đã lưu từ phiên bản cũ")}{" "}
                         ·{" "}
                         {reading.config.new_chat
-                          ? "Tạo cuộc chat mới"
-                          : "Tiếp tục tab ChatGPT đã chọn"}
+                          ? t("Tạo cuộc chat mới")
+                          : t("Tiếp tục tab ChatGPT đã chọn")}
                       </p>
                     </details>
                   )}
@@ -677,7 +674,7 @@ export default function ResearchTab({
                     <>
                       <button className="primary" disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()}>
                         <Plus size={15} />
-                        {preparingDraft ? "Đang chuẩn bị…" : "Tạo nhánh con"}
+                        {preparingDraft ? t("Đang chuẩn bị…") : t("Tạo nhánh con")}
                       </button>
                       <button
                         onClick={() =>
@@ -688,16 +685,16 @@ export default function ResearchTab({
                         }
                       >
                         <Copy size={14} />
-                        Copy
+                        {t("Copy")}
                       </button>
-                      {chatgptAllowed && <small>Bôi đen + chuột phải để hỏi về một đoạn</small>}
+                      {chatgptAllowed && <small>{t("Bôi đen + chuột phải để hỏi về một đoạn")}</small>}
                       <button disabled={savingMark} onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => saveReadingMark()} title="Bôi đen đoạn đã đọc tới rồi bấm để tô vàng. Mỗi node lưu một dấu đọc.">
-                        <Highlighter size={14} />Đánh dấu
+                        onClick={() => saveReadingMark()} title={t("Bôi đen đoạn đã đọc tới rồi bấm để tô vàng. Mỗi node lưu một dấu đọc.")}>
+                        <Highlighter size={14} />{t("Đánh dấu")}
                       </button>
                       {reading.reading_mark && <>
-                        <button onClick={() => scrollToReadingMark(answer.current, reading.reading_mark)}>Tới dấu</button>
-                        <button disabled={savingMark} onClick={() => saveReadingMark(true)}>Bỏ dấu</button>
+                        <button onClick={() => scrollToReadingMark(answer.current, reading.reading_mark)}>{t("Tới dấu")}</button>
+                        <button disabled={savingMark} onClick={() => saveReadingMark(true)}>{t("Bỏ dấu")}</button>
                       </>}
                     </>
                   ) : ["queued", "working"].includes(reading.status) ? (
@@ -707,7 +704,7 @@ export default function ResearchTab({
                       }
                     >
                       <X size={15} />
-                      {reading.status === "working" ? "Hủy chờ phản hồi" : "Hủy xếp hàng"}
+                      {reading.status === "working" ? t("Hủy chờ phản hồi") : t("Hủy xếp hàng")}
                     </button>
                   ) : (
                     <button
@@ -718,13 +715,13 @@ export default function ResearchTab({
                       }
                     >
                       <RefreshCw size={14} />
-                      Thử lại với tab đã lưu
+                      {t("Thử lại với tab đã lưu")}
                     </button>
                   )}
                 </div>
               </>
             ) : (
-              <div className="research-wait">Đang tải node…</div>
+              <div className="research-wait">{t("Đang tải node…")}</div>
             )}
           </div>
         </div>
@@ -743,7 +740,7 @@ export default function ResearchTab({
             onClick={() => createDraft(menu.excerpt, menu.mark)}
           >
             <GitBranch size={16} />
-            Tạo nhánh từ đoạn đã chọn
+            {t("Tạo nhánh từ đoạn đã chọn")}
           </button>
           <button role="menuitem" disabled={!menu.mark} onClick={() => {
             if (menu.excerpt.length > 20000 || menu.mark.text.length > 20000) {
@@ -753,15 +750,15 @@ export default function ResearchTab({
             setLinkSelection({ parentId: selected, excerpt: menu.excerpt, mark: menu.mark });
             setMenu(null);
           }}>
-            <GitBranch size={16} />Chọn node con để liên kết
+            <GitBranch size={16} />{t("Chọn node con để liên kết")}
           </button>
           <button role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={() => saveReadingMark()}>
-            <Highlighter size={16} />Đánh dấu đã đọc tới đây
+            <Highlighter size={16} />{t("Đánh dấu đã đọc tới đây")}
           </button>
         </div>
       )}
       {renaming && <NameModal
-        heading="Đổi tên node" label="Tên hiển thị trên cây" initialTitle={renaming.title} maxLength={100}
+        heading={t("Đổi tên node")} label={t("Tên hiển thị trên cây")} initialTitle={renaming.title} maxLength={100}
         close={() => setRenaming(null)} save={async (title) => {
           const updated = await api(`${base}/${renaming.id}`, { method: "PATCH", body: { title } });
           setNodes((old) => old.map((node) => node.id === updated.id ? { ...node, title: updated.title } : node));
@@ -795,7 +792,8 @@ export default function ResearchTab({
           created={async (children) => {
             window.getSelection()?.removeAllRanges();
             setDraft(null);
-            setNotice(`Đã xếp hàng ${children.length} nhánh${draft.parent_reading_mark ? " và tô vàng đoạn đã chọn ở node cha" : ""}.`);
+            setNotice(t("Đã xếp hàng {count} nhánh", { count: children.length }) +
+              (draft.parent_reading_mark ? t(" và tô vàng đoạn đã chọn ở node cha") : "") + ".");
             await refresh();
           }}
         />

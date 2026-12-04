@@ -57,19 +57,19 @@ def main():
                 {'key': 'fixture', 'title': 'ChatGPT', 'label': 'ChatGPT', 'url': 'https://chatgpt.com/', 'focused': False}]))
             page.goto(base)
             nav = page.locator('nav')
-            nav.get_by_role('button', name='Chat', exact=True).click()
+            nav.get_by_role('button', name='Hỏi đáp', exact=True).click()
             chat = page.locator('.workspace')
             expect(chat.locator('.question-marker')).to_have_count(6)
             top = expect_jump(page, chat, 'Chat question 2?')
             fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'New answer while reading')
             expect(chat.get_by_text('New answer while reading', exact=True)).to_have_count(1)
             assert abs(chat.locator('.chat-scroll').evaluate('el => el.scrollTop') - top) < 2
-            nav.get_by_role('button', name='Chat realtime', exact=True).click()
-            realtime = page.get_by_role('region', name='Hỏi đáp realtime')
+            nav.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            realtime = page.get_by_role('region', name='Hỏi đáp trực tiếp')
             expect(realtime.locator('.question-marker')).to_have_count(6)
             expect_jump(page, realtime, 'Realtime question 4?')
-            page.get_by_role('button', name='Cài đặt Chat realtime', exact=True).click()
-            expect(page.get_by_label('Tự cuộn Chat', exact=True)).not_to_be_checked()
+            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            expect(page.get_by_label('Tự cuộn hỏi đáp', exact=True)).not_to_be_checked()
             expect(page.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_checked()
             page.keyboard.press('Escape')
 
@@ -79,7 +79,7 @@ def main():
             expect(sidebar).to_be_hidden()
             main_width = page.locator('main').bounding_box()['width']
             show_sidebar.hover()
-            expect(sidebar.get_by_label('Search conversations')).to_be_visible()
+            expect(sidebar.get_by_label('Tìm cuộc hội thoại')).to_be_visible()
             sidebar.locator('.conversation-select').first.hover()
             assert page.locator('main').bounding_box()['width'] == main_width
             page.get_by_role('button', name='Tập trung đọc', exact=True).hover()
@@ -97,10 +97,10 @@ def main():
             expect(page.get_by_role('button', name='Thoát tập trung', exact=True)).to_have_attribute('aria-pressed', 'true')
             sidebar.get_by_role('button', name='Thu gọn thanh hội thoại', exact=True).click()
             expect(sidebar).to_be_hidden()
-            for tab, label in [('Chat', 'Câu hỏi Chat'), ('Chat realtime', 'Câu hỏi Chat realtime')]:
+            for tab, label in [('Hỏi đáp', 'Câu hỏi ở tab Hỏi đáp'), ('Hỏi đáp trực tiếp', 'Câu hỏi ở tab Hỏi đáp trực tiếp')]:
                 nav.get_by_role('button', name=tab, exact=True).click()
                 composer = page.get_by_label(label, exact=True)
-                reveal = page.get_by_role('button', name='Mở ô nhập chat', exact=True)
+                reveal = page.get_by_role('button', name='Mở ô nhập câu hỏi', exact=True)
                 expect(composer).to_be_hidden()
                 dock_left = page.locator('.reading-composer:not(.regular)').evaluate('el => el.getBoundingClientRect().left')
                 button = reveal.bounding_box()
@@ -130,7 +130,7 @@ def main():
 
             page.set_viewport_size({'width': 540, 'height': 720})
             page.goto(base + '/?realtime_popup=' + fixture.cid)
-            expect_jump(page, page.get_by_role('region', name='Hỏi đáp realtime'), 'Realtime question 3?')
+            expect_jump(page, page.get_by_role('region', name='Hỏi đáp trực tiếp'), 'Realtime question 3?')
             browser.close()
         print('Question navigation, sidebar peek and pin, and both reading-mode composers passed.')
     finally:

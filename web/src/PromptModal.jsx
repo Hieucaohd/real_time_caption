@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import React, { useState, useEffect } from "react";
 import { X } from "lucide-react";
 
@@ -24,6 +25,7 @@ export default function PromptModal({
   api,
   post,
 }) {
+  const { t } = useLocale();
   const [text, setText] = useState(""),
     [name, setName] = useState(""),
     [loaded, setLoaded] = useState(""),
@@ -61,19 +63,19 @@ export default function PromptModal({
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Edit prompt"
+        aria-label={t("Edit prompt")}
       >
         <div className="modal-head">
-          <h2>Edit {kind} prompt</h2>
+          <h2>{t("Edit {section} prompt", { section: t(kind === "summary" ? "Summary" : "Chat") })}</h2>
           <Button
             icon={X}
-            aria-label="Close prompt editor"
+            aria-label={t("Close prompt editor")}
             disabled={saving}
             onClick={close}
           />
         </div>
         <div className="modal-body">
-          <Field label="Tên phiên bản mới">
+          <Field label={t("Tên phiên bản mới")}>
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <textarea
@@ -84,21 +86,21 @@ export default function PromptModal({
           <p className="muted">
             {"{message} · {file_name} · {source} · {started} · {now}"}
           </p>
-          {error && <p className="alert">{error}</p>}
+          {error && <p className="alert">{t(error)}</p>}
         </div>
         <div className="modal-foot">
           <Button
             disabled={saving || !loaded || !text.trim()}
             onClick={() => save(true)}
           >
-            Update current version
+            {t("Update current version")}
           </Button>
           <Button
             className="primary"
             disabled={saving || !text.trim()}
             onClick={() => save(false)}
           >
-            Save new version
+            {t("Save new version")}
           </Button>
         </div>
       </section>
