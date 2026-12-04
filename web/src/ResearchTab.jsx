@@ -20,6 +20,7 @@ import {
   Trash2,
   Highlighter,
   ExternalLink,
+  LocateFixed,
 } from "lucide-react";
 import "./research.css";
 import ResearchGraph from "./ResearchGraph";
@@ -40,6 +41,11 @@ const labels = {
   interrupted: "Bị gián đoạn",
 };
 const statusOf = (n) => (n.understood ? "Đã hiểu" : labels[n.status]);
+function ReaderAction({ icon: Icon, label, title = label, ...props }) {
+  return <button type="button" aria-label={label} title={title} {...props}>
+    <Icon size={15} aria-hidden="true" />
+  </button>;
+}
 function readSaved(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -104,6 +110,7 @@ export default function ResearchTab({
   const [menu, setMenu] = useState(null),
     [draft, setDraft] = useState(null);
   const [preparingDraft, setPreparingDraft] = useState(false);
+  const [capturingAnswer, setCapturingAnswer] = useState(false);
   const [linkSelection, setLinkSelection] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const answer = useRef(null),
@@ -268,7 +275,7 @@ export default function ResearchTab({
     setChangingBranch(false);
   }
   async function createDraft(excerpt = "", mark = selectedReadingMark(answer.current)) {
-    if (!chatgptAllowed || preparingDraft) return;
+    if (!chatgptAllowed || preparingDraft || capturingAnswer) return;
     if (detail?.status !== "done" || detail.id !== selectedRef.current) return;
     if (mark && !excerpt) excerpt = window.getSelection()?.toString().trim() || mark.text.trim();
     if (excerpt.length > 20000 || (mark && mark.text.length > 20000)) {
@@ -276,15 +283,19 @@ export default function ResearchTab({
       setError("Chọn một đoạn ngắn hơn 20.000 ký tự để tạo nhánh.");
       return;
     }
-    // Remove the context menu before Chrome captures the underlying pane.
+    const attachAnswerCapture = !!excerpt && !apiProvider && settings.chatgpt_plan !== "free";
+    // Remove floating controls before Chrome captures the underlying pane.
     flushSync(() => {
       setMenu(null);
       setPreparingDraft(true);
+      setCapturingAnswer(attachAnswerCapture);
     });
     setError("");
     try {
-      const capture = excerpt && !apiProvider && settings.chatgpt_plan !== "free"
-        ? post(`${base}/${detail.id}/capture-answer`).then(file => ({ files: [file] }), e => ({ captureError: e.message }))
+      const capture = attachAnswerCapture
+        ? post(`${base}/${detail.id}/capture-answer`)
+          .then(file => ({ files: [file] }), e => ({ captureError: e.message }))
+          .finally(() => setCapturingAnswer(false))
         : {};
       const [saved, attachment] = await Promise.all([api("/research/defaults"), capture]);
       if (selectedRef.current !== detail.id) return;
@@ -523,55 +534,7 @@ export default function ResearchTab({
               ))}
             </div>
             {reading ? (
-              <>
-                <div className="research-reader-head">
-                  <span className={"research-status " + reading.status}>
-                    {t(statusOf(reading))}{reading.hidden ? t(" · Đã ẩn") : ""}
-                  </span>
-                  <div className="inline">
-                    <button onClick={() => openChatGPT(reading)}
-                      disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
-                      title={reading.response_conversation_url && reading.response_position
-                        ? t("Mở tab mới và cuộn tới câu trả lời thứ {response_position}", { response_position: reading.response_position })
-                        : t("Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT")}>
-                      {openingNode === reading.id ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}
-                      {openingNode === reading.id ? t("Đang mở…") : t("Mở trên ChatGPT")}
-                    </button>
-                    <button disabled={changingBranch} onClick={() => changeBranch(reading, reading.hidden ? "show" : "hide")}
-                      title={t("Áp dụng cho node này và toàn bộ node con")}>
-                      {reading.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
-                      {reading.hidden ? t("Hiện lại nhánh") : t("Ẩn nhánh")}
-                    </button>
-                    <button disabled={changingBranch} onClick={() => changeBranch(reading, "delete")}
-                      title={t("Xóa node này và toàn bộ node con")}>
-                      <Trash2 size={13} />{t("Xóa nhánh")}
-                    </button>
-                    <button
-                      title={t("Đổi tên node")}
-                      onClick={() => setRenaming({ id: reading.id, title: reading.title })}
-                    >
-                      {t("Đổi tên")}
-                    </button>
-                    <label className="toggle">
-                      <input
-                        type="checkbox"
-                        checked={reading.understood}
-                        disabled={reading.status !== "done"}
-                        onChange={(e) => {
-                          const understood = e.target.checked;
-                          setDetail((old) => ({ ...old, understood }));
-                          action(() =>
-                            api(base + "/" + reading.id, {
-                              method: "PATCH",
-                              body: { understood },
-                            }),
-                          );
-                        }}
-                      />
-                      {t("Đã hiểu")}
-                    </label>
-                  </div>
-                </div>
+              <div className="research-reader-body">
                 <div className="research-reading scroll">
                   <p className="research-response-tab" title={reading.response_tab_title || ""}>
                     {reading.config?.llm
@@ -583,6 +546,54 @@ export default function ResearchTab({
                     await refresh();
                   } : undefined} />}
                   <div className="research-question">
+                    <div className="research-reader-head">
+                      <span className={"research-status " + reading.status}>
+                        {t(statusOf(reading))}{reading.hidden ? t(" · Đã ẩn") : ""}
+                      </span>
+                      <div className="inline">
+                        <button onClick={() => openChatGPT(reading)}
+                          disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
+                          title={reading.response_conversation_url && reading.response_position
+                            ? t("Mở tab mới và cuộn tới câu trả lời thứ {response_position}", { response_position: reading.response_position })
+                            : t("Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT")}>
+                          {openingNode === reading.id ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}
+                          {openingNode === reading.id ? t("Đang mở…") : t("Mở trên ChatGPT")}
+                        </button>
+                        <button disabled={changingBranch} onClick={() => changeBranch(reading, reading.hidden ? "show" : "hide")}
+                          title={t("Áp dụng cho node này và toàn bộ node con")}>
+                          {reading.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                          {reading.hidden ? t("Hiện lại nhánh") : t("Ẩn nhánh")}
+                        </button>
+                        <button disabled={changingBranch} onClick={() => changeBranch(reading, "delete")}
+                          title={t("Xóa node này và toàn bộ node con")}>
+                          <Trash2 size={13} />{t("Xóa nhánh")}
+                        </button>
+                        <button
+                          title={t("Đổi tên node")}
+                          onClick={() => setRenaming({ id: reading.id, title: reading.title })}
+                        >
+                          {t("Đổi tên")}
+                        </button>
+                        <label className="toggle">
+                          <input
+                            type="checkbox"
+                            checked={reading.understood}
+                            disabled={reading.status !== "done"}
+                            onChange={(e) => {
+                              const understood = e.target.checked;
+                              setDetail((old) => ({ ...old, understood }));
+                              action(() =>
+                                api(base + "/" + reading.id, {
+                                  method: "PATCH",
+                                  body: { understood },
+                                }),
+                              );
+                            }}
+                          />
+                          {t("Đã hiểu")}
+                        </label>
+                      </div>
+                    </div>
                     <small>{t("CÂU HỎI")}</small>
                     <h3>{reading.question}</h3>
                     {!!reading.attachments?.length && <div className="research-attachments">
@@ -665,61 +676,48 @@ export default function ResearchTab({
                     </details>
                   )}
                 </div>
-                <div className="research-reader-actions">
-                  {!reading.config?.llm && <RecopyAnswer key={reading.id} disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
+                <div className="research-reader-actions" hidden={capturingAnswer}>
+                  {!reading.config?.llm && <RecopyAnswer key={reading.id} compact disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
                     await post(base + "/" + reading.id + "/recopy");
                     await refresh();
                   }} />}
                   {reading.status === "done" ? (
                     <>
-                      <button className="primary" disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()}>
-                        <Plus size={15} />
-                        {preparingDraft ? t("Đang chuẩn bị…") : t("Tạo nhánh con")}
-                      </button>
-                      <button
+                      <ReaderAction icon={Plus} className="primary" label={preparingDraft ? t("Đang chuẩn bị…") : t("Tạo nhánh con")}
+                        disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()} />
+                      <ReaderAction icon={Copy} label={t("Copy")}
                         onClick={() =>
                           action(async () => {
                             await navigator.clipboard.writeText(reading.answer);
                             setNotice("Đã copy câu trả lời");
                           })
                         }
-                      >
-                        <Copy size={14} />
-                        {t("Copy")}
-                      </button>
-                      {chatgptAllowed && <small>{t("Bôi đen + chuột phải để hỏi về một đoạn")}</small>}
-                      <button disabled={savingMark} onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => saveReadingMark()} title={t("Bôi đen đoạn đã đọc tới rồi bấm để tô vàng. Mỗi node lưu một dấu đọc.")}>
-                        <Highlighter size={14} />{t("Đánh dấu")}
-                      </button>
+                      />
+                      <ReaderAction icon={Highlighter} label={t("Đánh dấu")} disabled={savingMark} onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => saveReadingMark()}
+                        title={`${t("Đánh dấu")} · ${t("Bôi đen đoạn đã đọc tới rồi bấm để tô vàng. Mỗi node lưu một dấu đọc.")}`} />
                       {reading.reading_mark && <>
-                        <button onClick={() => scrollToReadingMark(answer.current, reading.reading_mark)}>{t("Tới dấu")}</button>
-                        <button disabled={savingMark} onClick={() => saveReadingMark(true)}>{t("Bỏ dấu")}</button>
+                        <ReaderAction icon={LocateFixed} label={t("Tới dấu")} onClick={() => scrollToReadingMark(answer.current, reading.reading_mark)} />
+                        <ReaderAction icon={X} label={t("Bỏ dấu")} disabled={savingMark} onClick={() => saveReadingMark(true)} />
                       </>}
                     </>
                   ) : ["queued", "working"].includes(reading.status) ? (
-                    <button
+                    <ReaderAction icon={X} label={reading.status === "working" ? t("Hủy chờ phản hồi") : t("Hủy xếp hàng")}
                       onClick={() =>
                         action(() => post(base + "/" + reading.id + "/cancel"))
                       }
-                    >
-                      <X size={15} />
-                      {reading.status === "working" ? t("Hủy chờ phản hồi") : t("Hủy xếp hàng")}
-                    </button>
+                    />
                   ) : (
-                    <button
+                    <ReaderAction icon={RefreshCw} label={t("Thử lại với tab đã lưu")}
                       className="primary"
                       disabled={!chatgptAllowed}
                       onClick={() =>
                         action(() => post(base + "/" + reading.id + "/retry"))
                       }
-                    >
-                      <RefreshCw size={14} />
-                      {t("Thử lại với tab đã lưu")}
-                    </button>
+                    />
                   )}
                 </div>
-              </>
+              </div>
             ) : (
               <div className="research-wait">{t("Đang tải node…")}</div>
             )}
@@ -735,7 +733,7 @@ export default function ResearchTab({
           <button
             ref={contextButton}
             role="menuitem"
-            disabled={!chatgptAllowed || preparingDraft}
+            disabled={!chatgptAllowed || preparingDraft || capturingAnswer}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => createDraft(menu.excerpt, menu.mark)}
           >

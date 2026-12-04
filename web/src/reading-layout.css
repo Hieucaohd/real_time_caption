@@ -249,22 +249,13 @@
 .compact-workspace .research-breadcrumb {
   padding: 5px 12px;
 }
-.compact-workspace .research-reader-head {
-  padding: 5px 14px;
-}
 .compact-workspace .research-reading {
-  padding: 8px 18px 18px;
+  padding-inline: 18px;
+  padding-block-end: 18px;
 }
 .compact-workspace .research-question {
   margin-bottom: 12px;
   padding-bottom: 10px;
-}
-.compact-workspace .research-reader-actions {
-  padding: 7px 14px;
-  gap: 6px;
-}
-.compact-workspace .research-reader-actions small {
-  display: none;
 }
 .compact-workspace .research-body.full-graph,
 .compact-workspace .research-body.full-reader {
@@ -417,7 +408,8 @@
     min-height: 0;
   }
   .compact-workspace .research-reading {
-    padding: 8px 12px;
+    padding-inline: 12px;
+    padding-block-end: 8px;
   }
   .llm-tab-settings summary {
     padding: 7px 10px;

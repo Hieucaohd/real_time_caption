@@ -55,7 +55,9 @@ def main():
             expect(page.locator('.research-answer')).to_contain_text('Actual answer')
             copied.side_effect = lambda *args: {**RESULT, 'content': ''}
             page.get_by_role('button', name='Lấy lại câu trả lời', exact=True).click()
-            expect(page.locator('.recopy-answer [role=alert]')).to_contain_text('vẫn rỗng')
+            error = page.locator('.research-reader-actions .recopy-answer [role=alert]')
+            expect(error).to_be_visible()
+            expect(error).to_contain_text('vẫn rỗng')
             expect(page.locator('.research-answer')).to_contain_text('Actual answer')
             fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'Missing saved source')
             fixture.service.store.add_message(fixture.cid, 'bot', 'Ollama LAN · local', 'API answer')

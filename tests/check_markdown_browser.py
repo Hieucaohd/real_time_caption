@@ -165,6 +165,18 @@ def main():
             assert branch.evaluate('el=>getComputedStyle(el).fontSize') == '16px'
             assert branch.evaluate('el=>getComputedStyle(el).lineHeight') == '26px'
             assert branch.locator('h2').evaluate('el=>getComputedStyle(el).fontSize') == '18px'
+            reader = page.locator('.research-reading')
+            question_actions = reader.locator('.research-question .research-reader-head')
+            floating = page.locator('.research-reader-actions')
+            expect(question_actions.get_by_role('button', name='Mở trên ChatGPT', exact=True)).to_be_visible()
+            reader.evaluate('el => { el.scrollTop = 0; }')
+            question_top = question_actions.bounding_box()['y']
+            action_box = floating.bounding_box()
+            amount = reader.evaluate('el => { el.scrollTop = 180; return el.scrollTop; }')
+            assert amount > 0
+            assert abs(question_actions.bounding_box()['y'] - question_top + amount) <= 1
+            assert floating.bounding_box() == action_box
+            reader.evaluate('el => { el.scrollTop = 0; }')
             page.screenshot(path='cache/markdown-research.png')
             # Selection remains usable for creating children after custom rendering.
             branch.locator('p').first.evaluate('el=>{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r)}')
@@ -324,6 +336,8 @@ def main():
             page.set_viewport_size({'width':390,'height':844})
             page.get_by_role('button', name='Mở rộng câu trả lời', exact=True).click()
             expect(branch).to_be_visible()
+            expect(floating).to_be_in_viewport(ratio=1)
+            expect(floating.get_by_role('button', name='Tạo nhánh con', exact=True)).to_have_attribute('title', 'Tạo nhánh con')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert branch.evaluate('el=>el.scrollWidth <= el.clientWidth + 1')
             # Theme setting is global, durable in SQLite, and covers controls and responses.
@@ -334,6 +348,7 @@ def main():
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
             assert fixture.service.store.web_theme() == 'dark'
             assert branch.evaluate('el=>getComputedStyle(el).color') == 'rgb(236, 236, 236)'
+            expect(floating.get_by_role('button', name='Đánh dấu', exact=True)).to_have_css('background-color', 'rgb(20, 92, 70)')
             expect(branch.locator('.katex-error')).to_have_count(0)
             page.get_by_role('button', name='Hiện đồ thị', exact=True).click()
             page.screenshot(path='cache/theme-dark-research.png')

@@ -41,7 +41,8 @@
 :root[data-theme="dark"] :is(button.primary, .primary):hover { background: #2b825f; }
 .translation-view .translation-reading-head :is(select, .translation-actions button),
 .vocab-view .vocab-actions :is(.button, button),
-.rt-workspace-floating .rt-floating-bar .rt-action-control {
+.rt-workspace-floating .rt-floating-bar .rt-action-control,
+.research-reader .research-reader-body .research-reader-actions button {
   background: var(--floating-control-background, #145c46);
   color: #fff;
   border-color: #398f71;
@@ -55,18 +56,21 @@
 }
 .translation-reading-head :is(select, .translation-actions button):enabled:hover,
 .vocab-view .vocab-actions :is(.button, button):not(:disabled):hover,
-.rt-workspace-floating .rt-floating-bar .rt-action-control:enabled:hover {
+.rt-workspace-floating .rt-floating-bar .rt-action-control:enabled:hover,
+.research-reader .research-reader-body .research-reader-actions button:enabled:hover {
   background: var(--floating-control-hover, #1b6a50);
   border-color: #5db18f;
 }
 .translation-reading-head :is(select, .translation-actions button):focus-visible,
 .vocab-view .vocab-actions :is(.button, button):focus-visible,
-.rt-workspace-floating .rt-floating-bar .rt-action-control:focus-visible {
+.rt-workspace-floating .rt-floating-bar .rt-action-control:focus-visible,
+.research-reader .research-reader-body .research-reader-actions button:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
 .translation-actions .translation-sync,
-.rt-floating-actions .rt-action-control.primary {
+.rt-floating-actions .rt-action-control.primary,
+.research-reader-actions .primary {
   --floating-control-background: #197454;
   --floating-control-hover: #217e5b;
 }
@@ -93,7 +97,7 @@
   .translation-line time, .translation-line small, .translation-attempt > small, .vocab-card strong,
   .vocab-card small, .vocab-card blockquote, .job small, .modal-foot span, .empty, .empty p,
   .research-heading span, .research-response-tab, .research-question small, .research-excerpt summary,
-  .research-request, .research-reader-actions small, .research-wait, .research-welcome, .branch-explanation,
+  .research-request, .research-wait, .research-welcome, .branch-explanation,
   .branch-save-settings, .loading, .loading p, .research-reader-head .research-status,
   .chat-settings > summary) { color: var(--muted); }
 :root[data-theme="dark"] :is(.research-heading, .partial, .source-icon) { color: var(--green); }
