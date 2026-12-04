@@ -1,7 +1,4 @@
 .realtime-chat { display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden; }
-.rt-toolbar { display:flex; align-items:center; gap:12px; padding:8px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-.rt-toolbar > strong { display:flex; align-items:center; gap:7px; margin-right:auto; }
-.rt-toolbar button { gap:6px; }
 .rt-help { padding:0 18px 12px; margin:0; font-size:12px; }
 .rt-prompt-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .rt-prompt-options .inline select { flex:1; min-width:0; }
@@ -14,6 +11,7 @@
   pointer-events:none;
 }
 .rt-floating-actions { display:flex; gap:4px; }
+.rt-loading-actions { justify-content:flex-end; }
 .rt-floating-bar .rt-action-control {
   min-height:34px; padding:4px 8px; pointer-events:auto;
   box-shadow:0 2px 8px #12241924;
@@ -44,8 +42,6 @@
 .rt-columns { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr); flex:1; min-height:0; }
 .rt-chat-column,.rt-summary-column { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .rt-summary-column { border-left:1px solid var(--line); }
-.rt-lane-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 16px; border-bottom:1px solid var(--line); }
-.rt-lane-status small { color:var(--muted); font-size:12px; }
 .rt-suggestions { position:relative; flex-shrink:0; }
 .rt-suggestions-trigger { gap:7px; padding:5px 8px; border-radius:6px; }
 .rt-suggestions-trigger[aria-expanded="true"] { border-color:var(--green); }
@@ -71,15 +67,13 @@
 .rt-empty,.rt-loading { padding:20px; }
 .rt-error { margin:8px 16px; padding:10px; border:1px solid #ab6650; border-radius:8px; color:#e4a58f; display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .rt-notice { padding:6px 18px; margin:0; color:var(--muted); font-size:13px; }
-.realtime-popup { height:100dvh; display:flex; flex-direction:column; min-width:0; overflow:hidden; background:var(--bg, #fff); }
-.rt-popup-header { display:flex; align-items:center; gap:12px; padding:6px 12px; border-bottom:1px solid var(--line); }
-.rt-popup-header > strong { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.rt-opacity { display:flex; align-items:center; gap:8px; font-size:12px; white-space:nowrap; }
-.rt-opacity input { width:100px; }
-.rt-opacity span { min-width:30px; }
-.rt-font-size { display:flex; align-items:center; gap:8px; font-size:12px; white-space:nowrap; }
-.rt-font-size input { width:90px; }
-.rt-font-size span { min-width:32px; }
+.realtime-popup { height:100dvh; display:flex; flex-direction:column; min-width:0; overflow:hidden; background:var(--surface, #fff); }
+.rt-popup-display { width:min(300px, calc(100vw - 62px)); }
+.rt-popup-display h3 { overflow-wrap:anywhere; }
+.rt-popup-slider { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px 8px; margin-top:10px; }
+.rt-popup-slider > span:first-child { grid-column:1 / -1; }
+.rt-popup-slider input { width:100%; padding:0; }
+.rt-popup-scroll-options { display:grid; gap:6px; min-width:0; padding:8px; margin:12px 0 0; border:1px solid var(--line); }
 .realtime-popup .rt-summary .response-markdown,
 .realtime-popup .chat-scroll .response-markdown,
 .realtime-popup .preview > pre,
@@ -91,11 +85,6 @@
 .realtime-popup .response-markdown :is(h3,h4,h5,h6) { font-size:1em; line-height:1.65; }
 .realtime-popup .response-markdown :is(table,pre),
 .realtime-popup .response-markdown :not(pre) > code { font-size:.875em; line-height:1.5; }
-.realtime-popup .rt-columns { grid-template-columns:minmax(0,1.3fr) minmax(250px,1fr); }
-.realtime-popup .chat-composer textarea { min-height:36px; }
-.realtime-popup .message { padding:16px; }
-:root[data-theme="dark"] .realtime-popup { background:#19221d; }
-@media(max-width:620px) { .rt-popup-header { flex-wrap:wrap; } .rt-popup-header > strong { flex-basis:100%; } }
 @media(max-width:850px) { .rt-columns { grid-template-columns:minmax(0,1fr) minmax(230px,.8fr); } }
 @media(max-width:620px) { .rt-columns { display:flex; flex-direction:column; overflow:auto; } .rt-chat-column { height:max(320px, 65vh); flex-shrink:0; } .rt-summary-column { min-height:35vh; border-left:0; border-top:1px solid var(--line); flex-shrink:0; } }
 @media(max-width:620px) { .rt-workspace-floating .rt-summaries { padding-block-start:12px; } }

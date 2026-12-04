@@ -191,6 +191,7 @@ def main():
 
                 popup = context.new_page()
                 popup.goto(f'{base}/?realtime_popup={fixture.cid}')
+                popup.get_by_role('button', name='Popup display', exact=True).click()
                 expect(popup.get_by_label('Popup font size')).to_be_visible()
                 other_context = browser.new_context()
                 reopened = other_context.new_page()

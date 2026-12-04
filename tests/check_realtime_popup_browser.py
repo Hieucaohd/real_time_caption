@@ -41,7 +41,14 @@ def main():
             popup_window = opened.value
             popup = popup_window.frame_locator('iframe')
             expect(popup.locator('.realtime-popup')).to_be_visible(timeout=20000)
+            floating = popup.locator('.rt-floating-bar')
+            expect(floating).to_be_visible()
+            expect(popup.locator('.rt-popup-header, .rt-toolbar, .rt-lane-status')).to_have_count(0)
+            display = floating.get_by_role('button', name='Hiển thị cửa sổ nổi', exact=True)
+            display.click()
             expect(popup.get_by_label('Độ trong suốt của cửa sổ nổi', exact=True)).to_be_enabled(timeout=20000)
+            expect(popup.get_by_label('Tự cuộn hỏi đáp', exact=True)).to_be_visible()
+            expect(popup.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_visible()
             expect(popup.locator('.chat-settings')).to_have_count(0)
             expect(popup.get_by_role('button', name='Lưu cài đặt', exact=True)).to_have_count(0)
             expect(popup.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True)).to_have_count(0)
@@ -64,6 +71,7 @@ def main():
             color, alpha, flags = w.DWORD(), w.BYTE(), w.DWORD()
             assert get_alpha(hwnd, ctypes.byref(color), ctypes.byref(alpha), ctypes.byref(flags))
             assert alpha.value == round(255 * .65), alpha.value
+            display.click()
             # Switching to another window must not remove the always-on-top style.
             page.bring_to_front()
             assert native.api.GetWindowLongPtrW(hwnd, -20) & 8
@@ -74,10 +82,20 @@ def main():
             expect(suggestions.locator('.rt-suggestions-count')).to_have_text('1', timeout=10000)
             expect(explain).to_be_hidden()
             expect(popup.locator('.rt-summary')).to_have_count(1)
+            expect(suggestions).to_have_css('background-color', 'rgb(20, 92, 70)')
+            composer = popup.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True)
+            show_composer = popup.get_by_role('button', name='Mở ô nhập câu hỏi', exact=True)
+            expect(composer).to_be_hidden()
+            display.click()
             font = popup.get_by_label('Cỡ chữ cửa sổ nổi', exact=True)
             font.fill('24'); font.dispatch_event('input')
             expect(popup.locator('.rt-summary .response-markdown')).to_have_css('font-size', '24px')
-            expect(popup.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True)).to_have_css('font-size', '24px')
+            display.click()
+            show_composer.hover()
+            expect(composer).to_be_visible()
+            expect(composer).to_have_css('font-size', '24px')
+            floating.get_by_role('button', name='Trạng thái Chat realtime', exact=True).hover()
+            expect(composer).to_be_hidden()
             suggestions.click()
             expect(explain).to_have_css('font-size', '24px')
             explain.click()
@@ -85,7 +103,9 @@ def main():
             expect(popup.locator('.chat-scroll .response-markdown').last).to_have_css('font-size', '24px')
             assert windows.font_size() == 24
             assert windows.opacity() == 65
-            popup.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True).fill('Question from popup')
+            show_composer.click()
+            expect(composer).to_be_focused()
+            composer.fill('Question from popup')
             popup.get_by_role('button', name='Gửi', exact=True).click()
             expect(popup.locator('.chat-scroll .message.bot')).to_have_count(2)
             expect(popup.locator('.chat-scroll .message.bot').last).to_contain_text('Answer to the question')
@@ -93,7 +113,9 @@ def main():
             assert fixture.rt.state(fixture.cid)['running']
             page.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True).click()
             assert len(context.pages) == 2, 'Open created a duplicate popup'
+            display.click()
             slider.fill('0'); slider.dispatch_event('input'); popup_window.wait_for_timeout(400)
+            display.click()
             popup_window.screenshot(path='cache/realtime-popup.png')
             popup.locator("html").evaluate("root => root.dataset.theme='dark'")
             popup_window.wait_for_timeout(250)
@@ -104,8 +126,10 @@ def main():
             with context.expect_page() as reopened:
                 page.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True).click()
             restored = reopened.value.frame_locator('iframe')
+            restored.get_by_role('button', name='Hiển thị cửa sổ nổi', exact=True).click()
             expect(restored.get_by_label('Cỡ chữ cửa sổ nổi', exact=True)).to_have_value('24')
             expect(restored.locator('.rt-summary .response-markdown')).to_have_css('font-size', '24px')
+            reopened.value.keyboard.press('Escape')
             with reopened.value.expect_event('close'):
                 restored.get_by_role('button', name='Đóng cửa sổ hỏi đáp trực tiếp', exact=True).click()
             page.locator('.realtime-chat').get_by_role('button', name='Dừng', exact=True).click()
