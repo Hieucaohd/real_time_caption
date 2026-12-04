@@ -454,14 +454,14 @@ nav button.active:after {
   scrollbar-width: thin;
   scrollbar-color: #d3ded6 transparent;
 }
-.transcript-view {
+.transcript-view, .summary-view {
   position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   container-type: inline-size;
 }
-.transcript-actions {
+.transcript-actions, .summary-actions {
   position: absolute;
   z-index: 1;
   inset-block-start: 8px;
@@ -470,7 +470,7 @@ nav button.active:after {
   gap: 4px;
   pointer-events: none;
 }
-.transcript-actions > * {
+.transcript-actions > *, .summary-actions > * {
   min-height: 34px;
   padding: 4px 8px;
   box-shadow: 0 2px 8px #12241924;
@@ -707,6 +707,20 @@ pre {
 .summary {
   padding: 15px 40px 40px;
   flex: 1;
+}
+.summary-actions {
+  inset-inline-start: 12px;
+  justify-content: space-between;
+}
+.summary-actions select {
+  max-width: min(180px, 62%);
+}
+@container (max-width: 1168px) {
+  .summary-view > .summary { padding-block-start: 50px; }
+}
+@container (max-width: 480px) {
+  .summary-actions button { min-width: 36px; min-height: 36px; }
+  .summary-actions button span { display: none; }
 }
 .translation-grid {
   display: grid;

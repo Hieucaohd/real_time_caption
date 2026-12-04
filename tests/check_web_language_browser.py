@@ -23,6 +23,12 @@ def main():
         profile.chat_new_chat = True  # No Chrome scan or provider requests in this test.
         profile.save()
         fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'A saved answer.', kind='chat')
+        older_summary = fixture.service.store.add_message(fixture.cid, 'bot', 'Summary', 'An earlier summary.', kind='summary')
+        latest_summary = fixture.service.store.add_message(
+            fixture.cid, 'bot', 'Summary',
+            '\n\n'.join(f'Latest summary paragraph {index}.' for index in range(1, 36)),
+            kind='summary',
+        )
         transcript = fixture.service.transcript_for(fixture.cid)
         for index in range(45):
             transcript.write(f'Transcript line {index}.', end_of_utterance=True)
@@ -97,6 +103,39 @@ def main():
                     assert 0 <= box['x'] and box['x'] + box['width'] <= 390
                     page.set_viewport_size({'width': 1440, 'height': 1000})
 
+                def verify_summary(language):
+                    is_english = language == 'en'
+                    page.locator('nav').get_by_role('button', name=en_tabs[3] if is_english else vi_tabs[3], exact=True).click()
+                    viewport = page.locator('.summary.scroll')
+                    history = page.get_by_role('combobox', name='Summary history' if is_english else 'Lịch sử tóm tắt')
+                    summarize = page.get_by_role('button', name='Summarize' if is_english else 'Tạo bản tóm tắt')
+                    expect(history).to_have_value(str(latest_summary))
+                    expect(summarize).to_be_visible()
+                    expect(viewport).to_contain_text('Latest summary paragraph 35.')
+                    expect(page.locator('.workspace .panel-toolbar')).to_have_count(0)
+                    scroll_box = viewport.bounding_box()
+                    history_box, button_box = history.bounding_box(), summarize.bounding_box()
+                    assert scroll_box['y'] == page.locator('.workspace').bounding_box()['y']
+                    assert scroll_box['y'] <= history_box['y'] < scroll_box['y'] + 16
+                    assert history_box['y'] == button_box['y']
+                    assert history_box['x'] - scroll_box['x'] <= 16
+                    assert scroll_box['x'] + scroll_box['width'] - button_box['x'] - button_box['width'] <= 16
+                    assert viewport.evaluate('el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }') > 0
+                    assert history.bounding_box() == history_box and summarize.bounding_box() == button_box
+                    history.select_option(str(older_summary))
+                    expect(viewport).to_contain_text('An earlier summary.')
+                    history.select_option(str(latest_summary))
+                    expect(viewport).to_contain_text('Latest summary paragraph 35.')
+                    if is_english:
+                        page.set_viewport_size({'width': 390, 'height': 720})
+                        expect(history).to_be_visible()
+                        expect(summarize).to_be_visible()
+                        expect(summarize.locator('span')).to_be_hidden()
+                        assert history.bounding_box()['x'] + history.bounding_box()['width'] < summarize.bounding_box()['x']
+                        viewport.evaluate('el => { el.scrollTop = 0; }')
+                        assert viewport.locator('.response-markdown').bounding_box()['y'] >= history.bounding_box()['y'] + history.bounding_box()['height']
+                        page.set_viewport_size({'width': 1440, 'height': 1000})
+
                 def verify_tabs(language, tabs, first, last, save_settings, send):
                     expect(page.locator('html')).to_have_attribute('lang', language)
                     expect(page.locator('nav button')).to_have_text(tabs)
@@ -119,6 +158,7 @@ def main():
 
                 verify_tabs('vi', vi_tabs, 'Cài đặt {}', 'Thông báo {}', 'Lưu cài đặt hỏi đáp', 'Gửi')
                 verify_transcript('vi')
+                verify_summary('vi')
                 page.get_by_role('button', name='Cài đặt', exact=True).click()
                 language_input = page.get_by_role('combobox', name='Ngôn ngữ giao diện')
                 language_input.select_option('en')
@@ -135,6 +175,7 @@ def main():
                 save.click()
                 verify_tabs('en', en_tabs, '{} settings', '{} notifications', 'Save chat settings', 'Send')
                 verify_transcript('en')
+                verify_summary('en')
                 expect(page).to_have_title('Real-time Caption')
                 assert Settings.load().web_language == 'en'
                 assert fixture.client.patch('/api/settings', json={'web_language': 'invalid'},

@@ -365,6 +365,8 @@ function App() {
   };
   const messages = detail?.messages || [];
   const chatMessages = tab === "chat" ? messages.filter(m => m.kind === "chat") : [];
+  const summaries = tab === "summary" ? messages.filter(m => m.kind === "summary" && m.role === "bot") : [];
+  const selectedSummary = summaries.find(m => m.id === summaryId) || summaries.at(-1);
   const translationFollow = translationFollowOverride ?? settings.translation_auto_scroll ?? true;
   const savedLanguages = detail?.conversation?.id === cid ? detail.translation_languages : null;
   const translationLanguages = savedLanguages ?? { source: settings.translation_source, target: settings.translation_target };
@@ -1559,60 +1561,46 @@ function App() {
               </>
             )}
             {tab === "summary" && (
-              <>
-                <div className="panel-toolbar">
-                  <Field label={t("Lịch sử tóm tắt")}>
-                    <select
-                      value={
-                        summaryId ||
-                        messages
-                          .filter(
-                            (m) => m.kind === "summary" && m.role === "bot",
-                          )
-                          .at(-1)?.id ||
-                        ""
-                      }
-                      onChange={(e) => setSummaryId(+e.target.value)}
-                    >
-                      <option value="">{t("Chọn bản tóm tắt")}</option>
-                      {messages
-                        .filter((m) => m.kind === "summary" && m.role === "bot")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {dateLabel(m.created_at)}{" "}{t("· #")}{m.id}
-                          </option>
-                        ))}
-                    </select>
-                  </Field>
+              <div className="summary-view">
+                <div className="summary-actions">
+                  <select
+                    aria-label={t("Lịch sử tóm tắt")}
+                    title={t("Lịch sử tóm tắt")}
+                    value={selectedSummary?.id ?? ""}
+                    onChange={(e) => setSummaryId(+e.target.value)}
+                  >
+                    <option value="">{t("Chọn bản tóm tắt")}</option>
+                    {summaries.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {dateLabel(m.created_at)}{" "}{t("· #")}{m.id}
+                      </option>
+                    ))}
+                  </select>
                   <Button
+                    type="button"
                     className="primary"
                     icon={BookOpen}
+                    aria-label={t("Summarize")}
+                    title={t("Summarize")}
                     onClick={() => submit("summary")}
                     disabled={!llmAllowed || !!busyJob || savingSummary}
                   >
-                    {t("Summarize")}
+                    <span>{t("Summarize")}</span>
                   </Button>
                 </div>
                 <div className="summary scroll">
-                  {(() => {
-                    const m =
-                      messages.find((m) => m.id === summaryId) ||
-                      messages
-                        .filter((m) => m.kind === "summary" && m.role === "bot")
-                        .at(-1);
-                    return m ? (
-                      <>
-                        <Md text={m.markdown} />
-                        {answerActions(m)}
-                      </>
-                    ) : (
-                      <Empty
-                        icon={BookOpen}
-                        title={t("Kiến thức sau mỗi buổi học")}
-                        text={t("Chọn prompt để tóm tắt, giải thích hoặc tạo bài tập từ transcript.")}
-                      />
-                    );
-                  })()}
+                  {selectedSummary ? (
+                    <>
+                      <Md text={selectedSummary.markdown} />
+                      {answerActions(selectedSummary)}
+                    </>
+                  ) : (
+                    <Empty
+                      icon={BookOpen}
+                      title={t("Kiến thức sau mỗi buổi học")}
+                      text={t("Chọn prompt để tóm tắt, giải thích hoặc tạo bài tập từ transcript.")}
+                    />
+                  )}
                   {jobs
                     .filter((j) => j.status === "working")
                     .map((j) => (
@@ -1621,7 +1609,7 @@ function App() {
                       </pre>
                     ))}
                 </div>
-              </>
+              </div>
             )}
             {tab === "translation" && (
               <>
