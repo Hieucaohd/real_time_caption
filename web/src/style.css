@@ -245,7 +245,7 @@ h3 {
   background: transparent;
   color: inherit;
 }
-.conversation-actions-popover, .transcript-actions-popover {
+.conversation-actions-popover {
   position: fixed;
   inset: auto;
   position-area: bottom span-left;
@@ -257,11 +257,8 @@ h3 {
   background: var(--surface-raised, white);
   box-shadow: 0 8px 24px #12241930;
 }
-.conversation-actions-popover:popover-open, .transcript-actions-popover:popover-open { display: grid; }
-.conversation-actions-popover > button, .transcript-actions-popover > :is(button, a) {
-  justify-content: flex-start;
-  border-color: transparent;
-}
+.conversation-actions-popover:popover-open { display: grid; }
+.conversation-actions-popover > button { justify-content: flex-start; border-color: transparent; }
 .archived-conversations { list-style: none; margin: 0; padding: 0; }
 .archived-conversations li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .archived-conversations li + li { border-top: 1px solid var(--line); }
@@ -462,18 +459,30 @@ nav button.active:after {
   display: flex;
   flex: 1;
   min-height: 0;
+  container-type: inline-size;
 }
-.transcript-actions-trigger {
+.transcript-actions {
   position: absolute;
+  z-index: 1;
   inset-block-start: 8px;
   inset-inline-end: 12px;
-  width: 34px;
-  height: 34px;
-  padding: 0;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.transcript-actions > * {
+  min-height: 34px;
+  padding: 4px 8px;
+  box-shadow: 0 2px 8px #12241924;
+  pointer-events: auto;
+}
+@container (max-width: 480px) {
+  .transcript-actions > * { min-width: 36px; min-height: 36px; }
+  .transcript-actions span { display: none; }
 }
 .transcript {
   flex: 1;
-  padding: 8px 54px 16px clamp(12px, 2vw, 30px);
+  padding: 8px clamp(12px, 2vw, 30px) 16px;
   background: linear-gradient(#fff, #fbfcfb);
 }
 pre {

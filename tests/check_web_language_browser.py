@@ -53,54 +53,48 @@ def main():
 
                 def verify_transcript(language):
                     is_english = language == 'en'
-                    panel_label = 'Transcript actions' if is_english else 'Thao tác bản ghi'
+                    actions_label = 'Transcript actions' if is_english else 'Thao tác bản ghi'
                     page.locator('nav').get_by_role('button', name=en_tabs[0] if is_english else vi_tabs[0], exact=True).click()
                     viewport = page.locator('.transcript.scroll')
                     content = viewport.locator('pre')
-                    trigger = page.get_by_role('button', name=panel_label, exact=True)
-                    panel = page.get_by_role('group', name=panel_label, exact=True)
+                    actions = page.get_by_role('group', name=actions_label, exact=True)
+                    copy_button = actions.get_by_role('button', name='Copy' if is_english else 'Sao chép', exact=True)
+                    clear_button = actions.get_by_role('button', name='Clear view' if is_english else 'Ẩn nội dung', exact=True)
+                    download_link = actions.get_by_role('link', name='Download' if is_english else 'Tải xuống', exact=True)
                     expect(content).to_contain_text('Transcript line 44.')
-                    expect(panel).to_be_hidden()
+                    for control in (copy_button, clear_button, download_link):
+                        expect(control).to_be_visible()
                     expect(page.locator('.workspace .panel-toolbar')).to_have_count(0)
-                    before = viewport.bounding_box()
-                    assert before['y'] == page.locator('.workspace').bounding_box()['y']
-                    top = viewport.evaluate('el => el.scrollTop')
-                    trigger.click()
-                    expect(panel).to_be_visible()
-                    assert viewport.bounding_box() == before
-                    assert viewport.evaluate('el => el.scrollTop') == top
-                    assert panel.bounding_box()['y'] >= trigger.bounding_box()['y'] + trigger.bounding_box()['height']
-                    page.keyboard.press('Escape')
-                    expect(panel).to_be_hidden()
+                    scroll_box = viewport.bounding_box()
+                    actions_box = actions.bounding_box()
+                    assert scroll_box['y'] == page.locator('.workspace').bounding_box()['y']
+                    assert scroll_box['y'] <= actions_box['y'] < scroll_box['y'] + 16
+                    assert actions_box['x'] + actions_box['width'] <= scroll_box['x'] + scroll_box['width']
+                    viewport.evaluate('el => { el.scrollTop = 0; }')
+                    assert actions.bounding_box() == actions_box
                     if not is_english:
                         return
 
-                    trigger.click()
-                    panel.get_by_role('button', name='Copy', exact=True).click()
-                    expect(panel).to_be_hidden()
+                    copy_button.click()
                     assert 'Transcript line 44.' in page.evaluate('window.copiedTranscript')
-                    trigger.click()
-                    panel.get_by_role('button', name='Clear view', exact=True).click()
+                    clear_button.click()
                     expect(content).to_be_hidden()
-                    trigger.click()
-                    panel.get_by_role('button', name='Show again', exact=True).click()
+                    actions.get_by_role('button', name='Show again', exact=True).click()
                     expect(content).to_contain_text('Transcript line 44.')
                     page.get_by_role('button', name='Transcript settings', exact=True).click()
                     page.get_by_role('spinbutton', name='Lines to download (0 = all)').fill('2')
                     page.keyboard.press('Escape')
-                    trigger.click()
                     with page.expect_download() as download:
-                        panel.get_by_role('link', name='Download', exact=True).click()
+                        download_link.click()
                     exported = download.value.path().read_text(encoding='utf-8')
                     assert 'Transcript line 43.' in exported and 'Transcript line 44.' in exported
                     assert 'Transcript line 42.' not in exported
-                    expect(panel).to_be_hidden()
                     page.set_viewport_size({'width': 390, 'height': 720})
-                    trigger.click()
-                    expect(panel).to_be_visible()
-                    box = panel.bounding_box()
+                    for control in (copy_button, clear_button, download_link):
+                        expect(control).to_be_visible()
+                        expect(control.locator('span')).to_be_hidden()
+                    box = actions.bounding_box()
                     assert 0 <= box['x'] and box['x'] + box['width'] <= 390
-                    page.keyboard.press('Escape')
                     page.set_viewport_size({'width': 1440, 'height': 1000})
 
                 def verify_tabs(language, tabs, first, last, save_settings, send):

@@ -1,5 +1,5 @@
 import { LocaleProvider, useLocale } from "./locale";
-import React, { useState, useEffect, useId, useLayoutEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
@@ -43,7 +43,6 @@ import {
   Download,
   Upload,
   Copy,
-  Ellipsis,
   Eye,
   EyeOff,
   MessageSquare,
@@ -166,28 +165,24 @@ function Empty({ icon: Icon = FileText, title, text }) {
 }
 function TranscriptActions({ hidden, onCopy, onToggle, downloadUrl }) {
   const { t } = useLocale();
-  const id = useId();
-  const panel = useRef(null);
-  const label = t("Thao tác bản ghi");
+  const copyLabel = t("Copy");
+  const toggleLabel = t(hidden ? "Hiện lại" : "Clear view");
+  const downloadLabel = t("Download");
 
-  return <>
-    <button type="button" className="transcript-actions-trigger" aria-label={label} title={label}
-      popoverTarget={id}><Ellipsis size={19} aria-hidden="true" /></button>
-    <div ref={panel} id={id} className="transcript-actions-popover" popover="auto" role="group" aria-label={label}>
-      <Button type="button" icon={Copy} onClick={() => {
-        panel.current.hidePopover();
-        onCopy();
-      }}>{t("Copy")}</Button>
-      <Button type="button" icon={hidden ? Eye : EyeOff} onClick={() => {
-        panel.current.hidePopover();
-        onToggle();
-      }}>{hidden ? t("Hiện lại") : t("Clear view")}</Button>
-      <a className="button" href={downloadUrl} download onClick={() => panel.current.hidePopover()}>
+  return (
+    <div className="transcript-actions" role="group" aria-label={t("Thao tác bản ghi")}>
+      <Button type="button" icon={Copy} aria-label={copyLabel} title={copyLabel} onClick={onCopy}>
+        <span>{copyLabel}</span>
+      </Button>
+      <Button type="button" icon={hidden ? Eye : EyeOff} aria-label={toggleLabel} title={toggleLabel} onClick={onToggle}>
+        <span>{toggleLabel}</span>
+      </Button>
+      <a className="button" href={downloadUrl} download aria-label={downloadLabel} title={downloadLabel}>
         <Download size={16} aria-hidden="true" />
-        {t("Download")}
+        <span>{downloadLabel}</span>
       </a>
     </div>
-  </>;
+  );
 }
 const stamp = (text, language) =>
   text
@@ -1408,7 +1403,7 @@ function App() {
             )}
             {tab === "transcript" && (
               <div className="transcript-view">
-                <TranscriptActions key={cid} hidden={hiddenTranscript}
+                <TranscriptActions hidden={hiddenTranscript}
                   onCopy={() => copy(detail?.transcript || "")}
                   onToggle={() => setHiddenTranscript(hidden => !hidden)}
                   downloadUrl={`/api/conversations/${cid}/transcript?count=${lastCount}`} />
