@@ -114,6 +114,7 @@ class PromptInput(BaseModel):
 class JobInput(BaseModel):
     kind: str = 'chat'
     message: str = Field(default='', max_length=100_000)
+    vocab_sentence: str = Field(default='', max_length=2000)
     selected_tab: str = ''
     prompt: str = ''
     power: int | None = Field(default=None, ge=-1, le=2)
@@ -123,7 +124,7 @@ class JobInput(BaseModel):
     screenshot: bool | None = None
     new_chat: bool | None = None
     files: list[str] = Field(default_factory=list, max_length=20)
-    words: list[dict] = Field(default_factory=list, max_length=100)
+    words: list[dict] = Field(default_factory=list)  # VocaClient batches the saved vocabulary.
     save_voca: bool = False
 
 
@@ -218,7 +219,8 @@ def create_app(service=None):
         s = svc(request)
         state = s.state()
         state['jobs'] = [{k: v for k, v in job.items() if not k.startswith('_')} for job in state['jobs']]
-        return {**state, 'ui_defaults': defaults.get('web'), 'conversations': [asdict(c) for c in s.store.list()],
+        return {**state, 'api_version': API_VERSION, 'ui_defaults': defaults.get('web'),
+                'conversations': [asdict(c) for c in s.store.list()],
                 'settings': public_settings(Settings.load(), s.store), 'engines': ENGINES, 'languages': LANGUAGES,
                 'prompts': {kind: prompt_versions.list_versions(folder) for kind, folder in
                             [('chat', prompt_versions.CHAT_DIR), ('summary', prompt_versions.SUMMARY_DIR)]}}

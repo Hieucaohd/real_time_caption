@@ -281,6 +281,10 @@ class WebApiTests(unittest.TestCase):
             submit(self.cid, manual)
             self.assertNotIn('collection_id', add_words.call_args.kwargs)
 
+            # A conversation can have more than 100 words across saved lookups.
+            submit(self.cid, {'kind': 'voca-save', 'words': [{'word': f'word-{i}'} for i in range(101)]})
+            self.assertEqual(len(add_words.call_args.args[0]), 101)
+
 
 class WebMathTests(unittest.TestCase):
     def test_native_copied_math_and_code_are_preserved(self):

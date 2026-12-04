@@ -580,8 +580,12 @@ class Service:
             words = [vocab.NewWord(w) for w in vocab.parse_input(payload.get('message', ''))]
             if not words or len(words) > 100:
                 raise ValueError('Enter between 1 and 100 words.')
+            sentence = payload.get('vocab_sentence', '').strip()
             for word in words:
-                word.sentence, word.time = vocab.find_context(transcript.path, word.word)
+                if sentence:
+                    word.sentence = sentence
+                else:
+                    word.sentence, word.time = vocab.find_context(transcript.path, word.word)
             prompt = vocab.build_prompt(words)
             selected_tab = None
             power = settings.vocab_chatgpt_power

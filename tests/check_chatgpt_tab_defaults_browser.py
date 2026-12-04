@@ -229,7 +229,7 @@ def main():
             vocab_new_chat.check()
             vocab_save_voca.check()
             page.keyboard.press('Escape')
-            page.locator('.vocab-input textarea').fill('example')
+            page.get_by_role('textbox', name='Từ hoặc cụm từ cần tra').fill('example')
             with page.expect_response('**/jobs'):
                 page.get_by_role('button', name='Giải nghĩa từ', exact=True).click()
             assert sent[-1] == {'kind': 'vocab', 'message': 'example', 'power': 1,

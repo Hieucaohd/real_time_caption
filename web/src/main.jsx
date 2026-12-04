@@ -174,6 +174,9 @@ const stamp = (text, language) =>
 const vocabularyWords = (value) => Array.isArray(value)
   ? value.filter((item) => typeof item?.word === "string" && item.word.trim())
   : [];
+const vocabularyCardKey = (word) => JSON.stringify([
+  word.word.trim().toLowerCase(), word.sentence || "", word.translation || "", word.meaning || "",
+]);
 
 function App() {
   const { language, setLanguage, t } = useLocale();
@@ -253,7 +256,8 @@ function App() {
     [uploading, setUploading] = useState(false);
   const [summaryId, setSummaryId] = useState(null);
   const [words, setWords] = useState(""),
-    [vocabResult, setVocabResult] = useState([]);
+    [vocabSentence, setVocabSentence] = useState(""),
+    [submittingVocab, setSubmittingVocab] = useState(false);
   const [lineId, setLineId] = useState(null),
     [history, setHistory] = useState([]);
   const [follow, setFollow] = useState(true),
@@ -371,7 +375,8 @@ function App() {
     setLineId(null);
     setHistory([]);
     setHiddenTranscript(false);
-    setVocabResult([]);
+    setWords("");
+    setVocabSentence("");
     setResearchFocus(null);
   }
   async function refresh() {
@@ -416,15 +421,6 @@ function App() {
           chatConfigRef.current = next;
           setChatDraft(next);
         }
-      }
-      if (job.status === "done" && !jobSeen.current.has(job.id)) {
-        jobSeen.current.add(job.id);
-        if (
-          job.conversation_id === cidRef.current &&
-          Array.isArray(job.result) &&
-          ["vocab", "voca-save"].includes(job.kind)
-        )
-          setVocabResult(job.result);
       }
     }
   }
@@ -772,19 +768,36 @@ function App() {
       });
     if (kind === "summary")
       Object.assign(payload, summaryConfig);
-    if (kind === "vocab")
+    if (kind === "vocab") {
+      if (!words.trim() || submittingVocab || busyJob || (vocabConfig.save_voca && savingVocaCollection)) return;
+      const sentence = vocabSentence.trim();
+      if (sentence && (boot.api_version ?? 0) < 34) {
+        setError("Backend đang chạy bản cũ. Khởi động lại ứng dụng để tra từ bằng câu ví dụ.");
+        return;
+      }
       Object.assign(payload, {
         ...vocabConfig,
-        message: words,
+        message: words.trim(),
+        ...(sentence ? { vocab_sentence: sentence } : {}),
       });
-    await action(async () => {
-      await post("/conversations/" + cid + "/jobs", payload);
-      if (kind === "chat") {
-        if (cidRef.current === cid) chatFollowing.current = true;
-        setMessage("");
-        setFiles([]);
-      }
-    });
+      setSubmittingVocab(true);
+    }
+    try {
+      await action(async () => {
+        await post("/conversations/" + cid + "/jobs", payload);
+        if (kind === "chat") {
+          if (cidRef.current === cid) chatFollowing.current = true;
+          setMessage("");
+          setFiles([]);
+        }
+        if (kind === "vocab" && cidRef.current === cid) {
+          setWords("");
+          setVocabSentence("");
+        }
+      });
+    } finally {
+      if (kind === "vocab") setSubmittingVocab(false);
+    }
   }
   const download = (kind, mid) =>
     "/api/conversations/" + cid + "/answers/" + mid + "/export?format=" + kind;
@@ -962,8 +975,17 @@ function App() {
       return [];
     }
   }) : [];
-  const latestVocab = vocabularyWords(vocabResult);
-  const displayWords = latestVocab.length ? latestVocab : vocabBatches.flatMap((batch) => batch.words);
+  const vocabCards = new Map();
+  for (const batch of vocabBatches) {
+    for (const word of batch.words) {
+      const key = vocabularyCardKey(word);
+      const previous = vocabCards.get(key);
+      // Voca saves also write a batch. Update the existing card's save status.
+      vocabCards.set(key, previous?.voca_status && !word.voca_status
+        ? { ...word, voca_status: previous.voca_status, voca_error: previous.voca_error } : word);
+    }
+  }
+  const displayWords = [...vocabCards.values()];
 
   function tabOptions() {
     return <>
@@ -1727,9 +1749,6 @@ function App() {
                 <div className="panel-toolbar">
                   <div>
                     <h2>{t("Your vocabulary")}</h2>
-                    <span className="muted">
-                      {t("Từ mới, nghĩa và ngữ cảnh trong transcript")}
-                    </span>
                   </div>
                   <div className="inline">
                     <a
@@ -1740,24 +1759,6 @@ function App() {
                     >
                       {t("Open Voca ↗")}
                     </a>
-                  </div>
-                </div>
-                <div className="vocab-input">
-                  <textarea
-                    placeholder={t("Mỗi từ/cụm từ một dòng, hoặc ngăn cách bằng dấu phẩy…")}
-                    disabled={!llmAllowed}
-                    value={words}
-                    onChange={(e) => setWords(e.target.value)}
-                  />
-                  <div className="inline">
-                    <Button
-                      className="primary"
-                      icon={Languages}
-                      onClick={() => submit("vocab")}
-                      disabled={!llmAllowed || !words.trim() || !!busyJob || (vocabConfig.save_voca && savingVocaCollection)}
-                    >
-                      {t("Translate words")}
-                    </Button>
                     <Button
                       onClick={() =>
                         action(() =>
@@ -1767,7 +1768,7 @@ function App() {
                           }),
                         )
                       }
-                      disabled={!displayWords.length || !!busyJob || !settings.voca_api_key || savingVocaCollection}
+                      disabled={!displayWords.length || !!busyJob || submittingVocab || !settings.voca_api_key || savingVocaCollection}
                     >
                       {t("Save to Voca")}
                     </Button>
@@ -1796,11 +1797,11 @@ function App() {
                     <Empty
                       icon={BookOpen}
                       title={t("Ghi nhớ từ mới trong ngữ cảnh")}
-                      text={t("Nhập từ cần học. App tìm câu chứa từ trong transcript và nhờ ChatGPT giải thích.")}
+                      text={t("Nhập từ cần tra. Nếu bỏ trống câu ví dụ, ứng dụng sẽ tìm ngữ cảnh trong bản ghi.")}
                     />
                   )}
-                  {displayWords.map((w, i) => (
-                    <article className="vocab-card" key={i}>
+                  {displayWords.map((w) => (
+                    <article className="vocab-card" key={vocabularyCardKey(w)}>
                       <div>
                         <h3>{w.word}</h3>
                         <small>
@@ -1809,10 +1810,10 @@ function App() {
                       </div>
                       <strong>{w.translation}</strong>
                       <p>{w.meaning}</p>
-                      <blockquote>
+                      {w.sentence && <blockquote>
                         {w.sentence}
                         <small>{w.context_translation}</small>
-                      </blockquote>
+                      </blockquote>}
                       <small>
                         {w.time} {w.voca_status && "· Voca: " + w.voca_status}{" "}
                         {w.voca_error}
@@ -1820,6 +1821,48 @@ function App() {
                     </article>
                   ))}
                 </div>
+                <form className="composer vocab-composer" onSubmit={(event) => {
+                  event.preventDefault();
+                  submit("vocab");
+                }}>
+                  <input
+                    type="text"
+                    aria-label={t("Từ hoặc cụm từ cần tra")}
+                    placeholder={t("Nhập từ hoặc cụm từ…")}
+                    title={t("Phân cách nhiều từ hoặc cụm từ bằng dấu phẩy.")}
+                    value={words}
+                    onChange={(event) => setWords(event.target.value)}
+                    onPaste={(event) => {
+                      const text = event.clipboardData.getData("text");
+                      if (!/[\r\n]/.test(text)) return;
+                      event.preventDefault();
+                      const input = event.currentTarget;
+                      input.setRangeText(text.replace(/[\r\n]+/g, ", "), input.selectionStart, input.selectionEnd, "end");
+                      setWords(input.value.slice(0, input.maxLength));
+                    }}
+                    maxLength={100000}
+                    disabled={!llmAllowed || submittingVocab}
+                  />
+                  <input
+                    type="text"
+                    aria-label={t("Câu ví dụ (không bắt buộc)")}
+                    placeholder={t("Câu ví dụ (không bắt buộc)")}
+                    title={t("Nhập câu chứa từ để dùng câu này làm ngữ cảnh.")}
+                    value={vocabSentence}
+                    onChange={(event) => setVocabSentence(event.target.value)}
+                    maxLength={2000}
+                    disabled={!llmAllowed || submittingVocab}
+                  />
+                  <Button
+                    type="submit"
+                    className="primary"
+                    icon={Send}
+                    disabled={!llmAllowed || !words.trim() || submittingVocab || !!busyJob ||
+                      (vocabConfig.save_voca && savingVocaCollection)}
+                  >
+                    {t("Translate words")}
+                  </Button>
+                </form>
               </>
             )}
           </div>

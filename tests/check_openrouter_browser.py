@@ -127,7 +127,7 @@ def check_provider(provider):
                 expect(outdated).to_have_count(0)
                 expect(page.get_by_role('button', name='Tạo bản tóm tắt', exact=True)).to_be_enabled()
             nav.get_by_role('button', name='Từ vựng', exact=True).click()
-            page.locator('.vocab-input textarea').fill('hello')
+            page.get_by_role('textbox', name='Từ hoặc cụm từ cần tra').fill('hello')
             expect(page.get_by_role('button', name='Giải nghĩa từ', exact=True)).to_be_enabled()
             if provider == 'openrouter':
                 cards = page.locator('.vocab-cards .vocab-card')
