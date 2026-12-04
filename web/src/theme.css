@@ -40,7 +40,8 @@
 }
 :root[data-theme="dark"] :is(button.primary, .primary):hover { background: #2b825f; }
 .translation-view .translation-reading-head :is(select, .translation-actions button),
-.vocab-view .vocab-actions :is(.button, button) {
+.vocab-view .vocab-actions :is(.button, button),
+.rt-workspace-floating .rt-floating-bar .rt-action-control {
   background: var(--floating-control-background, #145c46);
   color: #fff;
   border-color: #398f71;
@@ -53,18 +54,25 @@
   color: #fff;
 }
 .translation-reading-head :is(select, .translation-actions button):enabled:hover,
-.vocab-view .vocab-actions :is(.button, button):not(:disabled):hover {
+.vocab-view .vocab-actions :is(.button, button):not(:disabled):hover,
+.rt-workspace-floating .rt-floating-bar .rt-action-control:enabled:hover {
   background: var(--floating-control-hover, #1b6a50);
   border-color: #5db18f;
 }
 .translation-reading-head :is(select, .translation-actions button):focus-visible,
-.vocab-view .vocab-actions :is(.button, button):focus-visible {
+.vocab-view .vocab-actions :is(.button, button):focus-visible,
+.rt-workspace-floating .rt-floating-bar .rt-action-control:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
-.translation-actions .translation-sync {
+.translation-actions .translation-sync,
+.rt-floating-actions .rt-action-control.primary {
   --floating-control-background: #197454;
   --floating-control-hover: #217e5b;
+}
+.rt-floating-actions .rt-status-error {
+  --floating-control-background: #963c2a;
+  --floating-control-hover: #ab4934;
 }
 :root[data-theme="dark"] :is(.conversation.selected, .translation-line.selected, .message.user, .research-notice) {
   background: #253c30;

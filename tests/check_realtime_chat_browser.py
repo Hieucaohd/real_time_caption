@@ -67,6 +67,12 @@ def main():
             panel.get_by_role('button', name='Bắt đầu', exact=True).click()
             suggestions = panel.get_by_role('button', name='Gợi ý hành động', exact=True)
             explain = panel.get_by_role('button', name='Explain', exact=True)
+            status_button = panel.get_by_role('button', name='Trạng thái Chat realtime', exact=True)
+            status_panel = panel.get_by_role('region', name='Trạng thái Chat realtime', exact=True)
+            floating = panel.locator('.rt-floating-bar')
+            expect(panel.locator('.rt-toolbar, .rt-lane-status')).to_have_count(0)
+            expect(status_panel).to_be_hidden()
+            assert panel.locator('.rt-columns').bounding_box()['y'] == panel.locator('.rt-workspace').bounding_box()['y']
             expect(suggestions.locator('.rt-suggestions-count')).to_have_text('1', timeout=10000)
             expect(suggestions).to_have_attribute('aria-expanded', 'false')
             expect(explain).to_be_hidden()
@@ -154,6 +160,7 @@ def main():
                 page.screenshot(path=f'cache/realtime-chat-{theme}.png')
                 expect(page.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True)).to_be_in_viewport()
                 expect(panel.locator('.rt-summary-column')).to_be_in_viewport()
+                expect(suggestions).to_have_css('background-color', 'rgb(20, 92, 70)')
             page.set_viewport_size({'width':760, 'height':900})
             expect(page.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True)).to_be_in_viewport()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -164,12 +171,22 @@ def main():
                 fixture.rt.status(fixture.cid, lane, status='error',
                                   error_code='chatgpt_verification_required',
                                   detail=str(ChatGPTVerificationRequired()))
-            expect(panel.get_by_role('alert')).to_have_count(2)
-            expect(panel.get_by_role('alert').first).to_contain_text('Verify you are human')
-            expect(panel.get_by_role('alert').last).to_contain_text('Dừng')
+            expect(status_button).to_have_attribute('title', 'Lỗi Chat realtime')
+            expect(status_button).to_have_css('background-color', 'rgb(150, 60, 42)')
+            expect(panel.get_by_role('alert')).to_have_count(0)
+            page.set_viewport_size({'width':390, 'height':760})
+            expect(suggestions).to_be_in_viewport(ratio=1)
+            expect(status_button).to_be_in_viewport(ratio=1)
+            status_button.click()
+            expect(status_panel).to_be_in_viewport(ratio=1)
+            expect(status_panel.get_by_role('alert')).to_have_count(2)
+            expect(status_panel.get_by_role('alert').first).to_contain_text('Verify you are human')
+            expect(status_panel.get_by_role('alert').last).to_contain_text('Dừng')
+            page.keyboard.press('Escape')
+            expect(status_panel).to_be_hidden()
             for lane in ('actions', 'summary'):
                 fixture.rt.status(fixture.cid, lane, status='waiting', error_code='')
-            expect(panel.get_by_role('alert')).to_have_count(0)
+            expect(status_button).to_have_attribute('title', 'Trạng thái Chat realtime')
 
             # Verify actual scroll positions as the lanes receive separate updates.
             page.set_viewport_size({'width':1440, 'height':1000})
@@ -190,6 +207,9 @@ def main():
             expect(chat_scroll).to_contain_text('Long chat')
             wait_at_bottom('.rt-summaries')
             assert chat_scroll.evaluate('box => box.scrollTop') == 0
+            before_scroll = floating.bounding_box()
+            summary_scroll.evaluate('box => { box.scrollTop = 0 }')
+            assert floating.bounding_box() == before_scroll
             page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
             follow_chat.check()
             wait_at_bottom('.chat-scroll')

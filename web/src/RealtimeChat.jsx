@@ -1,7 +1,7 @@
 import { useLocale } from "./locale";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, ChevronDown, Copy, GitBranch, Lightbulb, MessageSquare, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
+import { Camera, ChevronDown, CircleAlert, Copy, GitBranch, History, Info, Lightbulb, MessageSquare, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import RealtimePrompts from "./RealtimePrompts";
@@ -30,6 +30,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const [older, setOlder] = useState([]), [moreHistory, setMoreHistory] = useState(true);
   const suggestions = usePeekPanel(true);
   const suggestionsId = useId();
+  const statusId = useId();
   const initialized = useRef(false), sending = useRef(false), alive = useRef(true);
   const input = useRef(null), fileInput = useRef(null), chatScroll = useRef(null), summaryScroll = useRef(null);
   const base = `/conversations/${cid}/realtime-chat`;
@@ -142,24 +143,80 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     <input type="checkbox" aria-label={t("Tự cuộn Tóm tắt")} checked={followSummary} onChange={e => setFollowSummary(e.target.checked)} />
     {popup ? t("Tự cuộn") : t("Tự cuộn Tóm tắt")}
   </label>;
-  return <div className="realtime-chat">
-    <div className="rt-toolbar">
-      <strong><MessageSquare size={17} />{" "}{t("Chat realtime")}</strong>
-      <span className="muted">{state.running ? t("Đang theo dõi · {interval} giây/lượt", { interval: config.interval }) : t("Đã dừng")}</span>
-      {state.events.length === 200 && moreHistory && <button disabled={busy} onClick={() => action(async () => {
+  const sessionStatus = state.running ? t("Đang theo dõi · {interval} giây/lượt", { interval: config.interval }) : t("Đã dừng");
+  const laneReports = [
+    { key: "actions", title: t("Gợi ý / hỏi đáp"), detail: t(lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện") },
+    { key: "summary", title: t("Tóm tắt cuộc trò chuyện"), detail: t(lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật") },
+  ];
+  const statusError = !!error || laneReports.some(({ key }) => lanes[key]?.status === "error");
+  const StatusIcon = statusError ? CircleAlert : Info;
+  const statusLabel = t("Trạng thái Chat realtime");
+  const statusCaption = statusError ? t("Lỗi Chat realtime") : statusLabel;
+  const historyLabel = t("Tải lịch sử trước");
+  const popupLabel = t("Popup Chat realtime");
+  const runLabel = t(active ? "Stop" : "Start");
+  const historyButton = state.events.length === 200 && moreHistory && (
+    <button type="button" className="rt-action-control" aria-label={historyLabel} title={historyLabel}
+      disabled={busy} onClick={() => action(async () => {
         const result = await api(base + '/history?before=' + events[0].id);
         setOlder([...result, ...events]); setMoreHistory(result.length === 200);
-      })}>{t("Tải lịch sử trước")}</button>}
-      {!popup && <button disabled={busy || !chatgptAllowed} onClick={() => action(() => post(`/conversations/${cid}/realtime-popup`))}><PanelTop size={16} />{" "}{t("Popup Chat realtime")}</button>}
-      <button className={active ? "danger" : "primary"} disabled={busy || (!chatgptAllowed && !active)} onClick={() => action(async () => {
+      })}><History size={16} aria-hidden="true" /><span>{historyLabel}</span></button>
+  );
+  const runButton = (
+    <button type="button" className={`rt-action-control ${active ? "danger" : "primary"}`}
+      aria-label={runLabel} title={runLabel} disabled={busy || (!chatgptAllowed && !active)}
+      onClick={() => action(async () => {
         if (active) await post(base + "/stop");
         else {
           // The popup always starts with the latest saved settings from the main UI.
           const current = popup ? (await api(base)).config : config;
           const result = await post(base + "/start", current); setConfig(result.config); setState(result);
         }
-      })}>{active ? <Square size={16} /> : <Play size={16} />}{active ? t("Stop") : t("Start")}</button>
+      })}>{active ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}<span>{runLabel}</span></button>
+  );
+  function needsVerification(key) {
+    return lanes[key]?.status === "error" && lanes[key]?.error_code === "chatgpt_verification_required";
+  }
+  function verificationInstructions(key) {
+    return <p>{t("Tab:")}{" "}{(key === "actions" ? config.selected_tab_title : config.summary_tab_title) || "ChatGPT"}{t(". Sau khi xác minh, bấm Stop rồi Start để tiếp tục theo dõi.")}</p>;
+  }
+  const suggestionsLabel = t("Gợi ý hành động");
+  const suggestionsControl = <div className="rt-suggestions-control" ref={suggestions.root} {...suggestions.events}>
+    <button type="button" className="rt-suggestions-trigger rt-action-control" ref={suggestions.trigger}
+      aria-label={suggestionsLabel} title={suggestionsLabel} aria-expanded={suggestions.open}
+      aria-controls={suggestionsId} onClick={suggestions.reveal}>
+      <Lightbulb size={15} aria-hidden="true" />
+      <strong>{suggestionsLabel}</strong>
+      {state.actions.length > 0 && <span className="rt-suggestions-count" aria-hidden="true">{state.actions.length}</span>}
+      <ChevronDown size={14} aria-hidden="true" />
+    </button>
+    <div id={suggestionsId} className="rt-suggestions-panel scroll" ref={suggestions.panel}
+      role="group" aria-label={suggestionsLabel} hidden={!suggestions.open}>
+      {state.actions.length ? <>
+        <div className="rt-action-buttons">
+          {state.actions.map(item => (
+            <button type="button" key={item.id} title={item.prompt}
+              disabled={!chatgptAllowed || actionsTabFull || busy || uploading}
+              onClick={() => {
+                suggestions.trigger.current?.focus({ preventScroll: true });
+                suggestions.close();
+                send(item.id);
+              }}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {answerSource(lastSuggestion)}
+      </> : <small className="muted">{t("Gợi ý sẽ xuất hiện khi")}{" "}{providerLabel}{" "}{t("nhận transcript mới.")}</small>}
     </div>
+  </div>;
+  return <div className="realtime-chat">
+    {popup && <div className="rt-toolbar">
+      <strong><MessageSquare size={17} />{" "}{t("Chat realtime")}</strong>
+      <span className="muted">{sessionStatus}</span>
+      {historyButton}
+      {runButton}
+    </div>}
     {providerSettingsReady && !chatgptAllowed && (apiProvider
       ? <p className="alert">{t("Lưu")}{" "}{apiProvider.credentials}{" "}{t("trong Settings để dùng Chat realtime.")}</p>
       : <SignedOutNotice openSettings={openSettings} />)}
@@ -184,52 +241,55 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       </fieldset>
       {advancedSettings?.(active || busy || !!state.settings_locked)}
     </div>, settingsSlot)}
-    {error && <div className="rt-error" role="alert">{t(error)}<button onClick={() => setError("")}>{t("Đóng")}</button></div>}
-    {Object.entries(lanes).filter(([, lane]) => lane.status === "error" && lane.error_code === "chatgpt_verification_required").map(([key, lane]) => (
+    {popup && error && <div className="rt-error" role="alert">{t(error)}<button onClick={() => setError("")}>{t("Đóng")}</button></div>}
+    {popup && laneReports.filter(({ key }) => needsVerification(key)).map(({ key, title, detail }) => (
       <div className="rt-error" role="alert" key={key}>
-        <div><strong>{t("Cần xác minh ChatGPT —")}{" "}{key === "actions" ? t("Gợi ý / hỏi đáp") : t("Tóm tắt")}</strong>
-          <p>{t(lane.detail)}</p>
-          <p>{t("Tab:")}{" "}{(key === "actions" ? config.selected_tab_title : config.summary_tab_title) || "ChatGPT"}{t(". Sau khi xác minh, bấm Stop rồi Start để tiếp tục theo dõi.")}</p>
+        <div><strong>{t("Cần xác minh ChatGPT —")}{" "}{title}</strong>
+          <p>{detail}</p>
+          {verificationInstructions(key)}
         </div>
       </div>
     ))}
     {notice && <p className="rt-notice" role="status">{t(notice)}</p>}
+    <div className={`rt-workspace${popup ? "" : " rt-workspace-floating"}`}>
+    {!popup && <div className="rt-floating-bar">
+      <div className="rt-suggestions">{suggestionsControl}</div>
+      <div className="rt-floating-actions">
+        {historyButton}
+        <button type="button" className="rt-action-control" aria-label={popupLabel} title={popupLabel}
+          disabled={busy || !chatgptAllowed} onClick={() => action(() => post(`/conversations/${cid}/realtime-popup`))}>
+          <PanelTop size={16} aria-hidden="true" /><span>{popupLabel}</span>
+        </button>
+        {runButton}
+        <button type="button" className={`rt-action-control${statusError ? " rt-status-error" : ""}`}
+          aria-label={statusLabel} title={statusCaption} popoverTarget={statusId}>
+          <StatusIcon size={17} aria-hidden="true" />
+        </button>
+        <section id={statusId} className="rt-status-panel scroll" popover="auto" aria-label={statusLabel}>
+          <h3>{statusLabel}</h3>
+          <p className="muted">{sessionStatus}</p>
+          {error && <div className="rt-status-detail" role="alert">
+            <p>{t(error)}</p>
+            <button type="button" onClick={() => setError("")}>{t("Đóng")}</button>
+          </div>}
+          {laneReports.map(({ key, title, detail }) => <div key={key} className="rt-status-detail"
+            role={lanes[key]?.status === "error" ? "alert" : undefined}>
+            <strong>{needsVerification(key) ? `${t("Cần xác minh ChatGPT —")} ` : ""}{title}</strong>
+            <p>{detail}</p>
+            {needsVerification(key) && verificationInstructions(key)}
+          </div>)}
+        </section>
+      </div>
+    </div>}
     <div className="rt-columns">
       <section className="rt-chat-column" aria-label={t("Hỏi đáp realtime")}>
-        <div className="rt-suggestions">
+        {popup && <div className="rt-suggestions">
           <div className="rt-lane-status">
-            <div ref={suggestions.root} {...suggestions.events}>
-              <button type="button" className="rt-suggestions-trigger" ref={suggestions.trigger}
-                aria-expanded={suggestions.open} aria-controls={suggestionsId} onClick={suggestions.reveal}>
-                <Lightbulb size={15} aria-hidden="true" />
-                <strong>{t("Gợi ý hành động")}</strong>
-                {state.actions.length > 0 && <span className="rt-suggestions-count" aria-hidden="true">{state.actions.length}</span>}
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-              <div id={suggestionsId} className="rt-suggestions-panel scroll" ref={suggestions.panel}
-                role="group" aria-label={t("Gợi ý hành động")} hidden={!suggestions.open}>
-                {state.actions.length ? <>
-                  <div className="rt-action-buttons">
-                    {state.actions.map(item => (
-                      <button type="button" key={item.id} title={item.prompt}
-                        disabled={!chatgptAllowed || actionsTabFull || busy || uploading}
-                        onClick={() => {
-                          suggestions.trigger.current?.focus({ preventScroll: true });
-                          suggestions.close();
-                          send(item.id);
-                        }}>
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                  {answerSource(lastSuggestion)}
-                </> : <small className="muted">{t("Gợi ý sẽ xuất hiện khi")}{" "}{providerLabel}{" "}{t("nhận transcript mới.")}</small>}
-              </div>
-            </div>
-            <small>{t(lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện")}</small>
-            {popup && followChatOption}
+            {suggestionsControl}
+            <small>{laneReports[0].detail}</small>
+            {followChatOption}
           </div>
-        </div>
+        </div>}
         <QuestionScroll scrollRef={chatScroll} questions={chat.map(event => ({ id: event.id, text: event.question }))}
           onJump={() => setFollowChat(false)}>
           {!chat.length && <p className="muted rt-empty">{t("Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.")}</p>}
@@ -269,16 +329,17 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         </ReadingComposer>
       </section>
       <section className="rt-summary-column" aria-label={t("Tóm tắt realtime")}>
-        <div className="rt-lane-status">
-          <strong>{t("Tóm tắt cuộc trò chuyện")}</strong><small>{t(lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật")}</small>
-          {popup && followSummaryOption}
-        </div>
+        {popup && <div className="rt-lane-status">
+          <strong>{laneReports[1].title}</strong><small>{laneReports[1].detail}</small>
+          {followSummaryOption}
+        </div>}
         <div className="rt-summaries scroll" ref={summaryScroll}>
           {!summaries.length && <p className="muted rt-empty">{t("Mỗi lượt thêm một bản tóm tắt phần mới. Nội dung được lưu vào cuộc hội thoại.")}</p>}
           {summaries.map(event => <article className="rt-summary" key={event.id}><time>{stamp(event.created_at, language)}</time><Md text={event.markdown ?? event.answer} />{answerSource(event)}</article>)}
           {summaryPartial && <article className="rt-summary preview"><pre className="partial">{summaryPartial}</pre></article>}
         </div>
       </section>
+    </div>
     </div>
     {!popup && editingPrompt && <PromptModal kind="chat" selected={config.prompt} api={api} post={post} close={() => setEditingPrompt(false)}
       done={async name => { setConfig(old => ({ ...old, prompt: name })); setEditingPrompt(false); await refreshPrompts(); }} />}
