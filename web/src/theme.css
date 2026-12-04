@@ -98,7 +98,7 @@
   .vocab-card small, .vocab-card blockquote, .job small, .modal-foot span, .empty, .empty p,
   .research-heading span, .research-response-tab, .research-question small, .research-excerpt summary,
   .research-request, .research-wait, .research-welcome, .branch-explanation,
-  .branch-save-settings, .loading, .loading p, .research-reader-head .research-status,
+  .branch-save-settings, .loading, .loading p, .research-node-actions .research-status,
   .chat-settings > summary) { color: var(--muted); }
 :root[data-theme="dark"] :is(.research-heading, .partial, .source-icon) { color: var(--green); }
 :root[data-theme="dark"] :is(.source-icon, .composer-files > span, .composer-actions .inline button,
@@ -112,8 +112,8 @@
   border-color: #835449;
   color: #ffb7a4;
 }
-:root[data-theme="dark"] .research-reader-head :is(.research-status.error, .research-status.interrupted) { color: #ffb7a4; }
-:root[data-theme="dark"] .research-reader-head .research-status.working { color: #eacb84; }
+:root[data-theme="dark"] .research-node-actions :is(.research-status.error, .research-status.interrupted) { color: #ffb7a4; }
+:root[data-theme="dark"] .research-node-actions .research-status.working { color: #eacb84; }
 :root[data-theme="dark"] .modal-backdrop { background: #0009; }
 :root[data-theme="dark"] .scroll { scrollbar-color: #5d7163 transparent; }
 :root[data-theme="dark"] ::selection { background: #547b65; color: #fff; }

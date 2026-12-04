@@ -47,7 +47,8 @@ def main():
             expect(page.locator('.research-question h3')).to_have_text('Explain')
             page.get_by_role('button', name='Lấy lại câu trả lời', exact=True).click()
             expect(page.locator('.research-answer')).to_contain_text('Actual answer')
-            expect(page.locator('.research-reader-head .research-status')).to_contain_text('Đã trả lời')
+            expect(page.locator('.research-node-actions .research-status')).to_have_count(0)
+            expect(page.locator('.research-understood input')).to_be_enabled()
             assert copied.call_count == 2
             ask.assert_not_called()
             page.reload()

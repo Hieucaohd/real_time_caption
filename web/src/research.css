@@ -248,26 +248,25 @@
   text-overflow: ellipsis;
   flex-shrink: 0;
 }
-.research-reader-head {
-  flex-wrap: wrap;
-  padding: 0 0 8px;
+.research-node-actions, .research-response-source {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 8px;
 }
-.research-reader-head .research-status {
+.research-node-actions .research-status {
   color: #617b6d;
   font-size: 11px;
 }
-.research-reader-head .research-status.working {
+.research-node-actions .research-status.working {
   color: #aa792b;
 }
-.research-reader-head .research-status.error,
-.research-reader-head .research-status.interrupted {
+.research-node-actions .research-status.error,
+.research-node-actions .research-status.interrupted {
   color: #b45242;
 }
-.research-reader-head button {
+.research-node-actions button, .research-response-source button {
   padding: 4px 7px;
   font-size: 10px;
 }
@@ -285,6 +284,10 @@
   scroll-padding-block-start: var(--research-action-inset);
   min-height: 0;
   overflow-y: auto;
+}
+@container (min-width: 620px) {
+  .research-reading { padding-block-start: 8px; }
+  .research-node-actions { max-inline-size: calc(100% - 250px); }
 }
 ::highlight(rtc-reading-mark) { background-color: #ffe58a; color: #29230b; }
 ::highlight(rtc-branch-marks) {
@@ -336,7 +339,7 @@
 .research-response-tab {
   font-size: 12px;
   color: #617b6d;
-  margin: 0 0 8px;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 .research-attachments { margin: 10px 0 14px; }
@@ -345,7 +348,6 @@
 .research-attachments .attachment-file { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
 .research-node[data-hidden="true"] { opacity: .5; border-style: dashed; }
 .research-show-hidden { font-size: 12px; margin-left: auto; white-space: nowrap; }
-.research-reader-head .inline { flex-wrap: wrap; }
 .research-question {
   margin-bottom: 20px;
   border-bottom: 1px solid #e7ece8;
@@ -367,6 +369,10 @@
 .research-answer {
   user-select: text;
   min-height: 60px;
+}
+.research-understood {
+  width: fit-content;
+  margin-bottom: 8px;
 }
 .research-answer ::selection {
   background: #d9d6ff;

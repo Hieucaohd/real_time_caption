@@ -522,64 +522,45 @@ export default function ResearchTab({
             <div className="research-reader-body">
               {reading ? (
                 <div className="research-reading scroll">
-                  <p className="research-response-tab" title={reading.response_tab_title || ""}>
-                    {reading.config?.llm
-                      ? <strong>{apiProviderInfo(reading.config.llm.provider)?.label} · {reading.config.llm.model}</strong>
-                      : <>{t("Tab ChatGPT trả lời:")}{" "}<strong>{reading.response_tab_title || t("Chưa có tên tab được lưu")}</strong></>}
-                  </p>
+                  <div className="research-node-actions">
+                    <button type="button" disabled={changingBranch} onClick={() => changeBranch(reading, reading.hidden ? "show" : "hide")}
+                      title={t("Áp dụng cho node này và toàn bộ node con")}>
+                      {reading.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                      {reading.hidden ? t("Hiện lại nhánh") : t("Ẩn nhánh")}
+                    </button>
+                    <button type="button" disabled={changingBranch} onClick={() => changeBranch(reading, "delete")}
+                      title={t("Xóa node này và toàn bộ node con")}>
+                      <Trash2 size={13} />{t("Xóa nhánh")}
+                    </button>
+                    <button type="button" title={t("Đổi tên node")}
+                      onClick={() => setRenaming({ id: reading.id, title: reading.title })}>
+                      {t("Đổi tên")}
+                    </button>
+                    {(reading.status !== "done" || reading.hidden) && <span className={"research-status " + reading.status}>
+                      {reading.status !== "done" ? t(labels[reading.status]) : null}
+                      {reading.hidden ? t(reading.status === "done" ? "Đã ẩn" : " · Đã ẩn") : null}
+                    </span>}
+                  </div>
+                  <div className="research-response-source">
+                    <p className="research-response-tab" title={reading.response_tab_title || ""}>
+                      {reading.config?.llm
+                        ? <strong>{apiProviderInfo(reading.config.llm.provider)?.label} · {reading.config.llm.model}</strong>
+                        : <>{t("Tab ChatGPT trả lời:")}{" "}<strong>{reading.response_tab_title || t("Chưa có tên tab được lưu")}</strong></>}
+                    </p>
+                    {(!reading.config?.llm || reading.response_conversation_url) && <button type="button" onClick={() => openChatGPT(reading)}
+                      disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
+                      title={reading.response_conversation_url && reading.response_position
+                        ? t("Mở tab mới và cuộn tới câu trả lời thứ {response_position}", { response_position: reading.response_position })
+                        : t("Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT")}>
+                      {openingNode === reading.id ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}
+                      {openingNode === reading.id ? t("Đang mở…") : t("Mở trên ChatGPT")}
+                    </button>}
+                  </div>
                   {!reading.config?.llm && <ResponseSource key={reading.id} response={reading} chatgptAllowed={browserAllowed} onSave={!["queued", "working"].includes(reading.status) ? async (values) => {
                     await api(base + "/" + reading.id + "/source", { method: "PUT", body: values });
                     await refresh();
                   } : undefined} />}
                   <div className="research-question">
-                    <div className="research-reader-head">
-                      <span className={"research-status " + reading.status}>
-                        {t(statusOf(reading))}{reading.hidden ? t(" · Đã ẩn") : ""}
-                      </span>
-                      <div className="inline">
-                        <button onClick={() => openChatGPT(reading)}
-                          disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
-                          title={reading.response_conversation_url && reading.response_position
-                            ? t("Mở tab mới và cuộn tới câu trả lời thứ {response_position}", { response_position: reading.response_position })
-                            : t("Bổ sung link và số thứ tự câu trả lời trong Nguồn ChatGPT")}>
-                          {openingNode === reading.id ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}
-                          {openingNode === reading.id ? t("Đang mở…") : t("Mở trên ChatGPT")}
-                        </button>
-                        <button disabled={changingBranch} onClick={() => changeBranch(reading, reading.hidden ? "show" : "hide")}
-                          title={t("Áp dụng cho node này và toàn bộ node con")}>
-                          {reading.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
-                          {reading.hidden ? t("Hiện lại nhánh") : t("Ẩn nhánh")}
-                        </button>
-                        <button disabled={changingBranch} onClick={() => changeBranch(reading, "delete")}
-                          title={t("Xóa node này và toàn bộ node con")}>
-                          <Trash2 size={13} />{t("Xóa nhánh")}
-                        </button>
-                        <button
-                          title={t("Đổi tên node")}
-                          onClick={() => setRenaming({ id: reading.id, title: reading.title })}
-                        >
-                          {t("Đổi tên")}
-                        </button>
-                        <label className="toggle">
-                          <input
-                            type="checkbox"
-                            checked={reading.understood}
-                            disabled={reading.status !== "done"}
-                            onChange={(e) => {
-                              const understood = e.target.checked;
-                              setDetail((old) => ({ ...old, understood }));
-                              action(() =>
-                                api(base + "/" + reading.id, {
-                                  method: "PATCH",
-                                  body: { understood },
-                                }),
-                              );
-                            }}
-                          />
-                          {t("Đã hiểu")}
-                        </label>
-                      </div>
-                    </div>
                     <small>{t("CÂU HỎI")}</small>
                     <h3>{reading.question}</h3>
                     {!!reading.attachments?.length && <div className="research-attachments">
@@ -594,6 +575,15 @@ export default function ResearchTab({
                       <blockquote>{reading.excerpt}</blockquote>
                     </details>
                   )}
+                  <label className="toggle research-understood">
+                    <input type="checkbox" checked={reading.understood} disabled={reading.status !== "done"}
+                      onChange={(e) => {
+                        const understood = e.target.checked;
+                        setDetail((old) => ({ ...old, understood }));
+                        action(() => api(base + "/" + reading.id, { method: "PATCH", body: { understood } }));
+                      }} />
+                    {t("Đã hiểu")}
+                  </label>
                   <div
                     ref={answer}
                     className="research-answer"

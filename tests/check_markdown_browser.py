@@ -166,7 +166,8 @@ def main():
             assert branch.evaluate('el=>getComputedStyle(el).lineHeight') == '26px'
             assert branch.locator('h2').evaluate('el=>getComputedStyle(el).fontSize') == '18px'
             reader = page.locator('.research-reading')
-            question_actions = reader.locator('.research-question .research-reader-head')
+            question_actions = reader.locator('.research-node-actions')
+            source_row = reader.locator('.research-response-source')
             floating = page.locator('.research-reader-actions')
             graph_status = page.locator('.research-graph > .research-heading')
             breadcrumb = page.locator('.research-reader > .research-breadcrumb')
@@ -174,8 +175,27 @@ def main():
             assert graph_status.bounding_box()['y'] == breadcrumb.bounding_box()['y']
             expand = floating.get_by_role('button', name='Mở rộng câu trả lời', exact=True)
             expect(expand).to_have_attribute('aria-pressed', 'false')
-            expect(question_actions.get_by_role('button', name='Mở trên ChatGPT', exact=True)).to_be_visible()
+            expect(question_actions.get_by_role('button', name='Ẩn nhánh', exact=True)).to_be_visible()
+            expect(question_actions.get_by_role('button', name='Xóa nhánh', exact=True)).to_be_visible()
+            expect(question_actions.get_by_role('button', name='Đổi tên', exact=True)).to_be_visible()
+            expect(question_actions.locator('.research-status')).to_have_count(0)
+            open_chatgpt = source_row.get_by_role('button', name='Mở trên ChatGPT', exact=True)
+            expect(open_chatgpt).to_be_enabled()
             reader.evaluate('el => { el.scrollTop = 0; }')
+            tab_label = source_row.locator('.research-response-tab').bounding_box()
+            assert tab_label['x'] + tab_label['width'] <= open_chatgpt.bounding_box()['x']
+            assert question_actions.bounding_box()['y'] < source_row.bounding_box()['y']
+            understood = reader.get_by_role('checkbox', name='Đã hiểu', exact=True)
+            checkbox = understood.bounding_box()
+            assert checkbox['y'] >= reader.locator('.research-question').bounding_box()['y']
+            assert checkbox['y'] + checkbox['height'] <= branch.bounding_box()['y']
+            with page.expect_response(lambda res: '/research/' in res.url and res.request.method == 'PATCH') as saved:
+                understood.check()
+            assert saved.value.ok
+            expect(understood).to_be_checked()
+            with page.expect_response(lambda res: '/research/' in res.url and res.request.method == 'PATCH') as saved:
+                understood.uncheck()
+            assert saved.value.ok
             question_top = question_actions.bounding_box()['y']
             action_box = floating.bounding_box()
             amount = reader.evaluate('el => { el.scrollTop = 180; return el.scrollTop; }')
