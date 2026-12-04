@@ -44,6 +44,24 @@ def main():
             page.keyboard.press('Escape')
             left, right = page.get_by_label('Đoạn nguyên văn', exact=True), page.get_by_label('Đoạn bản dịch', exact=True)
             live = page.get_by_label('Đoạn dịch trực tiếp', exact=True)
+            header = page.locator('.translation-reading-head')
+            controls = [
+                header.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True),
+                header.get_by_role('combobox', name='Ngôn ngữ đích', exact=True),
+                header.get_by_role('button', name='Dừng'),
+                header.get_by_role('button', name='Dịch các câu còn thiếu'),
+            ]
+
+            def expect_translation_colors(theme):
+                page.evaluate('theme => { document.documentElement.dataset.theme = theme; }', theme)
+                for control in controls[:-1]:
+                    expect(control).to_have_css('background-color', 'rgb(20, 92, 70)')
+                expect(controls[-1]).to_have_css('background-color', 'rgb(25, 116, 84)')
+                for control in controls:
+                    expect(control).to_have_css('color', 'rgb(255, 255, 255)')
+
+            expect_translation_colors('light')
+            expect_translation_colors('dark')
             expect(live).to_be_visible()
             expect(page.locator('.translation-reading-head header')).to_have_count(3)
             expect(left.locator('p')).to_have_text('First source sentence. Second source sentence.')

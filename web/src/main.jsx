@@ -1633,7 +1633,7 @@ function App() {
                   <header>
                     {translationLanguageSelect("target", "Ngôn ngữ đích")}
                     <div className="translation-actions">
-                      <Button type="button" icon={RefreshCw} disabled={translationActionsDisabled}
+                      <Button type="button" className="translation-sync" icon={RefreshCw} disabled={translationActionsDisabled}
                         aria-label={t(googleTranslation ? "Đồng bộ bản dịch" : "Translate missing")}
                         title={t(googleTranslation ? "Đồng bộ bản dịch" : "Translate missing")}
                         onClick={() => action(() => post(`/conversations/${cid}/translate`, { force: googleTranslation }))}>

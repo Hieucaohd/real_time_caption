@@ -39,6 +39,30 @@
   color: #ffffff;
 }
 :root[data-theme="dark"] :is(button.primary, .primary):hover { background: #2b825f; }
+.translation-view .translation-reading-head :is(select, .translation-actions button) {
+  background: var(--translation-control-background, #145c46);
+  color: #fff;
+  border-color: #398f71;
+}
+.translation-reading-head select {
+  color-scheme: dark;
+}
+.translation-reading-head select option {
+  background: #145c46;
+  color: #fff;
+}
+.translation-reading-head :is(select, .translation-actions button):enabled:hover {
+  background: var(--translation-control-hover, #1b6a50);
+  border-color: #5db18f;
+}
+.translation-reading-head :is(select, .translation-actions button):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.translation-actions .translation-sync {
+  --translation-control-background: #197454;
+  --translation-control-hover: #217e5b;
+}
 :root[data-theme="dark"] :is(.conversation.selected, .translation-line.selected, .message.user, .research-notice) {
   background: #253c30;
   border-color: #547861;
