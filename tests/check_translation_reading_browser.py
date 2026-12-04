@@ -68,7 +68,7 @@ def main():
             expect(page.locator('.translation-reading .scroll')).to_have_count(1)
             source_first = left.locator(f'[data-line-id="{first["id"]}"]')
             target_first = right.locator(f'[data-line-id="{first["id"]}"]')
-            page.locator('.translation-reading-head').hover()
+            page.locator('nav button').nth(4).hover()
             source_first.hover()
             expect(target_first).to_have_class('translation-sentence is-highlighted')
             expect(right.locator('.is-highlighted')).to_have_count(1)
@@ -79,7 +79,7 @@ def main():
             expect(right.locator(f'[data-line-id="{batch[0]["id"]}"]')).to_have_class('translation-sentence is-highlighted')
             right.locator(f'[data-line-id="{batch[0]["id"]}"]').hover()
             expect(left.locator('.is-highlighted')).to_have_count(2)
-            page.locator('.translation-reading-head').hover()
+            page.locator('nav button').nth(4).hover()
             expect(page.locator('.translation-reading .is-highlighted')).to_have_count(0)
             target_first.focus()
             expect(source_first).to_have_class('translation-sentence is-highlighted')
@@ -93,10 +93,13 @@ def main():
             page.get_by_role('checkbox', name='Tự cuộn xuống cuối', exact=True).uncheck()
             page.keyboard.press('Escape')
             shared_scroll.evaluate('e => e.scrollTop = 0')
+            actions = page.locator('.translation-actions')
+            controls_before_scroll = actions.bounding_box()
             before = [left.bounding_box()['y'], right.bounding_box()['y']]
             shared_scroll.evaluate('e => e.scrollTop = 50')
             after = [left.bounding_box()['y'], right.bounding_box()['y']]
             assert all(abs(start - end - 50) < 2 for start, end in zip(before, after))
+            assert actions.bounding_box() == controls_before_scroll
             tail = line(80, 'Realtime tail.')
             store.finish(store.begin(tail, config), 'done', 'Realtime translation.')
             expect(right).to_contain_text('Realtime translation.')
@@ -123,8 +126,6 @@ def main():
             live_toggle.click()
             expect(live_toggle).to_be_checked()
             expect(live.locator('p')).to_have_text('Temporary translation Another live passage')
-            page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
-            expect(page.locator('.toast')).to_contain_text('Đã lưu ngôn ngữ dịch')
             saved = Settings.load()
             assert saved.translation_view == 'parallel' and not saved.translation_auto_scroll
             assert saved.translation_partial and saved.translation_engine == 'chrome'
@@ -140,6 +141,17 @@ def main():
             page.set_viewport_size({'width': 760, 'height': 900})
             expect(left).to_be_visible(); expect(right).to_be_visible()
             assert left.bounding_box()['x'] < live.bounding_box()['x'] < right.bounding_box()['x']
+            page.keyboard.press('Escape')
+            page.set_viewport_size({'width': 390, 'height': 900})
+            shared_scroll.evaluate('e => e.scrollTop = 0')
+            expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn')).to_be_visible()
+            expect(page.get_by_role('combobox', name='Ngôn ngữ đích')).to_be_visible()
+            expect(actions.get_by_role('button', name='Dừng')).to_be_visible()
+            box = actions.bounding_box()
+            assert box['x'] + box['width'] <= 390
+            assert left.locator('p[lang]').bounding_box()['y'] >= box['y'] + box['height']
+            page.set_viewport_size({'width': 760, 'height': 900})
+            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
             page.get_by_role('button', name='Theo từng câu', exact=True).click()
             expect(page.locator('.translation-grid')).to_be_visible()
             # Google tab sync always shows the full paragraph, even when the
@@ -156,6 +168,13 @@ def main():
             page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
             expect(page.get_by_role('button', name='Theo từng câu', exact=True)).to_have_count(0)
             expect(right.locator('p[lang]')).to_have_text('First synchronized paragraph.')
+            page.keyboard.press('Escape')
+            translate_path = f'**/api/conversations/{fixture.cid}/translate'
+            page.route(translate_path, lambda route: route.fulfill(json={'ok': True}))
+            with page.expect_request(translate_path) as request:
+                page.get_by_role('button', name='Đồng bộ bản dịch', exact=True).click()
+            assert request.value.post_data_json == {'force': True}
+            page.unroute(translate_path)
             store.append_google(fixture.cid, google_config, source_text, 'Rephrased synchronized paragraph. Added translation.')
             fixture.service.worker.on_google_update(fixture.cid, google_config)
             expect(right.locator('p[lang]')).to_have_text('Rephrased synchronized paragraph. Added translation.')

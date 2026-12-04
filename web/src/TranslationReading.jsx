@@ -45,11 +45,6 @@ export default function TranslationReading({ cid, lines, reading, capture, showR
   }, [cid, original, translated, liveSource, liveTranslation, showRealtime, follow]);
   return (
     <div className={`translation-reading${showRealtime ? " with-realtime" : ""}`} aria-label={t("Đọc song song")}>
-      <div className="translation-reading-head">
-        <header><h3>{t("Nguyên văn")}{" "}<small>{source}</small></h3><span>{lines.length}{" "}{t("câu")}</span></header>
-        {showRealtime && <header><h3>{t("Dịch realtime")}{" "}<small>{target}</small></h3><span>{realtime.length}{" "}{t("đoạn")}</span></header>}
-        <header><h3>{reading?.paragraph_sync ? t("Bản dịch đồng bộ") : t("Dịch đã chốt")} <small>{target}</small></h3><span>{reading?.translated_lines || 0}/{lines.length}{" "}{t("câu")}</span></header>
-      </div>
       <div className="translation-reading-scroll scroll" ref={scroll} tabIndex={0} aria-label={t("Cuộn nguyên văn và bản dịch")}>
         <div className="translation-reading-columns">
         <section className="translation-reading-text" aria-label={t("Đoạn nguyên văn")}>

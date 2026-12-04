@@ -386,8 +386,12 @@ function App() {
   const savedLanguages = detail?.conversation?.id === cid ? detail.translation_languages : null;
   const translationLanguages = savedLanguages ?? { source: settings.translation_source, target: settings.translation_target };
   const languageDraft = translationDraft?.cid === cid ? translationDraft : translationLanguages;
+  const googleTranslation = settings.translation_engine === "google_web";
+  const invalidTranslationPair = languageDraft.source === languageDraft.target;
+  const showRealtimeTranslation = supportsLiveTranslation(settings.translation_engine) && settings.translation_partial;
+  const translationActionsDisabled = !savedLanguages || savingGoogleModel || savingTranslation || invalidTranslationPair;
   const googleReading = useGoogleTranslationStream(cid, settings.translation_engine, savedLanguages?.source, savedLanguages?.target);
-  const translationView = settings.translation_engine === "google_web" ? "parallel" : (translationViewOverride ?? settings.translation_view ?? "history");
+  const translationView = googleTranslation ? "parallel" : (translationViewOverride ?? settings.translation_view ?? "history");
   const latestTranslationLine = detail?.lines?.findLast((line) => line.last_state?.endsWith(": done"))?.id
     || detail?.lines?.at(-1)?.id;
   const lastTranslationSource = detail?.lines?.at(-1)?.id;
@@ -560,21 +564,40 @@ function App() {
     try { await action(() => post("/overlay")); }
     finally { popupPending.current = false; setTogglingPopup(false); }
   }
-  async function saveTranslationSettings() {
-    if (savingTranslation || !savedLanguages || languageDraft.source === languageDraft.target) return;
+  async function selectTranslationLanguage(key, value) {
+    if (!savedLanguages || savingTranslation || savingGoogleModel) return;
+    const { source, target } = { ...languageDraft, [key]: value };
+    if (source === savedLanguages.source && target === savedLanguages.target) {
+      setTranslationDraft(null);
+      return;
+    }
+    setTranslationDraft({ cid, source, target });
+    if (source === target) return;
+    setError("");
     setSavingTranslation(true);
     try {
       await api(`/conversations/${cid}/translation-languages`, {
-        method: "PUT", body: { source: languageDraft.source, target: languageDraft.target },
+        method: "PUT", body: { source, target },
       });
       translationRevision.current += 1;
       await refresh();
       if (cidRef.current === cid) {
-        setTranslationDraft(null);
         setNotice("Đã lưu ngôn ngữ dịch cho cuộc hội thoại này.");
       }
-    } catch (e) { setError(e.message); }
-    finally { setSavingTranslation(false); }
+    } catch (e) {
+      if (cidRef.current === cid) setError(e.message);
+    } finally {
+      if (cidRef.current === cid) setTranslationDraft(null);
+      setSavingTranslation(false);
+    }
+  }
+  function translationLanguageSelect(key, label) {
+    return <select aria-label={t(label)} title={t(label)} value={languageDraft[key] || ""}
+      disabled={!savedLanguages || savingTranslation || savingGoogleModel}
+      aria-invalid={invalidTranslationPair}
+      onChange={e => selectTranslationLanguage(key, e.target.value)}>
+      {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{t(name)}</option>)}
+    </select>;
   }
   async function saveGoogleModel(model) {
     setSavingGoogleModel(true);
@@ -1028,22 +1051,11 @@ function App() {
       {tab === "chat" && options("chat")}
       {tab === "summary" && options("summary")}
       {tab === "translation" && <>
-        <fieldset className="options chat-options translation-language-options" aria-label={t("Ngôn ngữ dịch")}
+        <fieldset className="options translation-engine-options" aria-label={t("Cài đặt phương thức dịch")}
           disabled={!savedLanguages || savingTranslation}>
-          {[["source", "Ngôn ngữ nguồn"], ["target", "Ngôn ngữ đích"]].map(([key, label]) => (
-            <Field key={key} label={t(label)}>
-              <select value={languageDraft[key] || ""} onChange={e => setTranslationDraft({
-                ...languageDraft, cid, [key]: e.target.value,
-              })}>
-                {Object.entries(boot.languages).map(([code, name]) => <option key={code} value={code}>{t(name)}</option>)}
-              </select>
-            </Field>
-          ))}
-          {languageDraft.source === languageDraft.target &&
-            <small role="status">{t("Chọn hai ngôn ngữ khác nhau.")}</small>}
           <Button type="button" onClick={() => setSettingsOpen(true)}>{t("Cài đặt phương thức dịch")}</Button>
-          {settings.translation_engine === "chrome" && languageDraft.source !== languageDraft.target &&
-            <ChromeTranslatorSettings source={languageDraft.source} target={languageDraft.target} />}
+          {settings.translation_engine === "chrome" &&
+            <ChromeTranslatorSettings source={translationLanguages.source} target={translationLanguages.target} />}
         </fieldset>
         <fieldset className="options" aria-label={t("Cách hiển thị và tự động dịch")}>
           {settings.translation_engine === "google_web" && <Field label={t("Mô hình Google Translate")}>
@@ -1091,11 +1103,6 @@ function App() {
             checked={settings.translation_partial}
             onChange={(v) => action(() => changeSettings({ translation_partial: v }))}
           />}
-          <Button icon={Save} disabled={!savedLanguages || languageDraft.source === languageDraft.target ||
-            savingTranslation || savingGoogleModel || translationViewOverride !== null || translationFollowOverride !== null}
-            onClick={saveTranslationSettings}>
-            {savingTranslation ? t("Đang lưu…") : t("Lưu cài đặt")}
-          </Button>
         </fieldset>
       </>}
       {tab === "vocab" && <fieldset className="options" aria-label={t("Tùy chọn Vocabulary")}>
@@ -1619,40 +1626,34 @@ function App() {
               </div>
             )}
             {tab === "translation" && (
-              <>
-                <div className="panel-toolbar">
-                  <div>
-                    <h2>{t("Transcript translation")}</h2>
-                    <span className="muted">
-                      {t(boot.engines[settings.translation_engine])} ·{" "}
-                      {translationLanguages.source} →{" "}
-                      {translationLanguages.target}
-                    </span>
-                  </div>
-                  <div className="inline">
-                    <Button
-                      disabled={savingGoogleModel}
-                      onClick={() =>
-                        action(() =>
-                          post("/conversations/" + cid + "/translate", { force: settings.translation_engine === "google_web" }),
-                        )
-                      }
-                    >
-                      {settings.translation_engine === "google_web" ? t("Đồng bộ bản dịch") : t("Translate missing")}
-                    </Button>
-                    <Button
-                      icon={Square}
-                      onClick={() => action(() => post("/translation/stop"))}
-                    >
-                      {t("Stop")}
-                    </Button>
-                  </div>
+              <div className={`translation-view${invalidTranslationPair ? " invalid-pair" : ""}`}>
+                <div className={`translation-reading-head${translationView === "parallel" && showRealtimeTranslation ? " with-realtime" : ""}`}>
+                  <header>{translationLanguageSelect("source", "Ngôn ngữ nguồn")}</header>
+                  {translationView === "parallel" && showRealtimeTranslation && <header><h3>{t("Dịch realtime")}</h3></header>}
+                  <header>
+                    {translationLanguageSelect("target", "Ngôn ngữ đích")}
+                    <div className="translation-actions">
+                      <Button type="button" icon={RefreshCw} disabled={translationActionsDisabled}
+                        aria-label={t(googleTranslation ? "Đồng bộ bản dịch" : "Translate missing")}
+                        title={t(googleTranslation ? "Đồng bộ bản dịch" : "Translate missing")}
+                        onClick={() => action(() => post(`/conversations/${cid}/translate`, { force: googleTranslation }))}>
+                        <span>{t(googleTranslation ? "Đồng bộ bản dịch" : "Translate missing")}</span>
+                      </Button>
+                      <Button type="button" icon={Square} aria-label={t("Stop")} title={t("Stop")}
+                        onClick={() => action(() => post("/translation/stop"))}>
+                        <span>{t("Stop")}</span>
+                      </Button>
+                    </div>
+                  </header>
+                  {invalidTranslationPair && <small className="translation-pair-warning" role="status">
+                    {t("Chọn hai ngôn ngữ khác nhau.")}
+                  </small>}
                 </div>
                 {translationView === "parallel" ? (
                   <TranslationReading cid={cid} lines={detail?.lines || []} reading={googleReading ?? detail?.translation_reading}
                     capture={boot.capture} follow={translationFollow}
                     source={translationLanguages.source} target={translationLanguages.target}
-                    showRealtime={supportsLiveTranslation(settings.translation_engine) && settings.translation_partial} />
+                    showRealtime={showRealtimeTranslation} />
                 ) : <div className="translation-grid">
                   <div className="translation-lines scroll" ref={translationLinesScroll}>
                     {!detail?.lines.length && (
@@ -1683,6 +1684,7 @@ function App() {
                       <>
                         <Button
                           className="primary"
+                          disabled={translationActionsDisabled}
                           onClick={() =>
                             action(() =>
                               post("/conversations/" + cid + "/translate", {
@@ -1732,7 +1734,7 @@ function App() {
                     )}
                   </div>
                 </div>}
-              </>
+              </div>
             )}
             {tab === "vocab" && (
               <>

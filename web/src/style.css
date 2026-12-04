@@ -454,7 +454,7 @@ nav button.active:after {
   scrollbar-width: thin;
   scrollbar-color: #d3ded6 transparent;
 }
-.transcript-view, .summary-view {
+.transcript-view, .summary-view, .translation-view {
   position: relative;
   display: flex;
   flex: 1;
@@ -558,7 +558,7 @@ pre {
   flex: 2;
   min-width: 180px;
 }
-.translation-language-options > .card {
+.translation-engine-options > .card {
   flex: 1 0 100%;
 }
 .options input,
@@ -738,38 +738,86 @@ pre {
   grid-template-columns: 1fr 1fr;
   flex: 1;
   min-height: 0;
-  border-top: 1px solid var(--line);
+}
+.translation-view {
+  --translation-controls-height: 48px;
+  flex-direction: column;
+}
+.translation-view.invalid-pair {
+  --translation-warning-height: 24px;
 }
 .translation-reading {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border-top: 1px solid var(--line);
 }
 .translation-reading-head, .translation-reading-columns {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-.translation-reading-head { flex-shrink: 0; }
-.translation-reading.with-realtime .translation-reading-head,
+.translation-reading-head {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  pointer-events: none;
+}
+.translation-reading-head.with-realtime,
 .translation-reading.with-realtime .translation-reading-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .translation-reading-scroll { flex: 1; min-height: 0; scrollbar-gutter: stable; overflow-anchor: none; }
 .translation-reading-columns { min-height: 100%; }
-.translation-reading-text + .translation-reading-text,
-.translation-reading-head > header + header { border-left: 1px solid var(--line); }
+.translation-reading-text + .translation-reading-text { border-left: 1px solid var(--line); }
 .translation-reading-head > header {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 12px 24px; border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 12px 4px;
 }
-.translation-reading-head h3 { margin: 0; font-size: 15px; }
-.translation-reading-head header small,
-.translation-reading-head header > span { font-size: 12px; color: var(--muted); font-weight: 400; }
+.translation-reading-head h3, .translation-pair-warning {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface-raised, #fff);
+}
+.translation-reading-head select, .translation-actions button {
+  min-height: 34px;
+  padding: 4px 8px;
+  box-shadow: 0 2px 8px #12241924;
+  pointer-events: auto;
+}
+.translation-reading-head select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.translation-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.translation-pair-warning {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-inline: 12px;
+}
 .translation-reading-text {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   min-width: 0;
   padding: 20px clamp(14px, 2.5vw, 40px) 40px;
+}
+.translation-view :is(.translation-reading-text, .translation-lines, .translation-history) {
+  padding-block-start: calc(var(--translation-controls-height) + var(--translation-warning-height, 0px));
+}
+@container (max-width: 1160px) {
+  .translation-actions button { min-width: 34px; }
+  .translation-actions button span { display: none; }
+}
+@container (max-width: 540px) {
+  .translation-reading-head.with-realtime > header:last-of-type {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .translation-reading.with-realtime .translation-reading-text {
+    padding-block-start: calc(86px + var(--translation-warning-height, 0px));
+  }
 }
 .translation-reading-text p { margin: 0; font-size: 18px; line-height: 1.9; overflow-wrap: anywhere; white-space: normal; }
 .translation-sentence { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -779,7 +827,7 @@ pre {
 .translation-draft { color: var(--muted); font-style: italic; }
 .translation-reading-text .muted { font-size: 14px; }
 @media (max-width: 600px) {
-  .translation-reading-head > header { padding: 10px; flex-wrap: wrap; }
+  .translation-reading-head > header { padding-inline: 8px; }
   .translation-reading-text { padding: 12px 10px 24px; }
   .translation-reading-text p { font-size: 15px; line-height: 1.8; }
 }
