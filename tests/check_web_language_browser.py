@@ -67,8 +67,19 @@ def main():
 
                 verify_tabs('vi', vi_tabs, 'Cài đặt {}', 'Thông báo {}', 'Lưu cài đặt hỏi đáp', 'Gửi')
                 page.get_by_role('button', name='Cài đặt', exact=True).click()
-                page.get_by_role('combobox', name='Ngôn ngữ giao diện').select_option('en')
-                page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
+                language_input = page.get_by_role('combobox', name='Ngôn ngữ giao diện')
+                language_input.select_option('en')
+                save = page.get_by_role('button', name='Lưu cài đặt', exact=True)
+                page.route('**/api/settings', lambda route: route.fulfill(status=422, json={
+                    'detail': [{'type': 'extra_forbidden', 'loc': ['body', 'web_language'],
+                                'msg': 'Extra inputs are not permitted'}],
+                }))
+                save.click()
+                expect(page.get_by_role('alert')).to_contain_text('Backend đang chạy bản cũ')
+                expect(language_input).to_have_value('en')
+                expect(page.locator('html')).to_have_attribute('lang', 'vi')
+                page.unroute('**/api/settings')
+                save.click()
                 verify_tabs('en', en_tabs, '{} settings', '{} notifications', 'Save chat settings', 'Send')
                 expect(page).to_have_title('Real-time Caption')
                 assert Settings.load().web_language == 'en'

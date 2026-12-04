@@ -98,7 +98,7 @@ async function api(path, options = {}, raw = false) {
       detail = response.statusText;
     }
     if (path === "/settings" && Array.isArray(detail) && detail.some(item =>
-      item.type === "extra_forbidden" && item.loc?.at(-1) === "chatgpt_plan")) {
+      item.type === "extra_forbidden" && ["chatgpt_plan", "web_language"].includes(item.loc?.at(-1)))) {
       throw new Error("Backend đang chạy bản cũ. Dùng stop_web.bat, mở lại ứng dụng rồi lưu cài đặt.");
     }
     const messages = Array.isArray(detail)
