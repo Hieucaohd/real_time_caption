@@ -54,6 +54,13 @@ def main():
             tab_button(page, 2).click()
             canvas=page.locator('.graph-canvas')
             expect(page.locator('.research-node')).to_have_count(4)
+            heading = page.locator('.research-heading')
+            breadcrumb = page.locator('.research-breadcrumb')
+            for width in (1600, 900):
+                page.set_viewport_size({'width': width, 'height': 1050})
+                left, right = heading.bounding_box(), breadcrumb.bounding_box()
+                assert left['y'] == right['y'] and left['height'] == right['height'] == 29, (left, right)
+            page.set_viewport_size({'width': 1600, 'height': 1050})
             def node(nid):return page.locator(f'[data-node-id="{nid}"]')
             def xy(nid):return node(nid).evaluate('el=>({x:+el.dataset.x,y:+el.dataset.y})')
             def camera():return json.loads(page.locator('.graph-world').get_attribute('data-camera'))

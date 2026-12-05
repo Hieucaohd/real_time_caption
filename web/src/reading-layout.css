@@ -176,9 +176,11 @@
   padding: 5px 8px;
   min-height: 28px;
 }
+.compact-workspace :is(.research-heading, .research-breadcrumb) {
+  height: var(--research-header-height);
+  padding: 0 12px;
+}
 .compact-workspace .research-heading {
-  padding: 5px 12px;
-  min-height: 36px;
   gap: 6px;
   min-width: 0;
 }
@@ -189,8 +191,16 @@
 .compact-workspace .research-heading > div {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+.compact-workspace .research-heading :is(h2, span) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
 }
 .compact-workspace .research-heading h2 {
   font-size: 12px;
@@ -200,6 +210,7 @@
   font-size: 10px;
 }
 .compact-workspace .research-body {
+  --research-header-height: 29px;
   grid-template-columns: minmax(280px, 0.7fr) minmax(360px, 1.3fr);
 }
 .compact-workspace .research-map-toolbar {
@@ -215,9 +226,6 @@
 .compact-workspace .research-search input {
   padding: 6px 0;
   font-size: 11px;
-}
-.compact-workspace .research-breadcrumb {
-  padding: 5px 12px;
 }
 .compact-workspace .research-reading {
   padding-inline: 18px;
