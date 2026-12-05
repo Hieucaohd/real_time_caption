@@ -19,7 +19,7 @@ const stamp = (value, language) => new Date(value).toLocaleTimeString(language =
   { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const attachments = files => (files || []).map(path => ({ path, name: path.split(/[\\/]/).at(-1) }));
 
-export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, renderPopupControls, chatgptEnabled = true, providerSettingsReady = true, llmProvider, readingFocus = false, openSettings, onBranch, advancedSettings, settingsSlot }) {
+export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, popup = false, renderPopupControls, chatgptEnabled = true, providerSettingsReady = true, llmProvider, readingFocus = false, openSettings, onBranch, advancedSettings, settingsSlot, settingsOnly = false }) {
   const { language, t } = useLocale();
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
@@ -78,14 +78,14 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   useEffect(() => { if (settingsLocked) setEditingPrompt(false); }, [settingsLocked]);
   useLayoutEffect(() => {
     if (followChat && chatScroll.current) chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
-  }, [followChat, latestChat?.id, latestChat?.answer, latestChat?.status, latestChat?.detail, chatPartial, lastSuggestion?.id]);
+  }, [settingsOnly, followChat, latestChat?.id, latestChat?.answer, latestChat?.status, latestChat?.detail, chatPartial, lastSuggestion?.id]);
   useLayoutEffect(() => {
     if (followSummary && summaryScroll.current) summaryScroll.current.scrollTop = summaryScroll.current.scrollHeight;
-  }, [followSummary, latestSummary?.id, latestSummary?.answer, summaryPartial]);
+  }, [settingsOnly, followSummary, latestSummary?.id, latestSummary?.answer, summaryPartial]);
   useLayoutEffect(() => {
     const area = input.current;
     if (area) { area.style.height = "auto"; area.style.height = Math.min(area.scrollHeight, 180) + "px"; }
-  }, [message, !!config]);
+  }, [settingsOnly, message, !!config]);
   async function action(fn) {
     if (sending.current) return;
     sending.current = true; setBusy(true); setError(""); setNotice("");
@@ -134,6 +134,8 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       setFiles([]); setNotice("");
     });
   }
+  if (!config && settingsOnly) return settingsSlot && createPortal(
+    <p className="rt-loading" role="status">{t(error || "Đang tải Chat realtime…")}</p>, settingsSlot);
   if (!config) return <div className="realtime-chat">
     <div className="rt-workspace rt-workspace-floating">
       <div className="rt-loading">{error || t("Đang tải Chat realtime…")}</div>
@@ -217,11 +219,8 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       </> : <small className="muted">{t("Gợi ý sẽ xuất hiện khi")}{" "}{providerLabel}{" "}{t("nhận transcript mới.")}</small>}
     </div>
   </div>;
-  return <div className="realtime-chat">
-    {providerSettingsReady && !chatgptAllowed && (apiProvider
-      ? <p className="alert">{t("Lưu")}{" "}{apiProvider.credentials}{" "}{t("trong Settings để dùng Chat realtime.")}</p>
-      : <SignedOutNotice openSettings={openSettings} />)}
-    {settingsSlot && createPortal(<div className="rt-settings">
+  const settingsPanel = settingsSlot && createPortal(<div className="rt-settings">
+      {settingsOnly && (error || notice) && <p className="rt-notice" role="status">{t(error || notice)}</p>}
       <ChatOptions value={config} onChange={patch => setConfig(old => ({ ...old, ...patch }))}
         apiProvider={apiProvider}
         attachmentsAllowed={attachmentsAllowed}
@@ -241,7 +240,15 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         <button type="button" disabled={settingsLocked} onClick={() => action(save)}><Save size={16} />{" "}{t("Lưu cài đặt")}</button>
       </fieldset>
       {advancedSettings?.(active || busy || !!state.settings_locked)}
-    </div>, settingsSlot)}
+    </div>, settingsSlot);
+  const promptEditor = !popup && editingPrompt && <PromptModal kind="chat" selected={config.prompt} api={api} post={post} close={() => setEditingPrompt(false)}
+    done={async name => { setConfig(old => ({ ...old, prompt: name })); setEditingPrompt(false); await refreshPrompts(); }} />;
+  if (settingsOnly) return <>{settingsPanel}{promptEditor}</>;
+  return <div className="realtime-chat">
+    {providerSettingsReady && !chatgptAllowed && (apiProvider
+      ? <p className="alert">{t("Lưu")}{" "}{apiProvider.credentials}{" "}{t("trong Settings để dùng Chat realtime.")}</p>
+      : <SignedOutNotice openSettings={openSettings} />)}
+    {settingsPanel}
     {notice && <p className="rt-notice" role="status">{t(notice)}</p>}
     <div className="rt-workspace rt-workspace-floating">
     <div className="rt-floating-bar">
@@ -327,7 +334,6 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
       </section>
     </div>
     </div>
-    {!popup && editingPrompt && <PromptModal kind="chat" selected={config.prompt} api={api} post={post} close={() => setEditingPrompt(false)}
-      done={async name => { setConfig(old => ({ ...old, prompt: name })); setEditingPrompt(false); await refreshPrompts(); }} />}
+    {promptEditor}
   </div>;
 }

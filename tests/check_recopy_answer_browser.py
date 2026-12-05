@@ -1,4 +1,5 @@
 """Chat/node recopy controls against the real API and SQLite, with a fake provider."""
+from workspace_navigation import tab_button
 from pathlib import Path
 import sys
 import threading
@@ -32,7 +33,7 @@ def main():
             page = browser.new_page(viewport={'width': 1500, 'height': 1000})
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            page.locator('nav button').nth(1).click()
+            tab_button(page, 1).click()
             page.get_by_role('button', name='Lấy lại câu trả lời', exact=True).click()
             try:
                 expect(page.get_by_role('button', name='Đang lấy lại…', exact=True)).to_be_disabled()
@@ -42,7 +43,7 @@ def main():
             expect(page.locator('.message.bot')).to_contain_text('Actual answer')
             expect(page.locator('.recopy-answer [role=status]')).to_contain_text('Đã lấy lại và lưu')
             copied.assert_called_once()
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             page.locator(f'[data-node-id="{fixture.child["id"]}"]').click()
             expect(page.locator('.research-question h3')).to_have_text('Explain')
             page.get_by_role('button', name='Lấy lại câu trả lời', exact=True).click()
@@ -52,7 +53,7 @@ def main():
             assert copied.call_count == 2
             ask.assert_not_called()
             page.reload()
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             expect(page.locator('.research-answer')).to_contain_text('Actual answer')
             copied.side_effect = lambda *args: {**RESULT, 'content': ''}
             page.get_by_role('button', name='Lấy lại câu trả lời', exact=True).click()
@@ -62,7 +63,7 @@ def main():
             expect(page.locator('.research-answer')).to_contain_text('Actual answer')
             fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'Missing saved source')
             fixture.service.store.add_message(fixture.cid, 'bot', 'Ollama LAN · local', 'API answer')
-            page.locator('nav button').nth(1).click()
+            tab_button(page, 1).click()
             answer = page.locator('.message.bot').filter(has_text='Actual answer')
             open_button = answer.get_by_role('button', name='Mở trên ChatGPT', exact=True)
             with patch('caption.chatgpt_navigation.open_response', return_value={'response_position': 2}) as opened:

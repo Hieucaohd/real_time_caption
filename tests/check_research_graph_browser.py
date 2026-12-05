@@ -3,6 +3,7 @@
 Run after npm --prefix web run build:
     .venv/Scripts/python.exe -X utf8 tests/check_research_graph_browser.py
 """
+from workspace_navigation import tab_button, toggle_tab_settings
 import json
 from pathlib import Path
 import sys
@@ -50,7 +51,7 @@ def main():
                     route.fulfill(json={'key':'opened-tab', 'response_position':2})
             page.route('**/research/*/open-chatgpt', open_response)
             page.goto(f'http://127.0.0.1:{port}')
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             canvas=page.locator('.graph-canvas')
             expect(page.locator('.research-node')).to_have_count(4)
             def node(nid):return page.locator(f'[data-node-id="{nid}"]')
@@ -68,7 +69,7 @@ def main():
             saved()
 
             # The graph icon opens its own source without moving/selecting the node.
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.locator('.llm-tab-settings')).to_be_visible()
             page.keyboard.press('Escape')
             expect(node(a).get_by_role('button',name='Mở trên ChatGPT: Limits',exact=True)).to_be_disabled()
@@ -101,7 +102,7 @@ def main():
 
             # A node moves in world coordinates, with exact undo and redo.
             fit()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_label('Bám lưới', exact=True).uncheck()
             page.keyboard.press('Escape')
             before=xy(a);z=camera()['zoom']
@@ -124,13 +125,13 @@ def main():
             # A collapsed descendant follows its parent when subtree movement is on.
             fit();node(a).locator('.research-node').click();node(a).locator('.research-collapse').click()
             expect(node(c)).to_have_count(0);saved();before_c=store.graph_layout(fixture.cid,root['id'])['positions'][c]
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_label('Kéo cả nhánh', exact=True).check()
             page.keyboard.press('Escape')
             before_a=xy(a);drag(center(a),40,15);saved()
             after_c=store.graph_layout(fixture.cid,root['id'])['positions'][c]
             close(after_c['x']-before_c['x'],xy(a)['x']-before_a['x']);close(after_c['y']-before_c['y'],xy(a)['y']-before_a['y'])
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_label('Kéo cả nhánh', exact=True).uncheck()
             page.keyboard.press('Escape')
             node(a).locator('.research-collapse').click()
@@ -172,17 +173,17 @@ def main():
 
             # Read-back after reload must come from SQLite, even without localStorage.
             node(a).locator('.research-collapse').click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_label('Lăn để zoom', exact=True).uncheck()
             page.keyboard.press('Escape')
             saved()
             persisted=store.graph_layout(fixture.cid,root['id'])
-            page.evaluate('localStorage.clear()');page.reload();page.locator('nav button').nth(2).click()
+            page.evaluate('localStorage.clear()');page.reload();tab_button(page, 2).click()
             expect(node(root['id'])).to_be_visible();saved()
             for nid,p0 in persisted['positions'].items():
                 if nid not in (c,):assert xy(nid)==p0
             assert camera()==persisted['camera'];expect(node(c)).to_have_count(0)
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Lăn để zoom',exact=True)).not_to_be_checked()
             page.keyboard.press('Escape')
 

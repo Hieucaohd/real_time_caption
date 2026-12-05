@@ -1,4 +1,5 @@
 """Select a passage, link an existing child, reload, hover and navigate."""
+from workspace_navigation import tab_button
 from pathlib import Path
 import sys
 import threading
@@ -36,7 +37,7 @@ def main():
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[]))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             expect(page.locator('.research-answer')).to_have_text(text)
 
             def choose_passage(start):
@@ -66,7 +67,7 @@ def main():
             assert mark['mark']['start'] == text.rindex('Alpha')
             assert store.get(fixture.cid, root['id'])['reading_mark'] is None
             page.reload()
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
             point = page.evaluate('''() => {
                 const r = [...CSS.highlights.get('rtc-branch-marks')][0].getBoundingClientRect();

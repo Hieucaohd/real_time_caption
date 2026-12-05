@@ -1,4 +1,5 @@
 """Preview/download node snapshots after cache loss, reload, and portable import."""
+from workspace_navigation import tab_button
 from pathlib import Path
 import re
 import sys
@@ -46,7 +47,7 @@ def main():
             errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[]))
             page.goto(f'http://127.0.0.1:{port}')
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             attachments = page.locator('.research-attachments')
             expect(attachments).to_contain_text('ĐÍNH KÈM KHI HỎI (2)')
             expect(attachments.locator('img')).to_have_count(1)
@@ -77,7 +78,7 @@ def main():
             select('Child without files')
             expect(attachments).to_have_count(0)
             select('Child with files')
-            page.reload(); page.locator('nav button').nth(2).click()
+            page.reload(); tab_button(page, 2).click()
             expect(attachments).to_contain_text('ĐÍNH KÈM KHI HỎI (2)')
             page.wait_for_function("document.querySelector('.research-attachments img')?.naturalWidth === 1600")
             # Import the previously exported conversation: URLs must use the new node and conversation IDs.
@@ -86,7 +87,7 @@ def main():
             assert imported.status_code == 200, imported.text
             cid = imported.json()['id']
             page.evaluate("id => localStorage.setItem('rtc-conversation', id)", cid)
-            page.reload(); page.locator('nav button').nth(2).click()
+            page.reload(); tab_button(page, 2).click()
             expect(attachments).to_contain_text('ĐÍNH KÈM KHI HỎI (2)')  # Imported root's Chat files.
             select('Child with files')
             page.wait_for_function("document.querySelector('.research-attachments img')?.naturalWidth === 1600")

@@ -72,10 +72,6 @@
 .workspace-top .header-actions {
   gap: 4px;
 }
-.workspace-top .header-actions button:not(.reading-focus-toggle) {
-  font-size: 0;
-  gap: 0;
-}
 .workspace-top .capture-bar {
   padding: 0 0 0 12px;
   margin: 0;
@@ -113,16 +109,6 @@
 }
 .workspace-top .source-tag {
   display: none;
-}
-.compact-workspace .workspace-tabs > nav {
-  padding: 0 14px;
-  gap: 18px;
-  flex-shrink: 0;
-  overflow-x: auto;
-}
-.compact-workspace .workspace-tabs > nav button {
-  padding: 9px 0;
-  font-size: 12px;
 }
 .llm-tab-settings {
   flex-shrink: 0;
@@ -254,10 +240,7 @@
   min-height: 0;
   border-left: 0;
 }
-.compact-workspace.focus-reading .capture-bar,
-.compact-workspace.focus-reading
-  .header-actions
-  button:not(.reading-focus-toggle) {
+.compact-workspace.focus-reading .capture-bar {
   display: none;
 }
 .compact-workspace.focus-reading .reading-focus-toggle {
@@ -360,10 +343,6 @@
   .workspace-top .reading-focus-toggle {
     font-size: 0;
     gap: 0;
-  }
-  .compact-workspace .workspace-tabs > nav {
-    padding: 0 8px;
-    gap: 14px;
   }
   .compact-workspace .chat-scroll {
     padding: 10px;

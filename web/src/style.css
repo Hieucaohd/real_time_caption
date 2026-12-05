@@ -370,39 +370,6 @@ header {
   color: #8a978d;
   letter-spacing: 0.3px;
 }
-nav {
-  display: flex;
-  gap: 22px;
-  padding: 0 30px;
-  border-bottom: 1px solid var(--line);
-}
-nav button {
-  position: relative;
-  border: 0;
-  background: transparent;
-  border-radius: 0;
-  padding: 13px 0 14px;
-  color: #839086;
-  font-size: 12px;
-  gap: 8px;
-}
-nav button:hover {
-  background: transparent;
-  color: #245b40;
-}
-nav button.active {
-  color: var(--green);
-  font-weight: 650;
-}
-nav button.active:after {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--green);
-}
 .workspace {
   flex: 1;
   display: flex;
@@ -1216,10 +1183,6 @@ pre {
   .source-tag {
     display: none;
   }
-  nav {
-    padding: 0 20px;
-    gap: 18px;
-  }
   .options {
     padding: 12px 20px;
   }
@@ -1252,14 +1215,6 @@ pre {
   }
   .capture-bar small {
     max-width: 140px;
-  }
-  nav {
-    padding: 0 12px;
-    gap: 16px;
-    overflow: auto;
-  }
-  nav button {
-    font-size: 11px;
   }
   .panel-toolbar {
     padding: 18px;

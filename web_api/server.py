@@ -248,6 +248,7 @@ def create_app(service=None):
         return {'conversation': asdict(s.conversation(cid)), 'transcript': transcript.read_text(),
                 'messages': messages, 'lines': lines, 'translation_languages': {'source': config.source, 'target': config.target},
                 'translation_reading': s.translations.reading(cid, config, lines=lines),
+                'realtime_activity': s.realtime_chat.store.recent_activity(cid),
                 **conversation_llm_settings(cid, s.store)}
 
     @app.put('/api/conversations/{cid}/translation-languages')

@@ -1,4 +1,5 @@
 """Download/import a complete conversation through Chrome using temporary data only."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -46,14 +47,15 @@ def main():
             new_cid = page.evaluate("localStorage.getItem('rtc-conversation')")
             assert new_cid != fixture.cid
             expect(page.locator('.transcript')).to_contain_text('Second part')
-            page.locator('nav button').nth(1).click()
+            tab_button(page, 1).click()
             expect(page.locator('.chat-scroll')).to_contain_text('Alpha concept')
             expect(page.locator('.attachments .attachment-card')).to_have_count(1)
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
             expect(page.locator('.research-answer')).to_contain_text('Alpha concept')
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_label('Hiện nút đã ẩn (2)', exact=True).check()
+            page.keyboard.press('Escape')
             page.get_by_label('Tìm nút', exact=True).fill('Deeper')
             page.locator('.research-search-results button').first.click()
             expect(page.locator('.research-detail')).to_contain_text('Đã nhập từ thiết bị khác')
@@ -69,7 +71,8 @@ def main():
             expect(page.locator('.conversation-list .conversation')).to_have_count(2)
             assert len(fixture.research.list(new_cid)) == 3
             assert len(fixture.store.messages(fixture.cid)) == 4
-            assert page.locator('.header-actions button').count() == 1
+            expect(page.locator('.header-actions > .reading-focus-toggle')).to_have_count(1)
+            expect(page.locator('.header-actions .job-notification-trigger')).to_have_count(1)
             other_card = page.locator('.conversation-list .conversation:not(.selected)')
             other_menu = other_card.locator('.conversation-actions-popover')
             other_more = other_card.get_by_role('button', name='Tùy chọn Shared lesson', exact=True)

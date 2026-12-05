@@ -1,4 +1,5 @@
 """Check provider setup and text-only controls in an isolated Chrome."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -98,14 +99,13 @@ def check_provider(provider):
                 page.get_by_role('button', name='Cài đặt', exact=True).click()
                 expect(model).to_have_value(default_model)
             page.get_by_role('button', name='Đóng cài đặt', exact=True).click()
-            nav = page.locator('nav')
-            nav.get_by_role('button', name='Hỏi đáp', exact=True).click()
+            tab_button(page, 'Hỏi đáp').click()
             expect(page.locator('.chat-composer textarea')).to_be_enabled()
             expect(page.get_by_role('button', name='Đính kèm tệp', exact=True)).to_be_disabled()
             expect(page.get_by_role('button', name='Chụp màn hình', exact=True)).to_be_disabled()
-            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(page.get_by_label('Hỏi đáp · Tab ChatGPT', exact=True)).to_have_count(0)
-            nav.get_by_role('button', name='Tóm tắt', exact=True).click()
+            tab_button(page, 'Tóm tắt').click()
             expect(page.get_by_role('button', name='Tạo bản tóm tắt', exact=True)).to_be_enabled()
             expect(page.get_by_label('Tab ChatGPT để tóm tắt', exact=True)).to_have_count(0)
             if ollama:
@@ -126,7 +126,7 @@ def check_provider(provider):
                 page.unroute(detail_path, legacy_detail)
                 expect(outdated).to_have_count(0)
                 expect(page.get_by_role('button', name='Tạo bản tóm tắt', exact=True)).to_be_enabled()
-            nav.get_by_role('button', name='Từ vựng', exact=True).click()
+            tab_button(page, 'Từ vựng').click()
             page.get_by_role('textbox', name='Từ hoặc cụm từ cần tra').fill('hello')
             expect(page.get_by_role('button', name='Giải nghĩa từ', exact=True)).to_be_enabled()
             if provider == 'openrouter':
@@ -144,7 +144,7 @@ def check_provider(provider):
                 assert '## density' in report.value.path().read_text(encoding='utf-8')
                 expect(latest.get_by_role('link', name='DOCX', exact=True)).to_be_visible()
                 expect(latest.get_by_role('link', name='PDF', exact=True)).to_be_visible()
-            nav.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')
             dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Explain')
@@ -152,16 +152,16 @@ def check_provider(provider):
             expect(dialog.get_by_role('button', name='Mở tab ChatGPT mới', exact=True)).to_have_count(0)
             expect(dialog.get_by_role('button', name='Đính kèm tệp', exact=True)).to_be_disabled()
             dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
-            nav.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             expect(page.get_by_role('button', name='Đính kèm tệp', exact=True)).to_be_disabled()
             expect(page.get_by_label('Câu hỏi ở tab Hỏi đáp trực tiếp', exact=True)).to_be_enabled()
 
             if provider == 'openrouter':
-                nav.get_by_role('button', name='Tóm tắt', exact=True).click()
+                tab_button(page, 'Tóm tắt').click()
                 advanced = page.locator('.llm-tab-settings')
                 choose_provider = advanced.get_by_label('Cách gửi câu hỏi', exact=True)
                 expect(choose_provider).to_be_hidden()
-                page.get_by_role('button', name='Cài đặt Tóm tắt', exact=True).click()
+                toggle_tab_settings(page, 'Cài đặt Tóm tắt')
                 advanced.locator('summary').click()
                 expect(choose_provider).to_have_value('')
                 choose_provider.select_option('ollama')
@@ -172,20 +172,20 @@ def check_provider(provider):
                 fixture.post('/api/conversations', {'title': 'Independent lesson'})
                 sidebar = page.locator('.conversation-list')
                 sidebar.locator('.conversation-select').filter(has_text='Independent lesson').click()
-                page.get_by_role('button', name='Cài đặt Tóm tắt', exact=True).click()
+                toggle_tab_settings(page, 'Cài đặt Tóm tắt')
                 advanced.locator('summary').click()
                 expect(choose_provider).to_have_value('')
                 expect(page.get_by_role('button', name='Tạo bản tóm tắt', exact=True)).to_be_enabled()
                 sidebar.locator('.conversation-select').filter(has_text='Shared lesson').click()
-                page.get_by_role('button', name='Cài đặt Tóm tắt', exact=True).click()
+                toggle_tab_settings(page, 'Cài đặt Tóm tắt')
                 advanced.locator('summary').click()
                 expect(choose_provider).to_have_value('ollama')
                 expect(advanced.get_by_label('Mô hình Ollama LAN', exact=True)).to_have_value('local-summary:4b')
-                nav.get_by_role('button', name='Hỏi đáp', exact=True).click()
+                tab_button(page, 'Hỏi đáp').click()
                 expect(page.locator('.chat-composer textarea')).to_be_enabled()
-                nav.get_by_role('button', name='Tóm tắt', exact=True).click()
+                tab_button(page, 'Tóm tắt').click()
                 expect(choose_provider).to_be_hidden()
-                page.get_by_role('button', name='Cài đặt Tóm tắt', exact=True).click()
+                toggle_tab_settings(page, 'Cài đặt Tóm tắt')
                 advanced.locator('summary').click()
                 expect(choose_provider).to_have_value('ollama')
                 choose_provider.select_option('')
@@ -208,11 +208,11 @@ def check_provider(provider):
             expect(setup).to_have_count(0)
             blocked_tabs = ['Hỏi đáp', 'Nghiên cứu theo nhánh', 'Tóm tắt', 'Từ vựng', 'Hỏi đáp trực tiếp']
             for name in blocked_tabs:
-                expect(nav.get_by_role('button', name=name, exact=True)).to_be_disabled()
-            nav.get_by_role('button', name='Bản dịch', exact=True).click()
+                expect(tab_button(page, name)).to_be_disabled()
+            tab_button(page, 'Bản dịch').click()
             expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)).to_be_visible()
             page.reload()
-            expect(nav.get_by_role('button', name='Hỏi đáp', exact=True)).to_be_disabled()
+            expect(tab_button(page, 'Hỏi đáp')).to_be_disabled()
             expect(setup).to_have_count(0)
             page.get_by_role('button', name='Mở cài đặt', exact=True).click()
             if ollama:
@@ -223,12 +223,12 @@ def check_provider(provider):
                 page.get_by_label('Mã tài khoản Cloudflare', exact=True).fill(account)
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             for name in blocked_tabs:
-                expect(nav.get_by_role('button', name=name, exact=True)).to_be_enabled()
+                expect(tab_button(page, name)).to_be_enabled()
             if provider == 'groq':
                 page.get_by_role('button', name='Cài đặt', exact=True).click()
                 page.get_by_label('Xóa Khóa API Groq đã lưu', exact=True).check()
                 page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
-                expect(nav.get_by_role('button', name='Hỏi đáp', exact=True)).to_be_disabled()
+                expect(tab_button(page, 'Hỏi đáp')).to_be_disabled()
             assert not errors, errors
             browser.close()
         print(f'{provider} Settings and all five tabs verified in Chrome.')

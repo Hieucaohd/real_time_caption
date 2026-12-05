@@ -1,4 +1,5 @@
 """Branch highlight navigation against temporary SQLite data and headless Chrome."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -41,7 +42,7 @@ def main():
             errors=[]; page.on('pageerror', lambda e: errors.append(str(e)))
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[]))
             page.goto(f'http://127.0.0.1:{port}')
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 2")
             page.get_by_role('button', name='Bỏ dấu', exact=True).click()
             expect(page.get_by_role('button', name='Bỏ dấu', exact=True)).to_have_count(0)
@@ -135,7 +136,7 @@ def main():
             research.delete(fixture.cid, c['id'])
             expect(entries).to_have_count(1)
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
-            page.reload(); page.locator('nav button').nth(2).click()
+            page.reload(); tab_button(page, 2).click()
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
             assert not page.evaluate("CSS.highlights.has('rtc-reading-mark')")
             page.locator('.branch-marks-list summary').click()
@@ -145,7 +146,7 @@ def main():
             hidden_link = page.locator('.branch-marks-list').get_by_role('button', name='First example (đã ẩn)', exact=True)
             hidden_link.focus(); hidden_link.press('Enter')
             expect(page.locator('.research-answer')).to_have_text('Answer: First example')
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (1)', exact=True)).to_be_checked()
             assert store.get(fixture.cid, b['id'])['hidden']
             page.screenshot(path='cache/research-branch-marks.png')

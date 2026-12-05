@@ -1,4 +1,5 @@
 """Render custom release defaults without contacting ChatGPT or recording audio."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import json
 import sys
@@ -50,7 +51,7 @@ def main():
             panel = page.locator('.realtime-chat')
             expect(panel).to_be_visible()
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(page.get_by_label('Tự cuộn hỏi đáp', exact=True)).not_to_be_checked()
             expect(page.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_checked()
             expect(page.get_by_label('Chu kỳ hỏi đáp trực tiếp', exact=True)).to_have_value('45')
@@ -60,16 +61,16 @@ def main():
             for label, name in [('Gợi ý hành động', 'Gợi ý cho cuộc họp'), ('Tóm tắt', 'Tóm tắt quyết định')]:
                 prompt = page.get_by_label('Mẫu lệnh ' + label, exact=True)
                 expect(prompt.locator('option:checked')).to_have_text(name)
-            page.get_by_role('button', name='Bản ghi', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Bản ghi', exact=True).click()
+            tab_button(page, 'Bản ghi').click()
+            toggle_tab_settings(page, 'Cài đặt Bản ghi')
             expect(page.get_by_title('Tải N dòng cuối (0 = tất cả)')).to_have_value('42')
             page.wait_for_timeout(1500)
             expect(panel).to_have_count(0)
-            page.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_role('checkbox', name='Hiện nút đã ẩn', exact=False)).to_be_checked()
             expect(page.locator('.research-body')).to_have_class('research-body full-reader')
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             expect(page.get_by_label('Tạo nhiều nhánh: mỗi dòng là một câu hỏi')).to_be_checked()
             expect(page.get_by_role('button', name='Mở tab ChatGPT mới', exact=True)).to_have_count(0)

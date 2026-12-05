@@ -1,4 +1,5 @@
 """Real DOM observer -> SQLite -> WebSocket -> React, without external translation."""
+from workspace_navigation import tab_button, toggle_tab_settings
 import sys
 import threading
 import time
@@ -33,7 +34,7 @@ def main():
             page = browser.new_page()
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            page.locator('nav button').nth(4).click()
+            tab_button(page, 4).click()
             target = page.locator('.translation-reading p[lang="vi"]')
             expect(target).to_have_text('Earlier translation.')
             deadline = time.monotonic() + 5
@@ -73,16 +74,16 @@ def main():
             google.wait_for_timeout(100)
             assert len(updates) == count
             page.unroute(f'**/api/conversations/{fixture.cid}')
-            page.reload(); page.locator('nav button').nth(4).click()
+            page.reload(); tab_button(page, 4).click()
             expect(target).to_have_text('Earlier translation. Fallback result')
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             model = page.get_by_role('combobox', name='Mô hình Google Translate', exact=True)
             model.select_option('classic')
             expect(model).to_have_value('classic')
             model.select_option('advanced')
             expect(model).to_have_value('advanced')
-            page.reload(); page.locator('nav button').nth(4).click()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            page.reload(); tab_button(page, 4).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(model).to_have_value('advanced')
             expect(target).to_have_text('Earlier translation. Fallback result')
 

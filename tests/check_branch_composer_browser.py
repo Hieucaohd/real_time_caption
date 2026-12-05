@@ -1,4 +1,5 @@
 """Real Chrome composer checks against temporary data; never sends to ChatGPT."""
+from workspace_navigation import tab_button, toggle_tab_settings
 import json
 from io import BytesIO
 import re
@@ -43,7 +44,7 @@ def main():
             tabs = [{'key':'existing', 'title':'Existing conversation'}]
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=tabs))
             page.goto(f'http://127.0.0.1:{port}')
-            page.locator('nav button').nth(1).click()
+            tab_button(page, 1).click()
             # Saved chat images and new device uploads share the same full-size viewer.
             viewer = page.get_by_role('dialog', name='Xem ảnh đính kèm', exact=True)
             page.locator('.attachments .attachment-preview').click()
@@ -81,11 +82,11 @@ def main():
             page.get_by_role('button', name=re.compile(r'^Bỏ .*notes\.txt$')).click()
             expect(page.locator('.composer-files')).to_be_empty()
             assert len(fixture.service.store.messages(fixture.cid)) == 2
-            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             chat_prompts = page.get_by_label('Hỏi đáp · Mẫu lệnh', exact=True).locator('option').all_text_contents()
             expect(page.get_by_label('Hỏi đáp · Mức suy luận', exact=True)).to_have_value('2')
             page.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             tabs[0]['title'] = 'Updated conversation title'
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')
@@ -212,12 +213,12 @@ def main():
             assert store.get(fixture.cid, node['id'])['status'] == 'cancelled'
             with fixture.service.store._connect() as db:
                 assert db.execute('SELECT count(*) FROM research_node_assets WHERE node_id=?', (node['id'],)).fetchone()[0] == 1
-            page.locator('nav button').nth(1).click()
-            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
+            tab_button(page, 1).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(page.get_by_label('Hỏi đáp · Mẫu lệnh', exact=True).locator('option')).to_have_count(2)
             expect(page.get_by_label('Hỏi đáp · Tab ChatGPT', exact=True)).to_have_value('existing')
             # Batch mode leaves Enter for a new question instead of submitting.
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             page.get_by_label('Tìm nút', exact=True).fill('Question')
             page.locator('.research-search-results button').first.click()
             page.get_by_label('Tìm nút', exact=True).fill('')
@@ -234,7 +235,7 @@ def main():
             assert [n['title'] for n in store.list(fixture.cid)[-2:]] == ['First custom name', 'Second']
             # Reload restores prompt defaults and selects the first current tab, not the saved target.
             page.reload()
-            page.locator('nav button').nth(2).click()
+            tab_button(page, 2).click()
             page.get_by_label('Tìm nút', exact=True).fill('Question')
             page.locator('.research-search-results button').first.click()
             page.get_by_label('Tìm nút', exact=True).fill('')
@@ -260,19 +261,20 @@ def main():
             page.locator('.research-search-results button').first.click()
             expect(page.locator('.research-response-tab')).to_contain_text('Actual response tab')
             page.get_by_role('button', name='Ẩn nhánh', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (2)', exact=True)).to_be_visible()
             assert store.get(fixture.cid, grandchild['id'])['hidden']
             page.reload()
-            page.locator('nav button').nth(2).click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            tab_button(page, 2).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (2)', exact=True)).not_to_be_checked()
             page.get_by_label('Hiện nút đã ẩn (2)', exact=True).check()
+            page.keyboard.press('Escape')
             page.get_by_label('Tìm nút', exact=True).fill('Explain limits')
             page.locator('.research-search-results button').first.click()
             expect(page.get_by_role('button', name='Hiện lại nhánh', exact=True)).to_be_visible()
             page.get_by_role('button', name='Hiện lại nhánh', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (0)', exact=True)).to_be_visible()
             assert not store.get(fixture.cid, grandchild['id'])['hidden']
             page.keyboard.press('Escape')
@@ -285,17 +287,17 @@ def main():
             assert len(store.list(fixture.cid)) == 3
             assert len(fixture.service.store.messages(fixture.cid)) == 2
             # Even an entirely hidden tree can be found and restored.
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_label('Hiện nút đã ẩn (0)', exact=True).uncheck()
             page.keyboard.press('Escape')
             page.get_by_role('button', name='Ẩn nhánh', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (3)', exact=True)).to_be_visible()
             expect(page.locator('.research-welcome')).to_be_visible()
             page.get_by_label('Hiện nút đã ẩn (3)', exact=True).check()
             page.keyboard.press('Escape')
             page.get_by_role('button', name='Hiện lại nhánh', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Nghiên cứu theo nhánh', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (0)', exact=True)).to_be_visible()
             assert not errors, errors
             print('Composer browser checks passed: image previews/full-size/Escape/mobile/dark mode, device upload, refresh, shared prompts/editor, paste, screenshot, Enter, batch, SQLite defaults, save failure/retry, reload.')

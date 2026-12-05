@@ -1,4 +1,5 @@
 """First-run profile and Free/Paid controls in Chrome, using an isolated settings file."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -60,16 +61,16 @@ def main():
             assert login.call_count == 1
             assert Settings.load().chatgpt_login_status == 'signed_out'
             page.reload()
-            page.get_by_role('button', name='Hỏi đáp', exact=True).click()
+            tab_button(page, 'Hỏi đáp').click()
             expect(dialog).to_have_count(0)
             expect(page.get_by_label('Câu hỏi ở tab Hỏi đáp', exact=True)).to_be_disabled()
             expect(page.get_by_label('Nguồn bản ghi', exact=True)).to_have_value('windows')
             expect(page.get_by_role('button', name='Bắt đầu / Tiếp tục', exact=True)).to_be_enabled()
-            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             expect(page.get_by_role('button', name='Bắt đầu', exact=True)).to_be_disabled()
-            page.locator('nav').get_by_role('button', name='Tóm tắt', exact=True).click()
+            tab_button(page, 'Tóm tắt').click()
             expect(page.get_by_role('button', name='Tạo bản tóm tắt', exact=True)).to_be_disabled()
-            page.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             expect(page.get_by_role('button', name='Tạo nhánh con', exact=True)).to_be_disabled()
             page.get_by_role('button', name='Mở cài đặt ChatGPT').click()
             settings_status = page.locator('.modal-body').get_by_role('status')
@@ -87,7 +88,7 @@ def main():
             expect(mic).to_have_js_property('disabled', False)
             page.get_by_role('button', name='Đóng cài đặt', exact=True).click()
             expect(page.get_by_label('Gói ChatGPT')).to_have_count(0)
-            page.get_by_role('button', name='Hỏi đáp', exact=True).click()
+            tab_button(page, 'Hỏi đáp').click()
             expect(page.get_by_label('Câu hỏi ở tab Hỏi đáp', exact=True)).to_be_enabled()
             for name in ('Đính kèm tệp', 'Chụp màn hình'):
                 expect(page.get_by_role('button', name=name, exact=True)).to_be_disabled()
@@ -106,12 +107,12 @@ def main():
             page.get_by_role('button', name='Gửi', exact=True).click()
             expect(composer).to_have_value('')
             assert sent[0]['files'] == []
-            page.get_by_role('button', name='Cài đặt Hỏi đáp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(page.get_by_role('checkbox', name='Tự chụp màn hình', exact=True)).to_be_disabled()
-            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             expect(page.get_by_role('button', name='Đính kèm tệp', exact=True)).to_be_disabled()
             expect(page.get_by_role('button', name='Chụp màn hình', exact=True)).to_be_disabled()
-            page.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             branch = page.get_by_role('dialog', name='Tạo nhánh con')
             expect(branch.get_by_role('button', name='Đính kèm tệp', exact=True)).to_be_disabled()
@@ -124,7 +125,7 @@ def main():
             page.get_by_label('Gói ChatGPT').select_option('pro')
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(page.get_by_label('Gói ChatGPT')).to_have_count(0)
-            page.get_by_role('button', name='Hỏi đáp', exact=True).click()
+            tab_button(page, 'Hỏi đáp').click()
             expect(page.get_by_role('button', name='Đính kèm tệp', exact=True)).to_be_enabled()
             expect(page.get_by_role('button', name='Chụp màn hình', exact=True)).to_be_enabled()
             assert Settings.load().chatgpt_plan == 'pro'

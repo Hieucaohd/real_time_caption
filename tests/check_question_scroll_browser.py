@@ -1,4 +1,5 @@
 """Question rail behavior in the two chat views and the realtime popup."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -56,19 +57,18 @@ def main():
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[
                 {'key': 'fixture', 'title': 'ChatGPT', 'label': 'ChatGPT', 'url': 'https://chatgpt.com/', 'focused': False}]))
             page.goto(base)
-            nav = page.locator('nav')
-            nav.get_by_role('button', name='Hỏi đáp', exact=True).click()
+            tab_button(page, 'Hỏi đáp').click()
             chat = page.locator('.workspace')
             expect(chat.locator('.question-marker')).to_have_count(6)
             top = expect_jump(page, chat, 'Chat question 2?')
             fixture.service.store.add_message(fixture.cid, 'bot', 'ChatGPT', 'New answer while reading')
             expect(chat.get_by_text('New answer while reading', exact=True)).to_have_count(1)
             assert abs(chat.locator('.chat-scroll').evaluate('el => el.scrollTop') - top) < 2
-            nav.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             realtime = page.get_by_role('region', name='Hỏi đáp trực tiếp')
             expect(realtime.locator('.question-marker')).to_have_count(6)
             expect_jump(page, realtime, 'Realtime question 4?')
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(page.get_by_label('Tự cuộn hỏi đáp', exact=True)).not_to_be_checked()
             expect(page.get_by_label('Tự cuộn Tóm tắt', exact=True)).to_be_checked()
             page.keyboard.press('Escape')
@@ -98,7 +98,7 @@ def main():
             sidebar.get_by_role('button', name='Thu gọn thanh hội thoại', exact=True).click()
             expect(sidebar).to_be_hidden()
             for tab, label in [('Hỏi đáp', 'Câu hỏi ở tab Hỏi đáp'), ('Hỏi đáp trực tiếp', 'Câu hỏi ở tab Hỏi đáp trực tiếp')]:
-                nav.get_by_role('button', name=tab, exact=True).click()
+                tab_button(page, tab).click()
                 composer = page.get_by_label(label, exact=True)
                 reveal = page.get_by_role('button', name='Mở ô nhập câu hỏi', exact=True)
                 expect(composer).to_be_hidden()

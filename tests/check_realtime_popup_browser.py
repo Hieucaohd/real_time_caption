@@ -1,4 +1,5 @@
 """Real Win32 + isolated Chrome integration; ChatGPT calls are all mocked."""
+from workspace_navigation import tab_button
 import ctypes
 from pathlib import Path
 import socket
@@ -35,7 +36,7 @@ def main():
             context.on('page', lambda page: page.on('pageerror', lambda error: errors.append(str(error))))
             page = context.pages[0]
             page.goto(f'http://127.0.0.1:{port}')
-            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             with context.expect_page() as opened:
                 page.get_by_role('button', name='Cửa sổ hỏi đáp trực tiếp', exact=True).click()
             popup_window = opened.value

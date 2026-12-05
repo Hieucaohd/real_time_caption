@@ -2,7 +2,7 @@ import { useLocale } from "./locale";
 import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
-export default function ToolbarPopover({ name, label, activePanel, setActivePanel, title, icon, children, wide }) {
+export default function ToolbarPopover({ name, label, activePanel, setActivePanel, title, icon, children, preview }) {
   const { t } = useLocale();
   const open = activePanel === name;
   const panelId = useId();
@@ -37,13 +37,14 @@ export default function ToolbarPopover({ name, label, activePanel, setActivePane
       onClick={() => setActivePanel(open ? null : name)}>
       {icon}
     </button>
-    <section className={`job-notification-panel${wide ? " tab-settings-panel" : ""}`} role="dialog"
+    {preview}
+    <section className="job-notification-panel" role="dialog"
       aria-label={label} id={panelId} ref={panel} tabIndex={-1} hidden={!open}>
       <div className="job-notification-heading">
         <h2>{label}</h2>
         <button type="button" onClick={close} aria-label={t("Đóng {value1}", { value1: label.toLowerCase() })}><X size={16} /></button>
       </div>
-      {(open || wide) && children}
+      {open && children}
     </section>
   </div>;
 }

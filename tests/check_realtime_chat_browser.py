@@ -1,4 +1,5 @@
 """Chrome integration smoke test using an isolated DB and mocked ChatGPT only."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from io import BytesIO
 from pathlib import Path
 import sys
@@ -32,9 +33,9 @@ def main():
             page = browser.new_page(viewport={'width':1440, 'height':1000})
             errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{port}')
-            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             panel = page.locator('.realtime-chat')
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(page.get_by_label('Hỏi đáp trực tiếp · Mẫu lệnh', exact=True)).to_be_visible()
             for kind, label, text in [('actions', 'Gợi ý hành động', 'BROWSER ACTIONS: return "actions" JSON'),
                                       ('summary', 'Tóm tắt', 'BROWSER SUMMARY: summarize decisions')]:
@@ -63,7 +64,7 @@ def main():
             follow_summary.check()
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(panel.get_by_role('status')).to_contain_text('Đã lưu')
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             panel.get_by_role('button', name='Bắt đầu', exact=True).click()
             suggestions = panel.get_by_role('button', name='Gợi ý hành động', exact=True)
             explain = panel.get_by_role('button', name='Explain', exact=True)
@@ -90,7 +91,7 @@ def main():
             expect(suggestions).to_be_focused()
             expect(panel.locator('.rt-summaries')).to_contain_text('Summary of new content')
             assert opened.call_count == 2
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             advanced = page.locator('.llm-tab-settings')
             advanced.locator('summary').click()
             expect(advanced.get_by_label('Cách gửi câu hỏi', exact=True)).to_be_disabled()
@@ -106,7 +107,7 @@ def main():
             expect(page.get_by_label('Tự chụp màn hình', exact=True)).to_be_disabled()
             expect(page.get_by_role('button', name='Sửa mẫu lệnh', exact=True)).to_be_disabled()
             expect(page.get_by_role('button', name='Lưu cài đặt', exact=True)).to_be_disabled()
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             suggestions.hover()
             explain.click()
             expect(explain).to_be_hidden()
@@ -133,10 +134,10 @@ def main():
             panel.get_by_role('button', name='Dừng', exact=True).click()
             expect(panel.get_by_role('button', name='Bắt đầu', exact=True)).to_be_enabled()
             page.reload()
-            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
             expect(panel.locator('.rt-summary')).to_have_count(2)
             expect(panel.locator('.chat-scroll .message.bot')).to_have_count(2)
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(page.get_by_label('Chu kỳ hỏi đáp trực tiếp', exact=True)).to_have_value('5')
             expect(page.get_by_label('Hỏi đáp trực tiếp · Mức suy luận · Gợi ý', exact=True)).to_have_value('2')
             expect(page.get_by_label('Hỏi đáp trực tiếp · Mức suy luận · Trả lời', exact=True)).to_have_value('-1')
@@ -153,7 +154,7 @@ def main():
                 expected = 0 if key == 'summary-tab' else 2 if prompt.startswith('BROWSER ACTIONS') else None
                 assert power == expected, (key, power, expected)
             page.screenshot(path='cache/realtime-chat-settings.png')
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             for theme in ('light', 'dark'):
                 page.evaluate('(theme) => document.documentElement.dataset.theme=theme', theme)
                 page.wait_for_timeout(350)
@@ -210,7 +211,7 @@ def main():
             before_scroll = floating.bounding_box()
             summary_scroll.evaluate('box => { box.scrollTop = 0 }')
             assert floating.bounding_box() == before_scroll
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             follow_chat.check()
             wait_at_bottom('.chat-scroll')
             chat_scroll.evaluate('box => { box.scrollTop = 0 }')
@@ -256,12 +257,12 @@ tex = r"\(literal\)"
             settings.chat_new_chat = True  # Viewing a saved reply needs no free Chrome tab.
             settings.save()
             page.reload()
-            page.get_by_role('button', name='Hỏi đáp', exact=True).click()
+            tab_button(page, 'Hỏi đáp').click()
             regular = page.locator('.response-markdown').filter(has_text='Markdown parity')
             expect(regular.locator('.katex')).to_have_count(2)
             assert realtime_html == [regular.inner_html()] * 2
             for _ in range(2):
-                page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+                tab_button(page, 'Hỏi đáp trực tiếp').click()
                 reply = panel.locator('.message.bot').filter(has_text='Markdown parity')
                 reply.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
                 answer = page.locator('.research-answer .response-markdown')
@@ -274,11 +275,11 @@ tex = r"\(literal\)"
             naming.get_by_label('Tên cuộc hội thoại').fill('Realtime defaults')
             naming.get_by_role('button', name='Tạo cuộc hội thoại', exact=True).click()
             expect(page.get_by_role('heading', name='Realtime defaults', exact=True)).to_be_visible()
-            page.get_by_role('button', name='Hỏi đáp trực tiếp', exact=True).click()
+            tab_button(page, 'Hỏi đáp trực tiếp').click()
+            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(follow_chat).not_to_be_checked()
             expect(follow_summary).to_be_checked()
             expect(panel.locator('.chat-scroll .message.bot')).to_have_count(0)
-            page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True).click()
             expect(page.get_by_label('Chu kỳ hỏi đáp trực tiếp', exact=True)).to_have_value('5')
             expect(page.get_by_label('Hỏi đáp trực tiếp · Mức suy luận · Gợi ý', exact=True)).to_have_value('2')
             expect(page.get_by_label('Mẫu lệnh Gợi ý hành động', exact=True)).to_have_value('Meeting actions')

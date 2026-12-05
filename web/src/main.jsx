@@ -1,5 +1,5 @@
 import { LocaleProvider, useLocale } from "./locale";
-import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import React, { useCallback, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Md from "./MarkdownResponse";
 import ResearchTab from "./ResearchTab";
@@ -13,7 +13,8 @@ import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, 
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import OllamaSettings from "./OllamaSettings";
 import LLMTabSettings from "./LLMTabSettings";
-import WorkspacePanels from "./WorkspacePanels";
+import WorkspaceNavigation from "./WorkspaceNavigation";
+import JobNotifications from "./JobNotifications";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import LiveCaptionsSettings from "./LiveCaptionsSettings";
@@ -76,6 +77,7 @@ import "./style.css";
 import "./reading-layout.css";
 import "./response-markdown.css";
 import "./theme.css";
+import "./job-notifications.css";
 
 // Unique per document, including duplicated app tabs. Chrome automation uses this
 // marker to return to the exact caller without reloading its draft or modal.
@@ -242,6 +244,12 @@ function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [viewedJobs, setViewedJobs] = useState(() => new Set());
+  const [settingsTab, setSettingsTab] = useState(null);
+  const [notificationPanel, setNotificationPanel] = useState(null);
+  const updateNotificationPanel = useCallback(open => {
+    if (open === "notifications") setSettingsTab(null);
+    setNotificationPanel(open);
+  }, []);
   const tab = tabLocked(selectedTab) ? "transcript" : selectedTab;
   const target = targetFor(tab);
   const apiProvider = apiProviderInfo(target.provider);
@@ -256,6 +264,7 @@ function App() {
   const popupPending = useRef(false);
   const transferRef = useRef(false), importInput = useRef(null);
   const [researchFocus, setResearchFocus] = useState(null);
+  const [showHiddenResearch, setShowHiddenResearch] = useState(null);
   const [sidebarPinned, setSidebarPinned] = useState(true),
     [readingFocus, setReadingFocus] = useState(false),
     [readingSidebarPinned, setReadingSidebarPinned] = useState(() => localStorage.getItem("rtc-reading-sidebar-pinned") === "true");
@@ -363,14 +372,10 @@ function App() {
   const busyJob = boot?.jobs.find((j) =>
     ["queued", "working"].includes(j.status),
   );
-  const jobs = (boot?.jobs || []).filter(
-    (j) =>
-      j.conversation_id === cid &&
-      j.kind !== "research" &&
-      (j.kind === tab ||
-        (tab === "translation" && j.kind.startsWith("translation-")) ||
-        (tab === "vocab" && j.kind === "voca-save")),
-  );
+  const conversationJobs = (boot?.jobs || []).filter(job => job.conversation_id === cid);
+  const detailReady = detail?.conversation?.id === cid;
+  const realtimeJobs = detailReady ? detail.realtime_activity || [] : [];
+  const jobs = conversationJobs.filter(job => job.kind === tab);
   const jobActions = {
     onCancel: job => action(() => post(`/jobs/${job.id}/cancel`)),
     onRetry: job => action(() => post(`/jobs/${job.id}/retry`, job.error_code === "chatgpt_tab_closed"
@@ -422,6 +427,9 @@ function App() {
     setWords("");
     setVocabSentence("");
     setResearchFocus(null);
+    setShowHiddenResearch(null);
+    setSettingsTab(null);
+    setNotificationPanel(null);
   }
   async function refresh() {
     const revision = settingsRevision.current;
@@ -906,7 +914,10 @@ function App() {
     );
   }
   function options(kind) {
-    if (!llmAllowed) return null;
+    const settingsTarget = targetFor(kind);
+    const apiProvider = apiProviderInfo(settingsTarget.provider);
+    const attachmentsAllowed = !apiProvider && chatgptAllowed && settings.chatgpt_plan !== "free";
+    if (!settingsTarget.allowed) return null;
     if (kind === "chat")
       return (
         <ChatOptions
@@ -1039,18 +1050,19 @@ function App() {
   }
   const displayWords = [...vocabCards.values()];
 
-  function tabOptions() {
+  function tabOptions(key) {
+    const apiProvider = apiProviderInfo(targetFor(key).provider);
     return <>
-      {tab === "transcript" && <fieldset className="options" aria-label={t("Tùy chọn transcript")}>
+      {key === "transcript" && <fieldset className="options" aria-label={t("Tùy chọn transcript")}>
         <Toggle label={t("Auto-scroll")} checked={follow} onChange={setFollow} />
         <Field label={t("Số dòng tải xuống (0 = tất cả)")}>
           <input type="number" min="0" title={t("Download last N lines (0 = all)")} value={lastCount}
             onChange={e => setLastCount(Math.max(0, +e.target.value))} />
         </Field>
       </fieldset>}
-      {tab === "chat" && options("chat")}
-      {tab === "summary" && options("summary")}
-      {tab === "translation" && <>
+      {key === "chat" && options("chat")}
+      {key === "summary" && options("summary")}
+      {key === "translation" && <>
         <fieldset className="options translation-engine-options" aria-label={t("Cài đặt phương thức dịch")}
           disabled={!savedLanguages || savingTranslation}>
           <Button type="button" onClick={() => setSettingsOpen(true)}>{t("Cài đặt phương thức dịch")}</Button>
@@ -1105,7 +1117,7 @@ function App() {
           />}
         </fieldset>
       </>}
-      {tab === "vocab" && <fieldset className="options" aria-label={t("Tùy chọn Vocabulary")}>
+      {key === "vocab" && <fieldset className="options" aria-label={t("Tùy chọn Vocabulary")}>
         {!apiProvider && <Toggle
           label={t("New ChatGPT chat")}
           checked={vocabConfig.new_chat}
@@ -1142,9 +1154,9 @@ function App() {
         </Button>
         <Button type="button" onClick={() => setSettingsOpen(true)}>{t("Cài đặt Voca")}</Button>
       </fieldset>}
-      {llmPreferences && llmTabs.has(tab) && tab !== "realtime" && <LLMTabSettings tab={tab} tabs={llmTabChoices}
+      {llmPreferences && llmTabs.has(key) && key !== "realtime" && <LLMTabSettings tab={key} tabs={llmTabChoices}
         settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
-      {globalProviderLocked && !llmBackendOutdated && !needsLLMSetup && !llmTabs.has(tab) && llmPreferences &&
+      {globalProviderLocked && !llmBackendOutdated && !needsLLMSetup && !llmTabs.has(key) && llmPreferences &&
         <LLMTabSettings tabs={llmTabChoices} settings={settings} preferences={llmPreferences}
           save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
     </>;
@@ -1255,11 +1267,18 @@ function App() {
         <div className="workspace-top">
           <header>
             <div className="conversation-title">
-              <h1 title={current?.title}>
-                {current?.title || t("Bắt đầu cuộc hội thoại mới")}
-              </h1>
+              {cid ? <WorkspaceNavigation title={current?.title || t("Bắt đầu cuộc hội thoại mới")} tabs={tabs} tab={tab}
+                tabLocked={tabLocked} selectTab={key => {
+                  if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
+                  else setTab(key);
+                }} settingsTab={settingsTab} setSettingsTab={setSettingsTab} closeNotifications={() => setNotificationPanel(null)}
+                settings={settingsTab && tabOptions(settingsTab)} settingsSlotRef={setTabSettingsSlot} />
+                : <h1>{t("Bắt đầu cuộc hội thoại mới")}</h1>}
             </div>
             <div className="header-actions">
+              {cid && <JobNotifications key={cid} jobs={conversationJobs} realtimeJobs={realtimeJobs}
+                ready={detailReady} viewed={viewedJobs} activePanel={notificationPanel} setActivePanel={updateNotificationPanel}
+                markViewed={keys => setViewedJobs(old => new Set([...old, ...keys]))} {...jobActions} />}
               <Button
                 icon={readingFocus ? Minimize2 : Maximize2}
                 className="reading-focus-toggle"
@@ -1312,27 +1331,6 @@ function App() {
               {active ? t("Pause") : t("Start / Continue")}
             </Button>
           </div>
-        </div>
-        <div className="workspace-tabs">
-          <nav>
-            {tabs.map(([key, Icon, label]) => (
-              <button
-                key={key}
-                className={key === tab ? "active" : ""}
-                disabled={tabLocked(key)}
-                onClick={() => {
-                  if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
-                  else setTab(key);
-                }}
-              >
-                <Icon size={17} />
-                {t(label)}
-              </button>
-            ))}
-          </nav>
-          {cid && <WorkspacePanels key={`${cid}:${tab}`} jobs={jobs} settings={tabOptions()} settingsSlotRef={setTabSettingsSlot}
-            label={t(tabs.find(([key]) => key === tab)[2])} viewed={viewedJobs}
-            markViewed={items => setViewedJobs(old => new Set([...old, ...items.map(job => job.id)]))} {...jobActions} />}
         </div>
         {tab === "chat" && !apiProvider && chatgptAllowed && !chatConfig.new_chat && chatTabWarning && (
           <div role="status" className="alert">
@@ -1391,7 +1389,8 @@ function App() {
           />
         ) : (
           <div className="workspace">
-            {tab === "research" && (
+            {(tab === "research" || settingsTab === "research") && (
+              <div className="workspace-module" hidden={tab !== "research"}>
               <ResearchTab
                 key={cid}
                 cid={cid}
@@ -1399,8 +1398,8 @@ function App() {
                 post={post}
                 Md={Md}
                 settings={settings}
-                llmProvider={target.provider}
-                chatgptAllowed={llmAllowed}
+                llmProvider={targetFor("research").provider}
+                chatgptAllowed={targetFor("research").allowed}
                 prompts={boot.prompts.chat || []}
                 refreshPrompts={refresh}
                 chatAttach={chatConfig.attach_transcript}
@@ -1411,8 +1410,12 @@ function App() {
                 goChat={() => setTab("chat")}
                 readingFocus={readingFocus}
                 uiDefaults={boot.ui_defaults}
-                settingsSlot={tabSettingsSlot}
+                settingsSlot={settingsTab === "research" ? tabSettingsSlot : null}
+                settingsOnly={tab !== "research"}
+                showHidden={showHiddenResearch ?? boot.ui_defaults?.research_show_hidden ?? false}
+                setShowHidden={setShowHiddenResearch}
               />
+              </div>
             )}
             {tab === "transcript" && (
               <div className="transcript-view">
@@ -1436,9 +1439,9 @@ function App() {
                 </div>
               </div>
             )}
-            {tab === "realtime" && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
-              chatgptEnabled={llmAllowed} providerSettingsReady={!!llmPreferences} llmProvider={target.provider} readingFocus={readingFocus} openSettings={() => setSettingsOpen(true)}
-              settingsSlot={tabSettingsSlot}
+            {(tab === "realtime" || settingsTab === "realtime") && <RealtimeChat key={cid} cid={cid} api={api} post={post} prompts={boot.prompts.chat || []} refreshPrompts={refresh}
+              chatgptEnabled={targetFor("realtime").allowed} providerSettingsReady={!!llmPreferences} llmProvider={targetFor("realtime").provider} readingFocus={readingFocus} openSettings={() => setSettingsOpen(true)}
+              settingsOnly={tab !== "realtime"} settingsSlot={settingsTab === "realtime" ? tabSettingsSlot : null}
               advancedSettings={locked => llmPreferences && <LLMTabSettings tab="realtime" tabs={llmTabChoices} locked={locked}
                 settings={settings} preferences={llmPreferences} save={saveTabLLM} openSettings={() => setSettingsOpen(true)} />}
               onBranch={async eventId => {

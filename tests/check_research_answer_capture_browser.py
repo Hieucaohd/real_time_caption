@@ -1,4 +1,5 @@
 """Capture the reader's visible pixels in isolated Chrome and archive them with a child."""
+from workspace_navigation import tab_button
 from io import BytesIO
 from pathlib import Path
 import socket
@@ -44,7 +45,7 @@ def main():
             page = context.pages[0]
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[{'key': 'test', 'title': 'Test'}]))
             page.goto(f'http://127.0.0.1:{port}')
-            page.get_by_role('button', name='Nghiên cứu theo nhánh', exact=True).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             button = page.get_by_role('button', name='Tạo nhánh con', exact=True)
             dialog = page.get_by_role('dialog', name='Tạo nhánh con', exact=True)
             button.click()

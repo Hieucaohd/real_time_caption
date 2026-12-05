@@ -4,15 +4,25 @@ export default function usePeekPanel(enabled) {
   const [open, setOpen] = useState(false);
   const root = useRef(null), panel = useRef(null), trigger = useRef(null);
   const pointerInside = useRef(false), closing = useRef(null);
+  const pinned = useRef(false);
 
   function close() {
     clearTimeout(closing.current);
+    pinned.current = false;
     setOpen(false);
   }
 
   function reveal() {
     clearTimeout(closing.current);
     setOpen(true);
+  }
+
+  function togglePin() {
+    if (pinned.current) close();
+    else {
+      pinned.current = true;
+      reveal();
+    }
   }
 
   useEffect(() => {
@@ -43,11 +53,11 @@ export default function usePeekPanel(enabled) {
       clearTimeout(closing.current);
       // Give the pointer time to cross the gap between the trigger and panel.
       closing.current = setTimeout(() => {
-        if (!panel.current?.contains(document.activeElement)) close();
+        if (!pinned.current && !panel.current?.contains(document.activeElement)) close();
       }, 150);
     },
     onBlur(event) {
-      if (!pointerInside.current && !root.current?.contains(event.relatedTarget)) close();
+      if (!pinned.current && !pointerInside.current && !root.current?.contains(event.relatedTarget)) close();
     },
     onKeyDown(event) {
       if (event.key !== "Escape" || !open || root.current?.querySelector(":popover-open")) return;
@@ -57,5 +67,5 @@ export default function usePeekPanel(enabled) {
     },
   } : {};
 
-  return { open: enabled && open, root, panel, trigger, events, reveal, close };
+  return { open: enabled && open, root, panel, trigger, events, reveal, close, togglePin };
 }

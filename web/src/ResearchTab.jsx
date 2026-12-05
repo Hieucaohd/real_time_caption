@@ -85,6 +85,9 @@ export default function ResearchTab({
   readingFocus = false,
   uiDefaults,
   settingsSlot,
+  settingsOnly,
+  showHidden,
+  setShowHidden,
 }) {
   const { t } = useLocale();
   const storageKey = "rtc-research-" + cid;
@@ -98,7 +101,6 @@ export default function ResearchTab({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const [showHidden, setShowHidden] = useState(uiDefaults?.research_show_hidden ?? false);
   const [hoveredChildren, setHoveredChildren] = useState([]);
   const [changingBranch, setChangingBranch] = useState(false);
   const [savingMark, setSavingMark] = useState(false);
@@ -504,6 +506,7 @@ export default function ResearchTab({
               api={api}
               base={base}
               expanded={graphExpanded}
+              visible={!settingsOnly}
               settingsSlot={settingsSlot}
               onExpand={() => setResearchView(graphExpanded ? "split" : "graph")}
             />

@@ -405,6 +405,7 @@ class Service:
                     collection_id = Settings.load().voca_collection_id
                 payload = {**payload, '_voca_collection_id': collection_id}
             job = dict(id=uuid.uuid4().hex, conversation_id=cid, kind=kind, status='queued',
+                       created_at=datetime.now().isoformat(timespec='seconds'),
                        detail='Preparing…', partial='', error='', result=None)
             if kind in CHATGPT_JOB_KINDS:
                 job['llm_provider'] = target['provider']

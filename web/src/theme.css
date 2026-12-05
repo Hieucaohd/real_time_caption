@@ -83,13 +83,12 @@
   border-color: #547861;
   color: #ddf4e5;
 }
-:root[data-theme="dark"] :is(nav button, .sidebar-bottom > button, .conversation,
+:root[data-theme="dark"] :is(.sidebar-bottom > button, .conversation,
   .conversation-select, .conversation-actions-trigger,
   .research-breadcrumb button, .answer-actions button, .composer > textarea, .research-search input,
   .response-code-header button) {
   background: transparent;
 }
-:root[data-theme="dark"] nav button.active { color: var(--green); }
 :root[data-theme="dark"] :is(.conversation strong, .research-heading h2, .research-question h3,
   .research-welcome h3, .empty h3, .vocab-card h3, .modal-body h3, .transcript pre) { color: var(--text); }
 :root[data-theme="dark"] :is(.muted, .toggle, .field > span, .brand small, .eyebrow, .conversation small,

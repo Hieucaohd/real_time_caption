@@ -1,4 +1,5 @@
 """Exercise both web languages with an isolated backend and no provider calls."""
+from workspace_navigation import open_tab_menu, tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -60,7 +61,7 @@ def main():
                 def verify_transcript(language):
                     is_english = language == 'en'
                     actions_label = 'Transcript actions' if is_english else 'Thao tác bản ghi'
-                    page.locator('nav').get_by_role('button', name=en_tabs[0] if is_english else vi_tabs[0], exact=True).click()
+                    tab_button(page, en_tabs[0] if is_english else vi_tabs[0]).click()
                     viewport = page.locator('.transcript.scroll')
                     content = viewport.locator('pre')
                     actions = page.get_by_role('group', name=actions_label, exact=True)
@@ -87,7 +88,7 @@ def main():
                     expect(content).to_be_hidden()
                     actions.get_by_role('button', name='Show again', exact=True).click()
                     expect(content).to_contain_text('Transcript line 44.')
-                    page.get_by_role('button', name='Transcript settings', exact=True).click()
+                    toggle_tab_settings(page, 'Transcript settings')
                     page.get_by_role('spinbutton', name='Lines to download (0 = all)').fill('2')
                     page.keyboard.press('Escape')
                     with page.expect_download() as download:
@@ -105,7 +106,7 @@ def main():
 
                 def verify_summary(language):
                     is_english = language == 'en'
-                    page.locator('nav').get_by_role('button', name=en_tabs[3] if is_english else vi_tabs[3], exact=True).click()
+                    tab_button(page, en_tabs[3] if is_english else vi_tabs[3]).click()
                     viewport = page.locator('.summary.scroll')
                     history = page.get_by_role('combobox', name='Summary history' if is_english else 'Lịch sử tóm tắt')
                     summarize = page.get_by_role('button', name='Summarize' if is_english else 'Tạo bản tóm tắt')
@@ -146,25 +147,25 @@ def main():
 
                 def verify_tabs(language, tabs, first, last, save_settings, send):
                     expect(page.locator('html')).to_have_attribute('lang', language)
-                    expect(page.locator('nav button')).to_have_text(tabs)
+                    expect(open_tab_menu(page).locator('[data-workspace-tab]')).to_have_text(tabs)
                     for label in tabs:
-                        page.locator('nav').get_by_role('button', name=label, exact=True).click()
+                        tab_button(page, label).click()
                         gear = first.format(label)
-                        page.get_by_role('button', name=gear, exact=True).click()
+                        toggle_tab_settings(page, gear)
                         expect(page.get_by_role('dialog', name=gear, exact=True)).to_be_visible()
                         page.keyboard.press('Escape')
-                        bell = last.format(label)
+                        bell = last
                         page.get_by_role('button', name=bell, exact=True).click()
                         expect(page.get_by_role('dialog', name=bell, exact=True)).to_be_visible()
                         page.keyboard.press('Escape')
-                    page.locator('nav').get_by_role('button', name=tabs[1], exact=True).click()
+                    tab_button(page, tabs[1]).click()
                     expect(page.get_by_role('button', name=send, exact=True)).to_be_visible()
                     expect(page.locator('.message.bot')).to_contain_text('A saved answer.')
-                    page.get_by_role('button', name=first.format(tabs[1]), exact=True).click()
+                    toggle_tab_settings(page, first.format(tabs[1]))
                     expect(page.get_by_role('button', name=save_settings, exact=True)).to_be_visible()
                     page.keyboard.press('Escape')
 
-                verify_tabs('vi', vi_tabs, 'Cài đặt {}', 'Thông báo {}', 'Lưu cài đặt hỏi đáp', 'Gửi')
+                verify_tabs('vi', vi_tabs, 'Cài đặt {}', 'Thông báo', 'Lưu cài đặt hỏi đáp', 'Gửi')
                 verify_transcript('vi')
                 verify_summary('vi')
                 page.get_by_role('button', name='Cài đặt', exact=True).click()
@@ -181,7 +182,7 @@ def main():
                 expect(page.locator('html')).to_have_attribute('lang', 'vi')
                 page.unroute('**/api/settings')
                 save.click()
-                verify_tabs('en', en_tabs, '{} settings', '{} notifications', 'Save chat settings', 'Send')
+                verify_tabs('en', en_tabs, '{} settings', 'Notifications', 'Save chat settings', 'Send')
                 verify_transcript('en')
                 verify_summary('en')
                 expect(page).to_have_title('Real-time Caption')
@@ -196,13 +197,13 @@ def main():
                 other_context = browser.new_context()
                 reopened = other_context.new_page()
                 reopened.goto(base)
-                expect(reopened.locator('nav button')).to_have_text(en_tabs)
+                expect(open_tab_menu(reopened).locator('[data-workspace-tab]')).to_have_text(en_tabs)
                 page.get_by_role('button', name='Settings', exact=True).click()
                 page.get_by_role('combobox', name='Interface language').select_option('vi')
                 page.get_by_role('button', name='Save settings', exact=True).click()
-                expect(page.locator('nav button')).to_have_text(vi_tabs)
+                expect(open_tab_menu(page).locator('[data-workspace-tab]')).to_have_text(vi_tabs)
                 expect(popup.get_by_label('Cỡ chữ cửa sổ nổi')).to_be_visible()
-                expect(reopened.locator('nav button')).to_have_text(vi_tabs)
+                expect(open_tab_menu(reopened).locator('[data-workspace-tab]')).to_have_text(vi_tabs)
                 assert Settings.load().web_language == 'vi'
                 assert not errors, errors
                 browser.close()

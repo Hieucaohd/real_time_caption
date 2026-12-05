@@ -1,4 +1,5 @@
 """Real Settings, CDP adapter and worker/SQLite; fake only the browser AI model."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import socket
 import sys
@@ -65,7 +66,7 @@ def main():
             expect(page.get_by_role('combobox', name='Ngôn ngữ đích', exact=True)).to_have_count(0)
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(page.locator('.modal')).to_have_count(0)
-            page.get_by_role('button', name='Bản dịch', exact=True).click()
+            tab_button(page, 'Bản dịch').click()
             language = page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)
             target_language = page.get_by_role('combobox', name='Ngôn ngữ đích', exact=True)
             expect(language).to_be_enabled()
@@ -77,17 +78,17 @@ def main():
             target_language.select_option('vi')
             language.select_option('ko')
             expect(language).to_be_enabled()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             panel = page.get_by_role('region', name='Chrome Translator API')
             expect(panel).to_be_visible()
             expect(panel.get_by_role('alert')).to_contain_text('chưa hỗ trợ cặp')
             page.keyboard.press('Escape')
             language.select_option('ja')
             expect(language).to_be_enabled()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             panel.get_by_role('button', name='Tải / khởi tạo gói ngôn ngữ').click()
             expect(panel.get_by_role('status')).to_contain_text('Sẵn sàng dịch ja → vi')
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(panel).not_to_be_visible()
             assert Settings.load().translation_engine == 'chrome'
             config = fixture.service.translation_config(fixture.cid)
@@ -105,8 +106,8 @@ def main():
             assert history[-1]['engine'] == 'chrome'
             assert not fixture.service.worker.submit(line, config)  # Existing DB cache.
             assert page.evaluate('window.modelCreates') == 1
-            page.locator('nav button').nth(4).click()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            tab_button(page, 4).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             live_toggle = page.get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)
             expect(live_toggle).to_be_visible()
             live_toggle.click()
@@ -171,7 +172,7 @@ def main():
             other = next(c for c in fixture.service.store.list() if c.title == 'Renamed during translation')
             assert fixture.service.translation_config(other.id).target == 'fr'
             page.locator('.conversation').filter(has_text='Shared lesson').click()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(language).to_have_value('ja')
             expect(target_language).to_have_value('vi')
             expect(panel.get_by_role('status')).to_contain_text('Sẵn sàng')
@@ -181,8 +182,8 @@ def main():
             expect(page.locator('.modal').get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)).to_have_count(0)
             page.get_by_role('button', name='Đóng cài đặt', exact=True).click()
             page.reload()
-            page.get_by_role('button', name='Bản dịch', exact=True).click()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            tab_button(page, 'Bản dịch').click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)).to_have_value('ja')
             page.get_by_role('button', name='Cài đặt', exact=True).click()
             expect(page.get_by_role('combobox', name='Phương thức dịch', exact=True)).to_have_value('chrome')

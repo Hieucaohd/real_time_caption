@@ -1,5 +1,5 @@
 import { useLocale } from "./locale";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   MousePointer2,
@@ -79,6 +79,7 @@ export default function ResearchGraph({
   expanded,
   onExpand,
   settingsSlot,
+  visible: canvasVisible,
 }) {
   const { t } = useLocale();
   const url = base + "/" + rootId + "/layout";
@@ -107,7 +108,8 @@ export default function ResearchGraph({
     [saveState, setSaveState] = useState("saved"),
     [saveError, setSaveError] = useState("");
   const loaded = useRef(false),
-    lastSelected = useRef(selected);
+    lastSelected = useRef(selected),
+    initialLayout = useRef(null);
   const highlighted = useMemo(() => new Set(highlightedIds), [highlightedIds]);
   const visible = useMemo(
     () => {
@@ -199,28 +201,27 @@ export default function ResearchGraph({
         rootId,
         saved.positions,
       );
-      const camera =
-        saved.camera ||
-        fitCamera(
-          bounds(
-            visibleNodes(nodesRef.current, new Set(saved.collapsed)),
-            positions,
-          ),
-          size(),
-        );
-      paint({ ...initial, ...saved, positions, camera });
+      const missing = changedPoints(saved.positions, positions);
+      initialLayout.current = { missing, fit: !saved.camera };
+      paint({ ...initial, ...saved, positions, camera: saved.camera || initial.camera });
       loaded.current = true;
       setReady(true);
-      const missing = changedPoints(saved.positions, positions);
-      if (Object.keys(missing).length || !saved.camera)
-        queue({
-          ...(!saved.camera ? { camera } : {}),
-          ...(Object.keys(missing).length ? { positions: missing } : {}),
-        });
     } catch (e) {
       if (alive.current) setLoadError(e.message);
     }
   }
+  useLayoutEffect(() => {
+    if (!canvasVisible || !ready || !initialLayout.current) return;
+    const { missing, fit } = initialLayout.current;
+    initialLayout.current = null;
+    const patch = {};
+    if (Object.keys(missing).length) patch.positions = missing;
+    if (fit) {
+      patch.camera = fitCamera(box, size());
+      paint({ ...dataRef.current, camera: patch.camera });
+    }
+    if (Object.keys(patch).length) queue(patch);
+  }, [canvasVisible, ready]);
   useEffect(() => {
     alive.current = true;
     load();
@@ -249,7 +250,7 @@ export default function ResearchGraph({
     };
   }, [url]);
   useEffect(() => {
-    if (!loaded.current) return;
+    if (!canvasVisible || !loaded.current) return;
     const positions = addMissingPositions(
         nodesRef.current,
         rootId,
@@ -260,13 +261,13 @@ export default function ResearchGraph({
       paint({ ...dataRef.current, positions });
       queue({ positions: missing });
     }
-  }, [structure, ready]);
+  }, [canvasVisible, structure, ready]);
   useEffect(() => {
-    if (!ready || selected === lastSelected.current) return;
+    if (!canvasVisible || !ready || selected === lastSelected.current) return;
     lastSelected.current = selected;
     pick(new Set([selected]));
     reveal(selected, true);
-  }, [selected, ready]);
+  }, [canvasVisible, selected, ready]);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;

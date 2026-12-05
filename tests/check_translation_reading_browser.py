@@ -1,4 +1,5 @@
 """Parallel reading, realtime order, scroll and saved settings; no provider calls."""
+from workspace_navigation import tab_button, toggle_tab_settings
 from pathlib import Path
 import sys
 import threading
@@ -38,8 +39,8 @@ def main():
             page = browser.new_page(viewport={'width': 1440, 'height': 900})
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            page.locator('nav button').nth(4).click()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            tab_button(page, 4).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             page.get_by_role('button', name='Đọc song song', exact=True).click()
             page.keyboard.press('Escape')
             left, right = page.get_by_label('Đoạn nguyên văn', exact=True), page.get_by_label('Đoạn bản dịch', exact=True)
@@ -86,7 +87,7 @@ def main():
             expect(page.locator('.translation-reading .scroll')).to_have_count(1)
             source_first = left.locator(f'[data-line-id="{first["id"]}"]')
             target_first = right.locator(f'[data-line-id="{first["id"]}"]')
-            page.locator('nav button').nth(4).hover()
+            page.locator('.reading-focus-toggle').hover()
             source_first.hover()
             expect(target_first).to_have_class('translation-sentence is-highlighted')
             expect(right.locator('.is-highlighted')).to_have_count(1)
@@ -97,7 +98,7 @@ def main():
             expect(right.locator(f'[data-line-id="{batch[0]["id"]}"]')).to_have_class('translation-sentence is-highlighted')
             right.locator(f'[data-line-id="{batch[0]["id"]}"]').hover()
             expect(left.locator('.is-highlighted')).to_have_count(2)
-            page.locator('nav button').nth(4).hover()
+            page.locator('.reading-focus-toggle').hover()
             expect(page.locator('.translation-reading .is-highlighted')).to_have_count(0)
             target_first.focus()
             expect(source_first).to_have_class('translation-sentence is-highlighted')
@@ -107,7 +108,7 @@ def main():
                 store.finish(store.begin(item, config), 'done', f'Translated sentence {i} with enough text to test scrolling.')
             expect(left).to_contain_text('Source sentence 79')
             page.wait_for_function("(() => { const e = document.querySelector('.translation-reading-scroll'); return e.scrollHeight - e.clientHeight - e.scrollTop < 3; })()")
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             page.get_by_role('checkbox', name='Tự cuộn xuống cuối', exact=True).uncheck()
             page.keyboard.press('Escape')
             shared_scroll.evaluate('e => e.scrollTop = 0')
@@ -135,7 +136,7 @@ def main():
                 fixture.service.capture.update(active=False, partial='')
                 fixture.service.translation_preview = ''
             expect(live.locator('p')).to_have_text('Temporary translation Another live passage')
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             live_toggle = page.get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)
             live_toggle.click()
             expect(live_toggle).not_to_be_checked()
@@ -147,12 +148,12 @@ def main():
             saved = Settings.load()
             assert saved.translation_view == 'parallel' and not saved.translation_auto_scroll
             assert saved.translation_partial and saved.translation_engine == 'chrome'
-            page.reload(); page.locator('nav button').nth(4).click()
+            page.reload(); tab_button(page, 4).click()
             expect(left).to_be_visible()
             expect(live.locator('p')).to_have_text('Temporary translation Another live passage')
             bottoms = [panel.locator('p').bounding_box()['y'] + panel.locator('p').bounding_box()['height'] for panel in (left, live, right)]
             assert max(bottoms) - min(bottoms) < 2, bottoms
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(page.get_by_role('checkbox', name='Tự cuộn xuống cuối', exact=True)).not_to_be_checked()
             page.evaluate("document.documentElement.dataset.theme = 'dark'")
             page.screenshot(path='cache/translation-reading-dark.png')
@@ -169,7 +170,7 @@ def main():
             assert box['x'] + box['width'] <= 390
             assert left.locator('p[lang]').bounding_box()['y'] >= box['y'] + box['height']
             page.set_viewport_size({'width': 760, 'height': 900})
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             page.get_by_role('button', name='Theo từng câu', exact=True).click()
             expect(page.locator('.translation-grid')).to_be_visible()
             # Google tab sync always shows the full paragraph, even when the
@@ -182,8 +183,8 @@ def main():
             source_text = '\n'.join(item['source_text'] for item in store.lines(fixture.cid))
             key = 'google-sync:' + google_config.fingerprint
             store.append_google(fixture.cid, google_config, source_text, 'First synchronized paragraph.')
-            page.reload(); page.locator('nav button').nth(4).click()
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            page.reload(); tab_button(page, 4).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(page.get_by_role('button', name='Theo từng câu', exact=True)).to_have_count(0)
             expect(right.locator('p[lang]')).to_have_text('First synchronized paragraph.')
             page.keyboard.press('Escape')
@@ -197,9 +198,9 @@ def main():
             fixture.service.worker.on_google_update(fixture.cid, google_config)
             expect(right.locator('p[lang]')).to_have_text('Rephrased synchronized paragraph. Added translation.')
             expect(right.locator('[data-line-id]')).to_have_count(1)
-            page.reload(); page.locator('nav button').nth(4).click()
+            page.reload(); tab_button(page, 4).click()
             expect(right.locator('p[lang]')).to_have_text('Rephrased synchronized paragraph. Added translation.')
-            page.get_by_role('button', name='Cài đặt Bản dịch', exact=True).click()
+            toggle_tab_settings(page, 'Cài đặt Bản dịch')
             page.get_by_role('button', name='Cài đặt phương thức dịch', exact=True).click()
             expect(page.get_by_role('spinbutton', name='Số câu mỗi nhóm', exact=True)).to_have_count(0)
             page.get_by_label('Phương thức dịch', exact=True).select_option('ollama')

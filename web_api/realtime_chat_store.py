@@ -132,6 +132,13 @@ class RealtimeChatStore:
             row = db.execute("SELECT answer FROM realtime_chat_events WHERE conversation_id=? AND kind='actions' AND status='done' ORDER BY id DESC LIMIT 1", (cid,)).fetchone()
         return json.loads(row['answer']) if row else []
 
+    def recent_activity(self, cid):
+        with self.conversations._connect() as db:
+            rows = db.execute('''SELECT id, kind, status, detail, created_at FROM realtime_chat_events
+                                 WHERE conversation_id=? ORDER BY id DESC LIMIT 30''', (cid,)).fetchall()
+        return [dict(id=f'realtime-{row["id"]}', kind=f'realtime-{row["kind"]}', status=row['status'],
+                     detail=row['detail'], created_at=row['created_at']) for row in reversed(rows)]
+
     def history(self, cid, before=None):
         with self.conversations._connect() as db:
             rows = db.execute('SELECT * FROM realtime_chat_events WHERE conversation_id=? AND id<? ORDER BY id DESC LIMIT 200',

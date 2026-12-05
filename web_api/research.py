@@ -6,6 +6,7 @@ import shutil
 import threading
 import time
 import uuid
+from datetime import datetime
 
 from caption import chatgpt, paths, prompt_versions
 from caption.research_store import ResearchStore
@@ -205,7 +206,8 @@ class Research:
                         continue
                     job = dict(id='research-' + node['id'], node_id=node['id'], conversation_id=node['conversation_id'],
                                kind='research', llm_provider=node['config'].get('llm', {}).get('provider', 'chatgpt'),
-                               status='working', detail='Preparing…', partial='', error='', result=None)
+                               status='working', detail='Preparing…', partial='', error='', result=None,
+                               created_at=datetime.now().isoformat(timespec='milliseconds'))
                     self.service.jobs[job['id']] = job
                     self.service.job_cancel[job['id']] = threading.Event()
                     worker = threading.Thread(target=self.run, args=(node, job), daemon=True,

@@ -1,4 +1,5 @@
 """Vocabulary composer and saved history using an isolated conversation database."""
+from workspace_navigation import tab_button
 import json
 from pathlib import Path
 import sys
@@ -50,8 +51,7 @@ def main():
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(base)
-                tab = page.locator('nav').get_by_role('button', name='Từ vựng', exact=True)
-                tab.click()
+                tab_button(page, 'Từ vựng').click()
                 word = page.get_by_role('textbox', name='Từ hoặc cụm từ cần tra')
                 sentence = page.get_by_role('textbox', name='Câu ví dụ (không bắt buộc)')
                 actions = page.locator('.vocab-actions')
@@ -104,7 +104,7 @@ def main():
                 assert batches[-1][0]['time'] == '12:00:00'
 
                 page.reload()
-                tab.click()
+                tab_button(page, 'Từ vựng').click()
                 expect(cards.locator('h3')).to_have_text(['density', 'leverage', 'homogeneous'])
                 expect(page.get_by_text(example, exact=True)).to_be_visible()
                 page.set_viewport_size({'width': 600, 'height': 760})
