@@ -141,7 +141,13 @@ def main():
             expect(chat_notifications).to_be_in_viewport(ratio=1)
             page.keyboard.press('Escape')
             toggle_tab_settings(page, 'Cài đặt Từ vựng')
-            expect(page.get_by_role('dialog', name='Cài đặt Từ vựng', exact=True)).to_be_in_viewport(ratio=1)
+            tabs_menu = page.locator('.workspace-tab-menu')
+            words_settings = page.get_by_role('dialog', name='Cài đặt Từ vựng', exact=True)
+            expect(tabs_menu).to_be_in_viewport(ratio=1)
+            expect(words_settings).to_be_in_viewport(ratio=1)
+            menu_rect, panel_rect = tabs_menu.bounding_box(), words_settings.bounding_box()
+            assert menu_rect['x'] == panel_rect['x']
+            assert panel_rect['y'] >= menu_rect['y'] + menu_rect['height']
             page.set_viewport_size({'width': 1440, 'height': 1000})
 
             page.keyboard.press('Escape')
@@ -155,6 +161,20 @@ def main():
             expect(open_tab_menu(page).locator('[data-workspace-tab]')).to_have_count(7)
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             settings = page.get_by_role('dialog', name='Cài đặt Hỏi đáp trực tiếp', exact=True)
+            realtime_gear = page.get_by_role('button', name='Cài đặt Hỏi đáp trực tiếp', exact=True)
+            expect(realtime_gear.locator('svg.lucide-settings')).to_be_visible()
+            expect(page.locator('.sidebar-bottom').get_by_role('button', name='Cài đặt', exact=True).locator('svg.lucide-settings')).to_be_visible()
+            expect(realtime_gear).to_have_attribute('aria-expanded', 'true')
+            menu_rect, panel_rect = tabs_menu.bounding_box(), settings.bounding_box()
+            assert menu_rect['y'] == panel_rect['y']
+            assert panel_rect['x'] >= menu_rect['x'] + menu_rect['width']
+            page.get_by_role('button', name='Cài đặt Từ vựng', exact=True).click()
+            expect(words_settings).to_be_visible()
+            expect(settings).to_be_hidden()
+            page.get_by_role('button', name='Cài đặt Từ vựng', exact=True).click()
+            expect(words_settings).to_be_hidden()
+            expect(tabs_menu).to_be_visible()
+            realtime_gear.click()
             interval = settings.get_by_label('Chu kỳ hỏi đáp trực tiếp')
             interval.fill('45')
             with page.expect_response('**/realtime-chat/settings') as save:
@@ -172,7 +192,8 @@ def main():
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(settings.get_by_label('Chu kỳ hỏi đáp trực tiếp')).to_be_visible()
             settings.get_by_role('button', name='Đóng cài đặt hỏi đáp trực tiếp').click()
-            expect(workspace_menu).to_be_focused()
+            expect(realtime_gear).to_be_focused()
+            expect(tabs_menu).to_be_visible()
             assert not errors, errors
             browser.close()
             print('Chat recovery, background notifications, menu, independent settings and compact layout passed.')

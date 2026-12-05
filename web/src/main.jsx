@@ -38,7 +38,7 @@ import {
   AudioLines,
   Plus,
   Search,
-  Settings2,
+  Settings,
   Play,
   Pause,
   Download,
@@ -1257,7 +1257,7 @@ function App() {
           <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-label={t("Đã lưu trữ")} title={t("Đã lưu trữ")}>
             {t("Đã lưu trữ")}{archivedConversations.length > 0 && ` (${archivedConversations.length})`}
           </Button>
-          <Button icon={Settings2} onClick={() => setSettingsOpen(true)}>
+          <Button icon={Settings} onClick={() => setSettingsOpen(true)}>
             {t("Settings")}
           </Button>
         </div>
@@ -1271,7 +1271,7 @@ function App() {
                 tabLocked={tabLocked} selectTab={key => {
                   if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
                   else setTab(key);
-                }} settingsTab={settingsTab} setSettingsTab={setSettingsTab} closeNotifications={() => setNotificationPanel(null)}
+                }} settingsTab={settingsTab} setSettingsTab={setSettingsTab} notificationsOpen={!!notificationPanel} closeNotifications={() => setNotificationPanel(null)}
                 settings={settingsTab && tabOptions(settingsTab)} settingsSlotRef={setTabSettingsSlot} />
                 : <h1>{t("Bắt đầu cuộc hội thoại mới")}</h1>}
             </div>

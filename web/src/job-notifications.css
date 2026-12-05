@@ -1,4 +1,4 @@
-.workspace-navigation, .workspace-panel-control { position: relative; }
+.workspace-panel-control { position: relative; }
 .workspace-navigation { width: fit-content; max-width: 100%; }
 .workspace-top .workspace-tab-trigger {
   display: flex;
@@ -15,13 +15,21 @@
 .workspace-conversation-name, .workspace-current-tab { overflow: hidden; text-overflow: ellipsis; }
 .workspace-current-tab { flex: none; max-width: 45%; font-size: .8em; color: var(--muted); }
 .workspace-current-tab::before { content: "·"; margin-inline-end: 6px; }
-.workspace-tab-menu {
+.workspace-tab-popovers {
   position: absolute;
-  z-index: 40;
-  inset: calc(100% + 6px) auto auto 0;
+  z-index: 1;
+  inset-inline: var(--workspace-header-inset);
+  margin-block-start: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.workspace-tab-popovers[hidden] { display: none; }
+.workspace-tab-menu {
   display: grid;
   gap: 3px;
-  width: min(300px, calc(100vw - 66px));
+  width: min(300px, 100%);
   max-height: min(440px, 68dvh);
   overflow: auto;
   padding: 6px;
@@ -29,14 +37,15 @@
   border-radius: 10px;
   background: var(--surface-raised, #fff);
   box-shadow: 0 10px 28px #0003;
+  pointer-events: auto;
 }
-.workspace-tab-menu[hidden] { display: none; }
 .workspace-tab-row { display: flex; gap: 3px; }
 .workspace-top .workspace-tab-row button { min-height: 36px; border: 1px solid transparent; border-radius: 6px; }
 .workspace-top .workspace-tab-choice { flex: 1; justify-content: flex-start; gap: 8px; text-align: start; }
 .workspace-tab-choice > svg { flex: none; }
 .workspace-top .workspace-tab-choice[aria-current="page"] { color: var(--green); background: var(--surface-hover, #edf5ef); }
 .workspace-top .workspace-tab-settings { flex: none; }
+.workspace-top .workspace-tab-settings[aria-expanded="true"] { color: var(--green); border-color: currentColor; }
 .workspace-module:not([hidden]) { display: contents; }
 .job-notification-trigger { position: relative; padding: 6px 8px; }
 .job-notification-trigger[aria-expanded="true"] { color: var(--green); border-color: currentColor; }
@@ -99,10 +108,15 @@
 .job-notification-preview .job { margin: 0; border: 0; }
 .job-notification-preview small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .tab-settings-panel {
-  right: auto;
-  left: 0;
-  width: min(480px, calc(100vw - 66px));
+  position: static;
+  width: min(480px, 100%);
   max-height: min(560px, 67dvh);
+  pointer-events: auto;
+}
+@container workspace-header (width < 788px) {
+  .workspace-tab-popovers { flex-direction: column; align-items: flex-start; }
+  .workspace-tab-popovers:has(.tab-settings-panel) .workspace-tab-menu { max-height: min(300px, 42dvh); }
+  .tab-settings-panel { max-height: min(560px, calc(100dvh - min(300px, 42dvh) - 70px)); }
 }
 .tab-settings-body { overflow: auto; overscroll-behavior: contain; }
 .tab-settings-body .options {

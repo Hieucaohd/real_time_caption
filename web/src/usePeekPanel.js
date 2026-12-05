@@ -17,12 +17,14 @@ export default function usePeekPanel(enabled) {
     setOpen(true);
   }
 
+  function pin() {
+    pinned.current = true;
+    reveal();
+  }
+
   function togglePin() {
     if (pinned.current) close();
-    else {
-      pinned.current = true;
-      reveal();
-    }
+    else pin();
   }
 
   useEffect(() => {
@@ -67,5 +69,5 @@ export default function usePeekPanel(enabled) {
     },
   } : {};
 
-  return { open: enabled && open, root, panel, trigger, events, reveal, close, togglePin };
+  return { open: enabled && open, root, panel, trigger, events, reveal, close, pin, togglePin };
 }
