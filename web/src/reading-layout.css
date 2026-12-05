@@ -124,11 +124,6 @@
   padding: 9px 0;
   font-size: 12px;
 }
-.compact-workspace main > footer {
-  padding: 4px 14px;
-  font-size: 9px;
-  flex-shrink: 0;
-}
 .llm-tab-settings {
   flex-shrink: 0;
   border-bottom: 1px solid var(--line);
@@ -262,8 +257,7 @@
 .compact-workspace.focus-reading .capture-bar,
 .compact-workspace.focus-reading
   .header-actions
-  button:not(.reading-focus-toggle),
-.compact-workspace.focus-reading main > footer {
+  button:not(.reading-focus-toggle) {
   display: none;
 }
 .compact-workspace.focus-reading .reading-focus-toggle {

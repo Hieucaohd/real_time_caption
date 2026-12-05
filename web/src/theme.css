@@ -16,7 +16,7 @@
   color: var(--text);
   border-color: var(--line);
 }
-:root[data-theme="dark"] :is(.sidebar, .options, .chat-settings, .llm-tab-settings, .research, .capture-bar, footer,
+:root[data-theme="dark"] :is(.sidebar, .options, .chat-settings, .llm-tab-settings, .research, .capture-bar,
   .search, .message, .translation-line, .vocab-card, .job, .research-stream, .research-excerpt, .research-request) {
   background: var(--surface-raised);
   color: var(--text);

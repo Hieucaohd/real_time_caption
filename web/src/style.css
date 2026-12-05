@@ -1033,17 +1033,6 @@ pre {
 .job.error .job-dot {
   background: #c28769;
 }
-footer {
-  display: flex;
-  justify-content: space-between;
-  padding: 11px 30px;
-  border-top: 1px solid var(--line);
-  background: #fafcfb;
-  color: #8a988e;
-  font-size: 9px;
-  letter-spacing: 0.15px;
-  gap: 10px;
-}
 .live-dot {
   color: #4e9c6c;
   font-size: 9px;
@@ -1320,12 +1309,6 @@ footer {
   .modal-body,
   .modal-foot {
     padding: 18px;
-  }
-  footer {
-    padding: 10px 15px;
-  }
-  footer span:nth-child(2) {
-    display: none;
   }
 }
 .chat-options {

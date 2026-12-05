@@ -320,7 +320,6 @@ function App() {
   const canCheckChatTab = !!boot && !!llmPreferences && !needsChatGPTProfile && chatgptAllowed && targetFor("chat").provider === "chatgpt";
   const attachmentsAllowed = !apiProvider && chatgptAllowed && settings.chatgpt_plan !== "free";
   const captureSource = !active && !chatgptAllowed ? "windows" : boot?.capture?.source || settings.web_capture_source || "windows";
-  const captureLabel = captureSource === "chatgpt" ? "ChatGPT · Micro" : "Windows Live Captions";
   const chatConfig = chatDraft || chatPreferences(settings);
   const summaryConfig = { ...summaryPreferences(settings), ...summaryDraft };
   const summaryPrompts = boot?.prompts?.summary || [];
@@ -1867,13 +1866,6 @@ function App() {
             )}
           </div>
         )}
-        <footer>
-          <span>
-            <span className="live-dot">●</span>{" "}{t("Local workspace")}
-          </span>
-          <span>{t(captureLabel)} · Chrome 9222</span>
-          <span>{detail?.lines.length || 0}{" "}{t("transcript lines")}</span>
-        </footer>
       </main>
       {archiveOpen && <ArchivedConversations conversations={archivedConversations} pending={archivePending}
         restore={id => setConversationArchived(id, false)} rename={rename} openFolder={openConversationFolder}
