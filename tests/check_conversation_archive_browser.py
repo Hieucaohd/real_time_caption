@@ -47,10 +47,10 @@ def main():
             new_cid = page.evaluate("localStorage.getItem('rtc-conversation')")
             assert new_cid != fixture.cid
             expect(page.locator('.transcript')).to_contain_text('Second part')
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             expect(page.locator('.chat-scroll')).to_contain_text('Alpha concept')
             expect(page.locator('.attachments .attachment-card')).to_have_count(1)
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.wait_for_function("CSS.highlights.get('rtc-branch-marks')?.size === 1")
             expect(page.locator('.research-answer')).to_contain_text('Alpha concept')
             toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')

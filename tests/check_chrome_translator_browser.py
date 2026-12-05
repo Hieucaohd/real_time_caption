@@ -106,7 +106,7 @@ def main():
             assert history[-1]['engine'] == 'chrome'
             assert not fixture.service.worker.submit(line, config)  # Existing DB cache.
             assert page.evaluate('window.modelCreates') == 1
-            tab_button(page, 4).click()
+            tab_button(page, 'Bản dịch').click()
             toggle_tab_settings(page, 'Cài đặt Bản dịch')
             live_toggle = page.get_by_role('checkbox', name='Dịch ngay khi đang nói', exact=True)
             expect(live_toggle).to_be_visible()

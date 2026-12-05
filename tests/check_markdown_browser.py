@@ -102,7 +102,7 @@ def main():
             page.route('**/api/chrome-tabs', scan_tabs)
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{port}')
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             md = page.locator('.message.bot .response-markdown')
             source = page.locator('.message.bot .response-source')
             source.locator('summary').click()
@@ -148,7 +148,7 @@ def main():
             assert md.locator('h3').evaluate('el=>getComputedStyle(el).fontSize') == '16px'
             page.locator('.chat-scroll').evaluate('el=>el.scrollTop=0')
             page.screenshot(path='cache/markdown-chat.png')
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             branch = page.locator('.research-answer .response-markdown')
             branch_source = page.locator('.research-reader .response-source')
             branch_source.locator('summary').click()
@@ -323,7 +323,7 @@ def main():
             page.wait_for_function("CSS.highlights.get('rtc-reading-mark')?.size === 1")
             assert page.evaluate("[...CSS.highlights.get('rtc-reading-mark')][0].toString()") == saved_mark['text']
             page.reload()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.wait_for_function("CSS.highlights.get('rtc-reading-mark')?.size === 1")
             branch_source.locator('summary').click()
             expect(branch_source).to_contain_text('Câu trả lời thứ 5')
@@ -357,7 +357,7 @@ def main():
             page.locator(f'[data-node-id="{root["id"]}"] .research-node').click()
             page.wait_for_function(at_mark)
             page.reload()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.wait_for_function(at_mark)
             page.get_by_role('button', name='Bỏ dấu', exact=True).click()
             expect(page.get_by_role('button', name='Bỏ dấu', exact=True)).to_have_count(0)
@@ -429,7 +429,7 @@ def main():
             saved_request = fixture.service.research.store.get(fixture.cid, queued['id'], private=True)['request']
             assert saved_request['ancestor_ids'] == [root['id']]
             assert any(name.endswith('research-ancestors.md') for name in saved_request['attachments'])
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             assert md.evaluate('el=>getComputedStyle(el).color') == 'rgb(236, 236, 236)'
             assert page.locator('.message.bot').evaluate('el=>getComputedStyle(el).backgroundColor') == 'rgba(0, 0, 0, 0)'
             page.screenshot(path='cache/theme-dark-chat.png')
@@ -444,7 +444,7 @@ def main():
             page.get_by_label('Chế độ hiển thị', exact=True).select_option('light')
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(page.locator('html')).to_have_attribute('data-theme', 'light')
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             assert md.evaluate('el=>getComputedStyle(el).color') == 'rgb(13, 13, 13)'
             assert fixture.service.store.web_theme() == 'light'
             assert not errors, errors

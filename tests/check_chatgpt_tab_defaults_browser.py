@@ -56,7 +56,7 @@ def main():
                 route.fulfill(json={'id': 'mock-job', 'status': 'queued'})
             page.route('**/api/conversations/*/jobs', send)
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             chat = page.get_by_label('Hỏi đáp · Tab ChatGPT', exact=True)
             expect(chat).to_have_value('second')
@@ -69,8 +69,8 @@ def main():
             expect(chat).to_have_value('second')
             assert len(scans) == 2
             available.pop()
-            tab_button(page, 0).click()
-            tab_button(page, 1).click()
+            tab_button(page, 'Bản ghi').click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chat).to_have_value('first')
             warning = page.get_by_role('status').filter(has_text='không còn mở')
@@ -85,8 +85,8 @@ def main():
             page.wait_for_timeout(1200)  # Bootstrap polling must not override an intentional selection.
             expect(chat).to_have_value('first')
             assert Settings.load().chatgpt_selected_tab == 'second'  # Still a draft.
-            tab_button(page, 0).click()
-            tab_button(page, 1).click()
+            tab_button(page, 'Bản ghi').click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chat).to_have_value('first')
             assert len(scans) == 3  # New-chat mode does not use a saved tab.
@@ -109,7 +109,7 @@ def main():
             assert saved.chat_screenshot is True and saved.chat_new_chat is True
             assert saved.chat_prompt
             page.reload()
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chat).to_have_value('first')
             expect(chat.locator('option:checked')).to_have_text('First ChatGPT')
@@ -143,7 +143,7 @@ def main():
             page.wait_for_timeout(1200)
             assert len(opened) == 1  # No automatic rescan loop when Chrome's list lags.
             # Empty list in a new child composer creates and selects exactly one tab.
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')
             child = dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT', exact=True)
@@ -169,18 +169,18 @@ def main():
             # A first-time Chat with no saved tab still discovers/creates once.
             defaults = Settings.load(); defaults.chatgpt_selected_tab = ''; defaults.chat_new_chat = False; defaults.save()
             page.reload()
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chat).to_have_value('created-4')
             scan_count = len(scans)
             available.append({'key': 'created-4', 'title': 'New ChatGPT'})
-            tab_button(page, 0).click()
-            tab_button(page, 1).click()
+            tab_button(page, 'Bản ghi').click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chat).to_have_value('created-4')
             expect(chat).to_be_enabled()
             assert len(scans) == scan_count + 1 and len(opened) == 4
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chat).to_be_enabled()
             assert len(scans) == scan_count + 2 and len(opened) == 4

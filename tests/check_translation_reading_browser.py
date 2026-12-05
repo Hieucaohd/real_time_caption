@@ -39,7 +39,7 @@ def main():
             page = browser.new_page(viewport={'width': 1440, 'height': 900})
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            tab_button(page, 4).click()
+            tab_button(page, 'Bản dịch').click()
             toggle_tab_settings(page, 'Cài đặt Bản dịch')
             page.get_by_role('button', name='Đọc song song', exact=True).click()
             page.keyboard.press('Escape')
@@ -148,7 +148,7 @@ def main():
             saved = Settings.load()
             assert saved.translation_view == 'parallel' and not saved.translation_auto_scroll
             assert saved.translation_partial and saved.translation_engine == 'chrome'
-            page.reload(); tab_button(page, 4).click()
+            page.reload(); tab_button(page, 'Bản dịch').click()
             expect(left).to_be_visible()
             expect(live.locator('p')).to_have_text('Temporary translation Another live passage')
             bottoms = [panel.locator('p').bounding_box()['y'] + panel.locator('p').bounding_box()['height'] for panel in (left, live, right)]
@@ -183,7 +183,7 @@ def main():
             source_text = '\n'.join(item['source_text'] for item in store.lines(fixture.cid))
             key = 'google-sync:' + google_config.fingerprint
             store.append_google(fixture.cid, google_config, source_text, 'First synchronized paragraph.')
-            page.reload(); tab_button(page, 4).click()
+            page.reload(); tab_button(page, 'Bản dịch').click()
             toggle_tab_settings(page, 'Cài đặt Bản dịch')
             expect(page.get_by_role('button', name='Theo từng câu', exact=True)).to_have_count(0)
             expect(right.locator('p[lang]')).to_have_text('First synchronized paragraph.')
@@ -198,7 +198,7 @@ def main():
             fixture.service.worker.on_google_update(fixture.cid, google_config)
             expect(right.locator('p[lang]')).to_have_text('Rephrased synchronized paragraph. Added translation.')
             expect(right.locator('[data-line-id]')).to_have_count(1)
-            page.reload(); tab_button(page, 4).click()
+            page.reload(); tab_button(page, 'Bản dịch').click()
             expect(right.locator('p[lang]')).to_have_text('Rephrased synchronized paragraph. Added translation.')
             toggle_tab_settings(page, 'Cài đặt Bản dịch')
             page.get_by_role('button', name='Cài đặt phương thức dịch', exact=True).click()

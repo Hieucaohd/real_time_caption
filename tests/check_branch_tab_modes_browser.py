@@ -57,7 +57,7 @@ def main():
             page.route('**/api/chrome-tabs', chrome_tabs)
             page.route('**/api/conversations/*/research/*/chatgpt-branch', branch_tab)
             page.goto(f'http://127.0.0.1:{port}')
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')
             new = dialog.get_by_label('Tạo cuộc hội thoại ChatGPT mới', exact=True)
@@ -78,7 +78,7 @@ def main():
             assert store.defaults()['tab_mode'] == 'new'
             close.click()
             page.reload()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             expect(new).to_be_checked()
             expect(tabs).to_be_disabled()
@@ -103,7 +103,7 @@ def main():
             assert store.defaults()['tab_mode'] == 'branch'
             close.click()
             page.reload()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             expect(branch).to_be_checked()
             expect(tabs).to_have_value('branch-5')

@@ -10,8 +10,6 @@ def open_tab_menu(page):
 
 def tab_button(page, tab):
     menu = open_tab_menu(page)
-    if isinstance(tab, int):
-        return menu.locator('[data-workspace-tab]').nth(tab)
     return menu.locator('[data-workspace-tab]').and_(menu.get_by_role('button', name=tab, exact=True))
 
 

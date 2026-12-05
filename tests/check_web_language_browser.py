@@ -53,15 +53,16 @@ def main():
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(base)
-                vi_tabs = ['Bản ghi', 'Hỏi đáp', 'Nghiên cứu theo nhánh', 'Tóm tắt',
-                           'Bản dịch', 'Từ vựng', 'Hỏi đáp trực tiếp']
-                en_tabs = ['Transcript', 'Chat', 'Branch research', 'Summary',
-                           'Translation', 'Vocabulary', 'Realtime chat']
+                vi_tabs = ['Hỏi đáp trực tiếp', 'Bản dịch', 'Tóm tắt', 'Hỏi đáp',
+                           'Nghiên cứu theo nhánh', 'Bản ghi', 'Từ vựng']
+                en_tabs = ['Realtime chat', 'Translation', 'Summary', 'Chat',
+                           'Branch research', 'Transcript', 'Vocabulary']
+                expect(page.locator('.workspace-current-tab')).to_have_text('Bản ghi')
 
                 def verify_transcript(language):
                     is_english = language == 'en'
                     actions_label = 'Transcript actions' if is_english else 'Thao tác bản ghi'
-                    tab_button(page, en_tabs[0] if is_english else vi_tabs[0]).click()
+                    tab_button(page, 'Transcript' if is_english else 'Bản ghi').click()
                     viewport = page.locator('.transcript.scroll')
                     content = viewport.locator('pre')
                     actions = page.get_by_role('group', name=actions_label, exact=True)
@@ -106,7 +107,7 @@ def main():
 
                 def verify_summary(language):
                     is_english = language == 'en'
-                    tab_button(page, en_tabs[3] if is_english else vi_tabs[3]).click()
+                    tab_button(page, 'Summary' if is_english else 'Tóm tắt').click()
                     viewport = page.locator('.summary.scroll')
                     history = page.get_by_role('combobox', name='Summary history' if is_english else 'Lịch sử tóm tắt')
                     summarize = page.get_by_role('button', name='Summarize' if is_english else 'Tạo bản tóm tắt')
@@ -158,10 +159,11 @@ def main():
                         page.get_by_role('button', name=bell, exact=True).click()
                         expect(page.get_by_role('dialog', name=bell, exact=True)).to_be_visible()
                         page.keyboard.press('Escape')
-                    tab_button(page, tabs[1]).click()
+                    chat = 'Chat' if language == 'en' else 'Hỏi đáp'
+                    tab_button(page, chat).click()
                     expect(page.get_by_role('button', name=send, exact=True)).to_be_visible()
                     expect(page.locator('.message.bot')).to_contain_text('A saved answer.')
-                    toggle_tab_settings(page, first.format(tabs[1]))
+                    toggle_tab_settings(page, first.format(chat))
                     expect(page.get_by_role('button', name=save_settings, exact=True)).to_be_visible()
                     page.keyboard.press('Escape')
 

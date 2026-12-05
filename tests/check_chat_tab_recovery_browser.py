@@ -39,7 +39,7 @@ def main():
             page = browser.new_page(viewport={'width': 1440, 'height': 1000})
             errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}')
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             chosen = page.get_by_label('Hỏi đáp · Tab ChatGPT', exact=True)
             expect(chosen).to_have_value('closed')
@@ -74,7 +74,7 @@ def main():
             assert ask.call_args.kwargs['selected_tab'] == 'second'
             assert [m.role for m in fixture.service.store.messages(fixture.cid)] == ['user', 'bot']
             page.reload()
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(chosen).to_have_value('first')  # Recovered selection was persisted.
             expect(chosen.locator('option[value="second"]')).to_have_count(1)

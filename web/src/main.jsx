@@ -129,6 +129,8 @@ const tabs = [
   ["realtime", MessageSquare, "Chat realtime"],
 ];
 const llmTabChoices = tabs.filter(([key]) => llmTabs.has(key));
+const workspaceTabOrder = ["realtime", "translation", "summary", "chat", "research", "transcript", "vocab"];
+const workspaceTabs = workspaceTabOrder.map(key => tabs.find(([id]) => id === key));
 function Button({ children, icon: Icon, className = "", ...props }) {
   return (
     <button className={className} {...props}>
@@ -1267,7 +1269,7 @@ function App() {
         <div className="workspace-top">
           <header>
             <div className="conversation-title">
-              {cid ? <WorkspaceNavigation title={current?.title || t("Bắt đầu cuộc hội thoại mới")} tabs={tabs} tab={tab}
+              {cid ? <WorkspaceNavigation title={current?.title || t("Bắt đầu cuộc hội thoại mới")} tabs={workspaceTabs} tab={tab}
                 tabLocked={tabLocked} selectTab={key => {
                   if (key === "chat" && tab === "chat") setChatTabCheck(n => n + 1);
                   else setTab(key);

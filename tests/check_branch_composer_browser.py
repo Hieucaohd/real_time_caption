@@ -44,7 +44,7 @@ def main():
             tabs = [{'key':'existing', 'title':'Existing conversation'}]
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=tabs))
             page.goto(f'http://127.0.0.1:{port}')
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             # Saved chat images and new device uploads share the same full-size viewer.
             viewer = page.get_by_role('dialog', name='Xem ảnh đính kèm', exact=True)
             page.locator('.attachments .attachment-preview').click()
@@ -86,7 +86,7 @@ def main():
             chat_prompts = page.get_by_label('Hỏi đáp · Mẫu lệnh', exact=True).locator('option').all_text_contents()
             expect(page.get_by_label('Hỏi đáp · Mức suy luận', exact=True)).to_have_value('2')
             page.get_by_label('Đính kèm bản ghi', exact=True).uncheck()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             tabs[0]['title'] = 'Updated conversation title'
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
             dialog = page.locator('.branch-composer')
@@ -213,12 +213,12 @@ def main():
             assert store.get(fixture.cid, node['id'])['status'] == 'cancelled'
             with fixture.service.store._connect() as db:
                 assert db.execute('SELECT count(*) FROM research_node_assets WHERE node_id=?', (node['id'],)).fetchone()[0] == 1
-            tab_button(page, 1).click()
+            tab_button(page, 'Hỏi đáp').click()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp')
             expect(page.get_by_label('Hỏi đáp · Mẫu lệnh', exact=True).locator('option')).to_have_count(2)
             expect(page.get_by_label('Hỏi đáp · Tab ChatGPT', exact=True)).to_have_value('existing')
             # Batch mode leaves Enter for a new question instead of submitting.
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_label('Tìm nút', exact=True).fill('Question')
             page.locator('.research-search-results button').first.click()
             page.get_by_label('Tìm nút', exact=True).fill('')
@@ -235,7 +235,7 @@ def main():
             assert [n['title'] for n in store.list(fixture.cid)[-2:]] == ['First custom name', 'Second']
             # Reload restores prompt defaults and selects the first current tab, not the saved target.
             page.reload()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_label('Tìm nút', exact=True).fill('Question')
             page.locator('.research-search-results button').first.click()
             page.get_by_label('Tìm nút', exact=True).fill('')
@@ -265,7 +265,7 @@ def main():
             expect(page.get_by_label('Hiện nút đã ẩn (2)', exact=True)).to_be_visible()
             assert store.get(fixture.cid, grandchild['id'])['hidden']
             page.reload()
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             expect(page.get_by_label('Hiện nút đã ẩn (2)', exact=True)).not_to_be_checked()
             page.get_by_label('Hiện nút đã ẩn (2)', exact=True).check()

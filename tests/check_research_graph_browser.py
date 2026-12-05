@@ -51,7 +51,7 @@ def main():
                     route.fulfill(json={'key':'opened-tab', 'response_position':2})
             page.route('**/research/*/open-chatgpt', open_response)
             page.goto(f'http://127.0.0.1:{port}')
-            tab_button(page, 2).click()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             canvas=page.locator('.graph-canvas')
             expect(page.locator('.research-node')).to_have_count(4)
             heading = page.locator('.research-heading')
@@ -185,7 +185,7 @@ def main():
             page.keyboard.press('Escape')
             saved()
             persisted=store.graph_layout(fixture.cid,root['id'])
-            page.evaluate('localStorage.clear()');page.reload();tab_button(page, 2).click()
+            page.evaluate('localStorage.clear()');page.reload();tab_button(page, 'Nghiên cứu theo nhánh').click()
             expect(node(root['id'])).to_be_visible();saved()
             for nid,p0 in persisted['positions'].items():
                 if nid not in (c,):assert xy(nid)==p0
