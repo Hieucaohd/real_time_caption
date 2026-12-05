@@ -57,7 +57,8 @@ def main():
                            'Nghiên cứu theo nhánh', 'Bản ghi', 'Từ vựng']
                 en_tabs = ['Realtime chat', 'Translation', 'Summary', 'Chat',
                            'Branch research', 'Transcript', 'Vocabulary']
-                expect(page.locator('.workspace-current-tab')).to_have_text('Bản ghi')
+                expect(page.locator('.workspace-current-tab')).to_have_text('Hỏi đáp trực tiếp')
+                expect(page.locator('.realtime-chat').get_by_role('button', name='Bắt đầu', exact=True)).to_be_visible()
 
                 def verify_transcript(language):
                     is_english = language == 'en'
@@ -199,6 +200,7 @@ def main():
                 other_context = browser.new_context()
                 reopened = other_context.new_page()
                 reopened.goto(base)
+                expect(reopened.locator('.workspace-current-tab')).to_have_text('Realtime chat')
                 expect(open_tab_menu(reopened).locator('[data-workspace-tab]')).to_have_text(en_tabs)
                 page.get_by_role('button', name='Settings', exact=True).click()
                 page.get_by_role('combobox', name='Interface language').select_option('vi')

@@ -104,6 +104,7 @@ def main():
             archive = page.get_by_role('dialog', name='Hội thoại đã lưu trữ', exact=True)
             archive.get_by_role('button', name='Shared lesson', exact=True).click()
             expect(archive).to_have_count(0)
+            tab_button(page, 'Bản ghi').click()
             expect(page.locator('.transcript')).to_contain_text('Second part')
             assert page.evaluate("localStorage.getItem('rtc-conversation')") == new_cid
             page.get_by_role('button', name='Đã lưu trữ', exact=True).click()

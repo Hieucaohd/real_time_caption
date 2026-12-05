@@ -186,7 +186,7 @@ Các mã trên được app chấp nhận; từng engine còn có giới hạn r
 
 ## Chat realtime
 
-Nhóm này đặt giá trị ban đầu cho tab **Chat realtime**. Khi bấm **Lưu cài đặt**, app lưu cho cuộc hội thoại hiện tại và dùng bộ đó để khởi tạo các cuộc hội thoại được tạo tiếp theo trên web. Popup đọc hai lựa chọn tự cuộn đã lưu khi mở. Giá trị chung từ bản cũ (`realtime_chat.auto_scroll` hoặc `web.realtime_auto_scroll`) được áp dụng cho mỗi cột chưa có lựa chọn riêng. App tự quản lý hai tab ChatGPT và chỉ gửi lượt tự động khi có transcript mới. Cỡ chữ, độ trong suốt và kích thước cửa sổ nằm trong nhóm `realtime_popup`. Đặt `web.initial_tab` thành `"realtime"` nếu muốn mở thẳng vào tab này.
+Nhóm này đặt giá trị ban đầu cho tab **Hỏi đáp trực tiếp**. Khi bấm **Lưu cài đặt**, app lưu cho cuộc hội thoại hiện tại và dùng bộ đó để khởi tạo các cuộc hội thoại được tạo tiếp theo trên web. Popup đọc hai lựa chọn tự cuộn đã lưu khi mở. Giá trị chung từ bản cũ (`realtime_chat.auto_scroll` hoặc `web.realtime_auto_scroll`) được áp dụng cho mỗi cột chưa có lựa chọn riêng. App tự quản lý hai tab ChatGPT và chỉ gửi lượt tự động khi có transcript mới. Cỡ chữ, độ trong suốt và kích thước cửa sổ nằm trong nhóm `realtime_popup`. Giá trị `"realtime"` của `web.initial_tab` chọn **Hỏi đáp trực tiếp** khi tải giao diện chính.
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
@@ -254,7 +254,7 @@ Cỡ chữ và độ trong suốt mà người dùng đã lưu được ưu tiê
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `web.theme` | `"dark"` | `light` hoặc `dark`. Áp dụng khi database chưa lưu giao diện người dùng. Popup Chat realtime dùng chung theme này. |
-| `web.initial_tab` | `"transcript"` | Tab chọn khi tải giao diện chính lần đầu: `transcript`, `chat`, `research`, `summary`, `translation`, `vocab`, `realtime`. Chọn tab không tự Start thu giọng hoặc Chat realtime. |
+| `web.initial_tab` | `"realtime"` | Tab được chọn khi tải giao diện chính. Các giá trị hợp lệ gồm `transcript`, `chat`, `research`, `summary`, `translation`, `vocab` và `realtime`. Người dùng bấm **Bắt đầu** để chạy phiên hỏi đáp trực tiếp. |
 | `web.sidebar_hidden` | `false` | Ban đầu ẩn/hiện danh sách cuộc hội thoại bên trái. Không xóa danh sách hoặc cuộc hội thoại. |
 | `web.reading_focus` | `false` | Bật chế độ tập trung đọc khi giao diện chính tải lần đầu. Người dùng có thể bật/tắt tiếp trên giao diện. |
 | `web.transcript_auto_scroll` | `true` | Trạng thái tự cuộn ban đầu của transcript ở giao diện chính. Không thay `settings.translation_auto_scroll`. |

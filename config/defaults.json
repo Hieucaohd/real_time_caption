@@ -107,7 +107,7 @@
   },
   "web": {
     "theme": "dark",
-    "initial_tab": "transcript",
+    "initial_tab": "realtime",
     "sidebar_hidden": false,
     "reading_focus": false,
     "transcript_auto_scroll": true,

@@ -5,6 +5,7 @@ import threading
 import time
 import subprocess
 from unittest.mock import patch
+from workspace_navigation import tab_button
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
@@ -64,6 +65,7 @@ def main():
             expect(page.get_by_role('heading', name='Thu âm realtime bằng ChatGPT')).to_be_visible()
             expect(translation).to_be_checked()
             page.get_by_role('button', name='Đóng cài đặt').click()
+            tab_button(page, 'Bản ghi').click()
             page.get_by_role('button', name='Bắt đầu / Tiếp tục', exact=True).click()
             expect(source).to_be_disabled()
             fixture.service.on_caption(Event('partial', 'Words still arriving'))
@@ -77,6 +79,7 @@ def main():
             expect(page.get_by_role('button', name='Cửa sổ bản ghi nổi', exact=True)).to_be_enabled()
             page.reload()
             expect(source).to_have_value('windows')
+            tab_button(page, 'Bản ghi').click()
             expect(page.locator('.transcript pre')).to_contain_text('Microphone transcript test.')
             assert not errors, errors
             browser.close()
