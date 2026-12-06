@@ -247,6 +247,8 @@ class Service:
                         self.batcher.add(line, config, settings.translation_batch_size, settings.translation_batch_timeout)
                 except Exception as exc:
                     self.translation_error(exc)
+        if captured:
+            self.realtime_chat.transcript_added(self.capture['conversation_id'])
 
     def queue_google(self):
         settings = Settings.load()

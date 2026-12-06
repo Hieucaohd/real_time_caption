@@ -192,7 +192,7 @@ Khi đổi nhà cung cấp hoặc model sau lần chạy đầu tiên, app lưu 
 
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
-| `realtime_chat.interval` | `30` | Số nguyên 5–3600 giây. Khoảng giữa các lượt kiểm tra/gửi cập nhật tự động cho gợi ý và tóm tắt. |
+| `realtime_chat.interval` | `60` | Số nguyên 5–3600 giây. Chu kỳ cập nhật tự động cho gợi ý và tóm tắt. Riêng tóm tắt dùng Ollama gửi sớm khi có đủ 8.000 ký tự bản ghi mới, hoặc gửi phần đang có khi tới chu kỳ. |
 | `realtime_chat.chat_auto_scroll` | `true` | Tự cuộn cột hỏi đáp xuống cuối khi có câu hỏi hoặc câu trả lời mới. |
 | `realtime_chat.summary_auto_scroll` | `true` | Tự cuộn cột tóm tắt xuống cuối khi có nội dung mới. |
 | `realtime_chat.upload_timeout_seconds` | `600` | Số nguyên 30–1800 giây. Tổng thời gian chờ file/ảnh xuất hiện và ChatGPT sẵn sàng gửi trong Chat realtime, mặc định 10 phút. App cập nhật trạng thái chờ mỗi 5 giây và cho phép Stop. Áp dụng trực tiếp từ bản build cho cả hội thoại đã lưu; không đổi thời gian chờ câu trả lời hoặc timeout của Chat thường. |

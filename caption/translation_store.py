@@ -46,6 +46,7 @@ class TranslationStore:
                     origin TEXT NOT NULL, stamp TEXT NOT NULL, source_text TEXT NOT NULL,
                     UNIQUE(conversation_id, origin)
                 );
+                CREATE INDEX IF NOT EXISTS translation_lines_order ON translation_lines(conversation_id,id);
                 CREATE TABLE IF NOT EXISTS line_translations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     line_id INTEGER NOT NULL REFERENCES translation_lines(id) ON DELETE CASCADE,
@@ -156,6 +157,23 @@ class TranslationStore:
                 "SELECT l.*, (SELECT engine||': '||status FROM line_translations t WHERE t.line_id=l.id"
                 f"{match} ORDER BY t.id DESC LIMIT 1) AS last_state "
                 "FROM translation_lines l WHERE conversation_id=? ORDER BY l.id", args)]
+
+    def transcript_reaches(self, conversation_id, cursor, chars):
+        """Check the unread character count, including separators between nonempty lines."""
+        origin = cursor.get('origin', '')
+        with self.connect() as db:
+            row = db.execute('''
+                SELECT COALESCE(SUM(size + 1), 0) - 1 >= ?
+                FROM (
+                    SELECT length(source_text) - CASE WHEN origin=? THEN ? ELSE 0 END AS size
+                    FROM translation_lines
+                    WHERE conversation_id=? AND id >= COALESCE((
+                        SELECT id FROM translation_lines WHERE conversation_id=? AND origin=?
+                    ), 0)
+                    ORDER BY id LIMIT ?
+                ) WHERE size > 0
+            ''', (chars, origin, cursor.get('offset', 0), conversation_id, conversation_id, origin, chars + 1)).fetchone()
+        return bool(row[0])
 
     def get_line(self, line_id):
         with self.connect() as db:

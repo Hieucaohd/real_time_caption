@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -396,6 +397,65 @@ class OllamaTests(TextProviderCases, unittest.TestCase):
             'attach_transcript': True, 'max_lines': 0,
         }, settings)['prompt']
         self.assertIn(source, summary)
+
+    def test_realtime_ollama_summary_sends_on_size_or_interval(self):
+        self.enable()
+        cid = self.cid
+        base = f'/api/conversations/{cid}/realtime-chat'
+        rt = self.service.realtime_chat
+        self.assertTrue(self.post(f'/api/conversations/{cid}/capture').is_success)
+        summary_started = threading.Event()
+        release_summary = threading.Event()
+        summaries, suggestions = [], []
+
+        def capture(text):
+            self.assertTrue(self.service.on_caption(fixtures.Event('final', text, end_of_utterance=True)))
+
+        def ask(_settings, _target, prompt, _files, _status, **_options):
+            delta = re.search(r'<transcript_moi>\n(.*?)\n</transcript_moi>', prompt, re.S)[1]
+            if 'KẾT THÚC DỮ LIỆU' in prompt:
+                suggestions.append(delta)
+                return '{"actions":[]}'
+            summaries.append(delta)
+            if len(summaries) == 1:
+                summary_started.set()
+                release_summary.wait(5)
+            return 'Summary'
+
+        def done_summaries(count):
+            return sum(event['kind'] == 'summary' and event['status'] == 'done'
+                       for event in rt.store.history(cid)) == count
+
+        with patch('web_api.realtime_chat.llm.ask', side_effect=ask), patch.object(
+            self.service.translations, 'transcript_reaches', wraps=self.service.translations.transcript_reaches,
+        ) as probe:
+            try:
+                self.assertTrue(self.post(base + '/start', {'interval': 60}).is_success)
+                self.until(lambda: all(lane['detail'] == 'Chưa có transcript mới' for lane in rt.state(cid)['lanes'].values()))
+                first = 'ả' * (llm.OLLAMA_TRANSCRIPT_CHARS - 2)
+                capture(first)
+                self.until(lambda: probe.called)
+                self.assertFalse(summaries)
+                capture('B')  # The separator completes the 8,000-character batch.
+                self.assertTrue(summary_started.wait(5))
+                self.assertEqual(summaries, [first + '\nB'])
+
+                second = 'C' * llm.OLLAMA_TRANSCRIPT_CHARS
+                capture(second + 'end')
+                self.assertEqual(len(summaries), 1)
+                release_summary.set()
+                self.until(lambda: done_summaries(2))
+                self.assertEqual(summaries, [first + '\nB', second])
+                self.assertFalse(suggestions)
+
+                with rt.lock:
+                    rt.runtime[cid, 'summary']['due'] = 0
+                self.until(lambda: done_summaries(3))
+                self.assertEqual(summaries[-1], 'end')
+                self.assertFalse(suggestions)
+            finally:
+                release_summary.set()
+                self.post('/api/capture/pause')
 
 
 class ApiTransportTests(unittest.TestCase):

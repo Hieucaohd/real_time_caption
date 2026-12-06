@@ -102,6 +102,7 @@ class RealtimeChat:
         self.manual = deque()
         self.busy = {lane: None for lane in ('actions', 'summary')}
         self.runtime = {}
+        self.ollama_summary_backlog_changed = False
         self.threads = [threading.Thread(target=self.work, args=(lane,), daemon=True, name='realtime-chat-'+lane) for lane in self.busy]
         for thread in self.threads:
             thread.start()
@@ -246,6 +247,7 @@ class RealtimeChat:
                     return self.state(cid)
                 self.active_session = self.prepare_target(cid, target)
                 self.active = cid
+                self.ollama_summary_backlog_changed = False
                 for lane in self.busy:
                     self.runtime[cid, lane] = dict(status='waiting', detail='Đang chờ transcript mới', due=time.monotonic(),
                                                   fresh=False)
@@ -316,18 +318,47 @@ class RealtimeChat:
                                      config=config, session=session, cancel=threading.Event()))
         return {'id': eid}
 
+    def transcript_added(self, cid):
+        with self.lock:
+            if cid and self.active == cid and self.active_session['target']['provider'] == 'ollama':
+                self.ollama_summary_backlog_changed = True
+
+    def ready_ollama_summary(self):
+        with self.lock:
+            if not self.active or not self.ollama_summary_backlog_changed:
+                return None
+            cid = self.active
+            runtime = self.runtime[cid, 'summary']
+            if runtime['status'] == 'error' or runtime['due'] <= time.monotonic():
+                return None
+            handoff = self.active_session['handoff']
+            self.ollama_summary_backlog_changed = False
+        _, cursors = self.store.settings(cid, self.defaults(), provider='ollama')
+        cursor = cursors['summary'] or (handoff['anchor'] if handoff else {})
+        if self.service.translations.transcript_reaches(cid, cursor, llm.OLLAMA_TRANSCRIPT_CHARS):
+            return runtime
+        return None
+
     def work(self, lane):
         while not self.closed.wait(.2):
+            ready = None
+            if lane == 'summary':
+                try:
+                    ready = self.ready_ollama_summary()
+                except Exception:
+                    log.exception('Could not check Ollama summary backlog')
             with self.lock:
                 if lane == 'actions' and self.manual:
                     task = self.manual.popleft()
                 elif self.active:
                     cid = self.active
                     runtime = self.runtime[cid, lane]
-                    if runtime['status'] == 'error' or runtime['due'] > time.monotonic():
+                    if runtime['status'] == 'error' or (runtime is not ready and runtime['due'] > time.monotonic()):
                         continue
                     config, _ = self.store.settings(cid, self.defaults())
                     runtime['due'] = time.monotonic() + config['interval']
+                    if lane == 'summary':
+                        self.ollama_summary_backlog_changed = False
                     task = dict(cid=cid, kind=lane, config=config, session=self.active_session, cancel=threading.Event())
                 else:
                     continue
@@ -341,6 +372,10 @@ class RealtimeChat:
                     self.busy[lane] = None
                     if task['kind'] == 'chat' and self.active == task['cid']:
                         self.runtime[task['cid'], lane]['due'] = time.monotonic() + task['config']['interval']
+                    if (lane == 'summary' and task.get('id') and task['session'] is self.active_session
+                            and task['session']['target']['provider'] == 'ollama'):
+                        # The cursor advanced and another full batch may already be waiting.
+                        self.ollama_summary_backlog_changed = True
 
     def status(self, cid, lane, **values):
         with self.lock:
