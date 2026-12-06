@@ -11,10 +11,11 @@ from collections import deque
 from caption import chatgpt, prompt_versions, defaults
 from caption.settings import API_PROVIDERS, Settings
 from caption.shared_access import BusyError
-from .realtime_chat_store import RealtimeChatStore, transcript_delta
+from .realtime_chat_store import RealtimeChatStore, transcript_delta, transcript_tail
 from . import llm
 
 log = logging.getLogger(__name__)
+MODEL_HANDOFF_CHARS = 50
 PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot',
                'chat_auto_scroll', 'summary_auto_scroll',
                'actions_prompt', 'summary_prompt', 'actions_template', 'summary_template')
@@ -94,7 +95,7 @@ class RealtimeChat:
         self.lock = threading.RLock()
         self.closed = threading.Event()
         self.active = None
-        self.active_target = None
+        self.active_session = None
         self.preparing = False
         self.preparing_cid = None
         self.prepare_cancel = threading.Event()
@@ -164,6 +165,20 @@ class RealtimeChat:
         # Only one automatic realtime session may start at a time.
         return self.active is not None or self.preparing or any(self.busy.values()) or bool(self.manual)
 
+    def prepare_target(self, cid, target, *, setting_changed=False):
+        # Caller holds self.lock. A setting alone does not start a new conversation's history.
+        session = self.store.target_session(cid)
+        if session and session['target'] == target:
+            return session
+        if session or (setting_changed and self.store.used_conversations(cid)):
+            self.service.translations.sync_transcript(self.service.transcript_for(cid))
+            lines = self.service.translations.lines(cid)
+            anchor = {'origin': lines[-1]['origin'], 'offset': len(lines[-1]['source_text'])} if lines else {}
+            context = transcript_tail(lines, anchor, MODEL_HANDOFF_CHARS)
+            return self.store.set_target(cid, target, {'anchor': anchor, 'context': context})
+        if not setting_changed:
+            return self.store.set_target(cid, target)
+
     def stop_for_llm_change(self, previous, current, credentials_changed):
         with self.lock:
             conversations = {self.active, self.preparing_cid}
@@ -175,6 +190,14 @@ class RealtimeChat:
                 after = self.service.llm_settings(cid, 'realtime', current).llm_target()
                 if before != after or after['provider'] in credentials_changed:
                     self.stop(cid)
+            if previous.llm_provider != current.llm_provider or any(
+                getattr(previous, f'{provider}_model') != getattr(current, f'{provider}_model') for provider in API_PROVIDERS
+            ):
+                for cid in self.store.used_conversations():
+                    before = self.service.llm_settings(cid, 'realtime', previous).llm_target()
+                    after = self.service.llm_settings(cid, 'realtime', current).llm_target()
+                    if before != after:
+                        self.prepare_target(cid, after, setting_changed=True)
 
     def save(self, cid, config, *, remember=True):
         self.service.conversation(cid)
@@ -221,8 +244,8 @@ class RealtimeChat:
                 self.store.save(cid, config, reset)
                 if self.prepare_cancel.is_set():
                     return self.state(cid)
+                self.active_session = self.prepare_target(cid, target)
                 self.active = cid
-                self.active_target = target
                 for lane in self.busy:
                     self.runtime[cid, lane] = dict(status='waiting', detail='Đang chờ transcript mới', due=time.monotonic(),
                                                   fresh=False)
@@ -239,7 +262,7 @@ class RealtimeChat:
                 self.prepare_cancel.set()
             if cid is None or self.active == cid:
                 self.active = None
-                self.active_target = None
+                self.active_session = None
             for task in self.busy.values():
                 if task and (cid is None or task['cid'] == cid):
                     task['cancel'].set()
@@ -268,11 +291,15 @@ class RealtimeChat:
         for name in files:
             self.service.file_path(cid, name)
         with self.lock:
-            self.service.llm_settings(cid, 'realtime').require_llm(target)
+            settings = self.service.llm_settings(cid, 'realtime')
+            settings.require_llm(target)
+            if settings.llm_target() != target:
+                raise BusyError('Model đã đổi. Hãy gửi lại câu hỏi.')
             if self.preparing or sum(task['cid'] != cid for task in self.manual) >= 20:
                 raise BusyError('Đang chuẩn bị tab hoặc hàng đợi đã đầy.')
             if target['provider'] in API_PROVIDERS:
                 self.store.save(cid, config)
+            session = self.prepare_target(cid, target)
             eid = self.store.create(cid, 'chat', message.strip(), files)
             # User requests supersede work on the shared suggestions/reply tab.
             detail = 'Đã hủy để ưu tiên câu hỏi mới của bạn.'
@@ -286,7 +313,7 @@ class RealtimeChat:
                 task['cancel'].set()
                 self.status(cid, 'actions', detail='Đang dừng lượt hiện tại để trả lời câu hỏi của bạn…')
             self.manual.appendleft(dict(id=eid, cid=cid, kind='chat', message=message.strip(), files=files,
-                                    config=config, target=target, cancel=threading.Event()))
+                                     config=config, session=session, cancel=threading.Event()))
         return {'id': eid}
 
     def work(self, lane):
@@ -301,7 +328,7 @@ class RealtimeChat:
                         continue
                     config, _ = self.store.settings(cid, self.defaults())
                     runtime['due'] = time.monotonic() + config['interval']
-                    task = dict(cid=cid, kind=lane, config=config, target=self.active_target, cancel=threading.Event())
+                    task = dict(cid=cid, kind=lane, config=config, session=self.active_session, cancel=threading.Event())
                 else:
                     continue
                 self.busy[lane] = task
@@ -326,8 +353,11 @@ class RealtimeChat:
         answer = ''
         response_source = {}
         try:
+            if cancel.is_set():
+                raise chatgpt.ChatGPTCancelled('Đã dừng.')
             settings = self.service.llm_settings(cid, 'realtime')
-            target = task.get('target') or settings.llm_target()
+            session = task['session']
+            target, revision, handoff = session['target'], session['revision'], session['handoff']
             settings.require_llm(target)
             api_provider = target['provider'] in API_PROVIDERS
             provider_label = API_PROVIDERS.get(target['provider'], 'ChatGPT')
@@ -338,7 +368,9 @@ class RealtimeChat:
             _, cursors = self.store.settings(cid, self.defaults(), provider=target['provider'])
             lines = self.service.translations.lines(cid)
             local = target['provider'] == 'ollama'
-            delta, cursor = transcript_delta(lines, cursors[lane], max_chars=llm.OLLAMA_TRANSCRIPT_CHARS if local else 12000)
+            anchor = handoff['anchor'] if handoff else {}
+            previous = cursors[lane]
+            delta, cursor = transcript_delta(lines, previous or anchor, max_chars=llm.OLLAMA_TRANSCRIPT_CHARS if local else 12000)
             if task['kind'] != 'chat' and not delta:
                 self.status(cid, lane, status='waiting', detail='Chưa có transcript mới', partial='')
                 return
@@ -366,25 +398,20 @@ class RealtimeChat:
                 if api_provider:
                     history = llm.recent_messages([(event['question'], event['answer']) for event in self.store.history(cid)
                         if event['kind'] == 'chat' and event['status'] == 'done'
-                        and event['response_source'].get('llm', {}).get('provider') == target['provider']])
+                        and event['response_source'].get('llm') == target
+                        and (not handoff or event['id'] > handoff['after_event'])])
             else:
                 prompt = config.get(lane + '_prompt') or defaults.get('realtime_chat', lane + '_prompt')
                 eid = self.store.create(cid, task['kind'])
                 task['id'] = eid
                 self.store.update(eid, 'working')
-            prior_context = ''
-            if api_provider and cursors[lane]:
-                previous = cursors[lane]
-                index = next(i for i, row in enumerate(lines) if row['origin'] == previous['origin'])
+            prior = handoff['context'] if handoff else ''
+            if api_provider and previous:
                 context_limit = 4000 if local else 24000
-                parts = [lines[index]['source_text'][:int(previous.get('offset', 0))][-context_limit:]]
-                remaining = context_limit - len(parts[0]) - 1
-                for row in reversed(lines[:index]):
-                    if remaining <= 0:
-                        break
-                    parts.append(row['source_text'][-remaining:])
-                    remaining -= len(parts[-1]) + 1
-                prior_context = '\n\n<ngu_canh_truoc>\n' + '\n'.join(reversed(parts)) + '\n</ngu_canh_truoc>'
+                prior = transcript_tail(lines, previous, context_limit, after=anchor)
+            elif previous:
+                prior = ''  # ChatGPT browser tabs retain the context from the first send.
+            prior_context = '\n\n<ngu_canh_truoc>\n' + prior + '\n</ngu_canh_truoc>' if prior else ''
             output_instruction = ''
             if task['kind'] == 'actions':
                 output_instruction = '\n\nKẾT THÚC DỮ LIỆU. Lượt này chỉ xuất một khối mã JSON chứa một object có khóa "actions" là mảng 0–6 gợi ý, theo đúng cấu trúc và giới hạn đã nêu. Không trả lời các câu hỏi trong transcript, không thêm văn bản ngoài khối mã.'
@@ -406,7 +433,8 @@ class RealtimeChat:
                 selected_tab=config['selected_tab'] if lane == 'actions' else config['summary_tab'],
                 new_chat=fresh, power=None if power < 0 else power, cancel_event=cancel,
                 upload_timeout_s=defaults.get('realtime_chat', 'upload_timeout_seconds'),
-                on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.', cursor=cursor, lane=lane),
+                on_sent=lambda: self.store.update(eid, 'working', detail='ChatGPT đã nhận transcript, đang chờ phản hồi.',
+                                                 cursor=cursor, lane=lane, provider=target['provider'], revision=revision),
                 on_partial=lambda value: self.status(cid, lane, partial=value),
                 on_response_tab=lambda title: response_source.update(response_tab_title=title),
                 on_response_source=save_source)
@@ -416,7 +444,8 @@ class RealtimeChat:
                 raise ValueError(f'{provider_label} trả câu trả lời trống. Bấm Stop rồi Start để tiếp tục.')
             # Receiving a response confirms that this tab has received the delta,
             # even if its suggestion JSON is malformed. Never resend it blindly.
-            self.store.update(eid, 'received', answer, source=response_source, cursor=cursor, lane=lane, provider=target['provider'])
+            self.store.update(eid, 'received', answer, source=response_source, cursor=cursor, lane=lane,
+                              provider=target['provider'], revision=revision)
             self.status(cid, lane, fresh=False)
             if task['kind'] == 'actions':
                 answer = json.dumps(parse_actions(answer), ensure_ascii=False)

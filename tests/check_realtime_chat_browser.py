@@ -18,6 +18,9 @@ from web_api.server import create_app
 
 def main():
     fixture = RealtimeChatTests(); fixture.setUp()
+    settings = Settings.load()
+    settings.web_language = 'vi'
+    settings.save()
     fixture.rt.store.save(fixture.cid, {**fixture.config, 'selected_tab':'', 'summary_tab':''})
     server = uvicorn.Server(uvicorn.Config(create_app(fixture.service), host='127.0.0.1', port=0, log_level='error'))
     thread = threading.Thread(target=server.run, daemon=True); thread.start()
@@ -33,8 +36,8 @@ def main():
             page = browser.new_page(viewport={'width':1440, 'height':1000})
             errors = []; page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{port}')
-            tab_button(page, 'Hỏi đáp trực tiếp').click()
             panel = page.locator('.realtime-chat')
+            expect(panel).to_be_visible()
             toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
             expect(page.get_by_label('Hỏi đáp trực tiếp · Mẫu lệnh', exact=True)).to_be_visible()
             for kind, label, text in [('actions', 'Gợi ý hành động', 'BROWSER ACTIONS: return "actions" JSON'),
@@ -64,7 +67,7 @@ def main():
             follow_summary.check()
             page.get_by_role('button', name='Lưu cài đặt', exact=True).click()
             expect(panel.get_by_role('status')).to_contain_text('Đã lưu')
-            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
+            page.keyboard.press('Escape')
             panel.get_by_role('button', name='Bắt đầu', exact=True).click()
             suggestions = panel.get_by_role('button', name='Gợi ý hành động', exact=True)
             explain = panel.get_by_role('button', name='Explain', exact=True)
@@ -107,7 +110,7 @@ def main():
             expect(page.get_by_label('Tự chụp màn hình', exact=True)).to_be_disabled()
             expect(page.get_by_role('button', name='Sửa mẫu lệnh', exact=True)).to_be_disabled()
             expect(page.get_by_role('button', name='Lưu cài đặt', exact=True)).to_be_disabled()
-            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
+            page.keyboard.press('Escape')
             suggestions.hover()
             explain.click()
             expect(explain).to_be_hidden()
@@ -154,7 +157,7 @@ def main():
                 expected = 0 if key == 'summary-tab' else 2 if prompt.startswith('BROWSER ACTIONS') else None
                 assert power == expected, (key, power, expected)
             page.screenshot(path='cache/realtime-chat-settings.png')
-            toggle_tab_settings(page, 'Cài đặt Hỏi đáp trực tiếp')
+            page.keyboard.press('Escape')
             for theme in ('light', 'dark'):
                 page.evaluate('(theme) => document.documentElement.dataset.theme=theme', theme)
                 page.wait_for_timeout(350)

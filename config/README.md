@@ -188,6 +188,8 @@ Các mã trên được app chấp nhận; từng engine còn có giới hạn r
 
 Nhóm này đặt giá trị ban đầu cho tab **Hỏi đáp trực tiếp**. Khi bấm **Lưu cài đặt**, app lưu cho cuộc hội thoại hiện tại và dùng bộ đó để khởi tạo các cuộc hội thoại được tạo tiếp theo trên web. Popup đọc hai lựa chọn tự cuộn đã lưu khi mở. Giá trị chung từ bản cũ (`realtime_chat.auto_scroll` hoặc `web.realtime_auto_scroll`) được áp dụng cho mỗi cột chưa có lựa chọn riêng. App tự quản lý hai tab ChatGPT và chỉ gửi lượt tự động khi có transcript mới. Cỡ chữ, độ trong suốt và kích thước cửa sổ nằm trong nhóm `realtime_popup`. Giá trị `"realtime"` của `web.initial_tab` chọn **Hỏi đáp trực tiếp** khi tải giao diện chính.
 
+Khi đổi nhà cung cấp hoặc model sau lần chạy đầu tiên, app lưu mốc bản ghi tại thời điểm đổi. Lượt gửi đầu tiên của mỗi luồng đính kèm tối đa 50 ký tự cuối trước mốc đó làm ngữ cảnh. Luồng tự động chờ bản ghi mới, còn câu hỏi gửi tay có thể dùng ngữ cảnh này ngay. Dừng rồi bắt đầu lại với cùng model sẽ tiếp tục từ mốc đã lưu.
+
 | Config | Mặc định | Giá trị và ý nghĩa |
 | --- | --- | --- |
 | `realtime_chat.interval` | `30` | Số nguyên 5–3600 giây. Khoảng giữa các lượt kiểm tra/gửi cập nhật tự động cho gợi ý và tóm tắt. |

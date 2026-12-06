@@ -8,6 +8,7 @@ import test_web_api as fixtures
 from caption.chatgpt import ChromeChatGPTTab, ChatGPTCancelled, ChatGPTCopyError, ChatGPTTabLimitReached, ChatGPTVerificationRequired
 from caption.settings import Settings
 from caption.shared_access import BusyError
+from web_api import llm
 from web_api.realtime_chat import parse_actions
 from web_api.realtime_chat_store import transcript_delta, RealtimeChatStore
 from web_api.conversation_archive import export_conversation, import_conversation
@@ -155,6 +156,113 @@ class RealtimeChatTests(unittest.TestCase):
         state = self.client.get(self.base).json()
         self.assertEqual(state['actions'][0]['label'], 'Explain')
         self.assertEqual(self.done('summary')[0]['response_source']['response_position'], 2)
+
+    def test_switching_model_keeps_only_fifty_previous_characters_for_both_lanes(self):
+        tail = '0123456789' * 5
+        self.add_line('Previously sent material ' + tail)
+        self.start()
+        self.wait_for(lambda: self.done('actions') and self.done('summary'))
+        self.assertTrue(all('First new transcript' in prompt for _, prompt, _, _ in self.calls))
+        self.post(self.base + '/stop')
+        self.wait_for(lambda: not any(self.rt.busy.values()))
+
+        settings = Settings.load()
+        settings.ollama_base_url = 'http://127.0.0.1:11434'
+        settings.save()
+        override = f'/api/conversations/{self.cid}/llm-tabs/realtime'
+
+        def select(provider, model):
+            result = self.client.put(override, json={'provider': provider, 'model': model}, headers=self.headers)
+            self.assertEqual(result.status_code, 200, result.text)
+
+        def stop():
+            self.assertTrue(self.post(self.base + '/stop').is_success)
+            self.wait_for(lambda: not any(self.rt.busy.values()))
+
+        calls = []
+        normal_ask = llm.ask
+
+        def ask(settings, target, prompt, files, on_status, **options):
+            if target['provider'] == 'chatgpt':
+                return normal_ask(settings, target, prompt, files, on_status, **options)
+            calls.append((target['model'], prompt, options['history']))
+            return '{"actions":[]}' if 'KẾT THÚC DỮ LIỆU' in prompt else 'Ollama answer'
+
+        with patch('web_api.realtime_chat.llm.ask', side_effect=ask):
+            select('ollama', 'test:first')
+            self.start()
+            self.wait_for(lambda: all(lane.get('detail') == 'Chưa có transcript mới'
+                for lane in self.rt.state(self.cid)['lanes'].values()))
+            self.assertFalse(calls)
+
+            self.assertTrue(self.post(self.base + '/messages', {'message': 'What did they just say?'}).is_success)
+            self.wait_for(lambda: len(self.done('chat')) == 1)
+            self.assertIn(f'<ngu_canh_truoc>\n{tail}\n</ngu_canh_truoc>', calls[0][1])
+            self.assertNotIn('<transcript_moi>', calls[0][1])
+
+            self.add_line('New after switching to Ollama')
+            self.due()
+            self.wait_for(lambda: len(self.done('actions')) == len(self.done('summary')) == 2)
+            for _, prompt, _ in calls[1:]:
+                if 'KẾT THÚC DỮ LIỆU' in prompt:
+                    self.assertNotIn('<ngu_canh_truoc>', prompt)
+                else:
+                    self.assertIn(f'<ngu_canh_truoc>\n{tail}\n</ngu_canh_truoc>', prompt)
+                self.assertIn('<transcript_moi>\nNew after switching to Ollama\n</transcript_moi>', prompt)
+                self.assertNotIn('Previously sent material', prompt)
+            stop()
+
+            self.add_line('More from the existing Ollama session')
+            self.start()
+            self.wait_for(lambda: len(self.done('actions')) == len(self.done('summary')) == 3)
+            for _, prompt, _ in calls[3:]:
+                self.assertIn('<ngu_canh_truoc>\nNew after switching to Ollama\n</ngu_canh_truoc>', prompt)
+                self.assertIn('<transcript_moi>\nMore from the existing Ollama session\n</transcript_moi>', prompt)
+                self.assertNotIn('Previously sent material', prompt)
+            stop()
+
+            old_revision = self.rt.store.target_session(self.cid)['revision']
+            old_event = self.done('actions')[-1]
+            select('ollama', 'test:second')
+            self.rt.store.update(old_event['id'], 'done', old_event['answer'], source=old_event['response_source'],
+                cursor={'origin': 'stale-cursor', 'offset': 1}, lane='actions', provider='ollama', revision=old_revision)
+            self.assertTrue(self.post(self.base + '/messages', {'message': 'What is the context now?'}).is_success)
+            self.wait_for(lambda: len(self.done('chat')) == 2)
+            model, prompt, history = calls[-1]
+            self.assertEqual(model, 'test:second')
+            self.assertFalse(history)
+            self.assertNotIn('<transcript_moi>', prompt)
+            self.assertIn('<ngu_canh_truoc>\n', prompt)
+            self.assertEqual(len(prompt.split('<ngu_canh_truoc>\n')[1].split('\n</ngu_canh_truoc>')[0]), 50)
+
+            select('chatgpt', '')
+            self.add_line('New after returning to ChatGPT')
+            self.start()
+            self.wait_for(lambda: len(self.done('actions')) == len(self.done('summary')) == 4)
+            for _, prompt, _, _ in self.calls[-2:]:
+                self.assertNotIn('First new transcript', prompt)
+                self.assertIn('<transcript_moi>\nNew after returning to ChatGPT\n</transcript_moi>', prompt)
+                self.assertEqual(len(prompt.split('<ngu_canh_truoc>\n')[1].split('\n</ngu_canh_truoc>')[0]), 50)
+
+    def test_global_model_switch_applies_to_saved_cursors_from_older_versions(self):
+        self.start()
+        self.wait_for(lambda: self.done('actions') and self.done('summary'))
+        self.post(self.base + '/stop')
+        self.wait_for(lambda: not any(self.rt.busy.values()))
+        with self.service.store._connect() as db:
+            db.execute('DELETE FROM realtime_chat_targets WHERE conversation_id=?', (self.cid,))
+
+        result = self.client.patch('/api/settings', headers=self.headers,
+            json={'llm_provider': 'ollama', 'ollama_base_url': 'http://127.0.0.1:11434', 'ollama_model': 'test:local'})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.add_line('First transcript after saving the global setting')
+        with patch('web_api.realtime_chat.llm.ask', side_effect=lambda s, t, p, *a, **kw:
+            '{"actions":[]}' if 'KẾT THÚC DỮ LIỆU' in p else 'New summary') as ask:
+            self.start()
+            self.wait_for(lambda: len(self.done('actions')) == len(self.done('summary')) == 2)
+        for call in ask.call_args_list:
+            self.assertIn('<ngu_canh_truoc>\nFirst new transcript\n</ngu_canh_truoc>', call.args[2])
+            self.assertIn('<transcript_moi>\nFirst transcript after saving the global setting\n</transcript_moi>', call.args[2])
 
     def test_exhausted_tab_pauses_only_its_lane_and_keeps_transcript_cursor(self):
         settings = Settings.load()

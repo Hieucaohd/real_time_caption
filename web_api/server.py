@@ -413,7 +413,12 @@ def create_app(service=None):
             service.conversation(cid)
             if tab == 'realtime' and realtime.settings_locked(cid):
                 raise BusyError('Bấm Stop và chờ Chat realtime dừng trước khi đổi cấu hình AI.')
+            before = service.llm_settings(cid, tab).llm_target() if tab == 'realtime' else None
             service.store.save_llm_tab(cid, tab, override)
+            if before is not None:
+                after = service.llm_settings(cid, tab).llm_target()
+                if before != after:
+                    realtime.prepare_target(cid, after, setting_changed=True)
             return conversation_llm_settings(cid, service.store)
 
     def save_settings(values, request):

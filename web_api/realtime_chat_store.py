@@ -1,5 +1,6 @@
 """Conversation-scoped realtime chat state and history in the shared SQLite DB."""
 import json
+import uuid
 from datetime import datetime
 from caption.defaults import realtime_scroll_preferences
 from caption.settings import API_PROVIDERS
@@ -22,6 +23,10 @@ class RealtimeChatStore:
                 );
                 CREATE TABLE IF NOT EXISTS realtime_chat_preferences (
                     id INTEGER PRIMARY KEY CHECK (id=1), config TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS realtime_chat_targets (
+                    conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+                    revision TEXT NOT NULL, target TEXT NOT NULL, handoff TEXT
                 );
                 CREATE TABLE IF NOT EXISTS realtime_chat_events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,6 +56,33 @@ class RealtimeChatStore:
             else:
                 cursors[lane] = {key: value for key, value in saved.items() if key not in API_PROVIDERS}
         return {**defaults, **realtime_scroll_preferences(json.loads(row['config']))}, cursors
+
+    def target_session(self, cid):
+        with self.conversations._connect() as db:
+            row = db.execute('SELECT revision,target,handoff FROM realtime_chat_targets WHERE conversation_id=?', (cid,)).fetchone()
+        if row:
+            return {'revision': row['revision'], 'target': json.loads(row['target']),
+                    'handoff': json.loads(row['handoff']) if row['handoff'] else None}
+
+    def used_conversations(self, cid=None):
+        with self.conversations._connect() as db:
+            return [row[0] for row in db.execute('''SELECT s.conversation_id FROM realtime_chat_settings s
+                LEFT JOIN realtime_chat_targets t ON t.conversation_id=s.conversation_id
+                WHERE (? IS NULL OR s.conversation_id=?) AND
+                    (t.conversation_id IS NOT NULL OR s.actions_cursor<>'{}' OR s.summary_cursor<>'{}')''', (cid, cid))]
+
+    def set_target(self, cid, target, handoff=None):
+        revision = uuid.uuid4().hex
+        with self.conversations._connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if handoff is not None:
+                last_event = db.execute('SELECT COALESCE(MAX(id), 0) FROM realtime_chat_events WHERE conversation_id=?', (cid,)).fetchone()[0]
+                handoff = {**handoff, 'after_event': last_event}
+                db.execute("UPDATE realtime_chat_settings SET actions_cursor='{}', summary_cursor='{}' WHERE conversation_id=?", (cid,))
+            db.execute('''INSERT INTO realtime_chat_targets(conversation_id,revision,target,handoff) VALUES(?,?,?,?)
+                ON CONFLICT(conversation_id) DO UPDATE SET revision=excluded.revision,target=excluded.target,handoff=excluded.handoff''',
+                (cid, revision, json.dumps(target), json.dumps(handoff, ensure_ascii=False) if handoff is not None else None))
+        return {'revision': revision, 'target': target, 'handoff': handoff}
 
     def tab_keys(self):
         """Reserve both lanes across conversations, including stopped/saved sessions."""
@@ -105,7 +137,7 @@ class RealtimeChatStore:
             return db.execute('INSERT INTO realtime_chat_events(conversation_id,kind,question,status,files,created_at) VALUES(?,?,?,?,?,?)',
                 (cid, kind, question, 'queued', json.dumps(list(files)), datetime.now().isoformat(timespec='seconds'))).lastrowid
 
-    def update(self, eid, status, answer='', detail='', source=None, files=None, cursor=None, lane=None, provider='chatgpt'):
+    def update(self, eid, status, answer='', detail='', source=None, files=None, cursor=None, lane=None, provider='chatgpt', revision=None):
         with self.conversations._connect() as db:
             db.execute('UPDATE realtime_chat_events SET status=?,answer=?,detail=?,response_source=? WHERE id=?',
                 (status, answer, detail, json.dumps(source or {}), eid))
@@ -116,12 +148,14 @@ class RealtimeChatStore:
                 column = lane + '_cursor'
                 if provider in API_PROVIDERS:
                     updated = f'json_set({column}, ?, json(?))'
-                    parameters = (f'$.{provider}', json.dumps(cursor), eid)
+                    parameters = (f'$.{provider}', json.dumps(cursor))
                 else:
                     updated = f"json_patch(json_remove({column},'$.origin','$.offset'),json(?))"
-                    parameters = (json.dumps(cursor), eid)
-                db.execute(f'UPDATE realtime_chat_settings SET {column}={updated} WHERE conversation_id=(SELECT conversation_id FROM realtime_chat_events WHERE id=?)',
-                    parameters)
+                    parameters = (json.dumps(cursor),)
+                db.execute(f'''UPDATE realtime_chat_settings SET {column}={updated}
+                    WHERE conversation_id=(SELECT conversation_id FROM realtime_chat_events WHERE id=?)
+                    AND (? IS NULL OR ?=(SELECT revision FROM realtime_chat_targets
+                        WHERE conversation_id=realtime_chat_settings.conversation_id))''', (*parameters, eid, revision, revision))
 
     def save_response_source(self, eid, source):
         with self.conversations._connect() as db:
@@ -152,14 +186,20 @@ class RealtimeChatStore:
         return result
 
 
+def cursor_position(lines, cursor):
+    if not cursor:
+        return 0, 0
+    for i, row in enumerate(lines):
+        if row['origin'] == cursor.get('origin'):
+            return i, int(cursor.get('offset', 0))
+    raise ValueError('Không tìm thấy mốc transcript đã gửi. Hãy chọn tab ChatGPT mới để bắt đầu lại.')
+
+
 def transcript_delta(lines, cursor, initial_limit=0, max_chars=12000):
-    """A cursor belongs to one ChatGPT tab; cap each batch without dropping backlog."""
+    """Cap each batch without dropping backlog."""
     start, offset = 0, 0
     if cursor:
-        match = next((i for i, row in enumerate(lines) if row['origin'] == cursor.get('origin')), None)
-        if match is None:
-            raise ValueError('Không tìm thấy mốc transcript đã gửi. Hãy chọn tab ChatGPT mới để bắt đầu lại.')
-        start, offset = match, int(cursor.get('offset', 0))
+        start, offset = cursor_position(lines, cursor)
     elif initial_limit:
         start = max(0, len(lines) - initial_limit)
     parts, size, end = [], 0, dict(cursor)
@@ -178,3 +218,24 @@ def transcript_delta(lines, cursor, initial_limit=0, max_chars=12000):
                 break
         offset = 0
     return '\n'.join(parts), end
+
+
+def transcript_tail(lines, cursor, max_chars, after=None):
+    """Read a bounded suffix ending at cursor, optionally excluding text before after."""
+    if not cursor:
+        return ''
+    end, offset = cursor_position(lines, cursor)
+    start, start_offset = cursor_position(lines, after)
+    parts, remaining = [], max_chars
+    for i in range(end, start - 1, -1):
+        text = lines[i]['source_text'][start_offset if i == start else 0:offset if i == end else None]
+        if not text:
+            continue
+        remaining -= bool(parts)
+        if remaining <= 0:
+            break
+        parts.append(text[-remaining:])
+        remaining -= len(parts[-1])
+        if remaining <= 0:
+            break
+    return '\n'.join(reversed(parts))
