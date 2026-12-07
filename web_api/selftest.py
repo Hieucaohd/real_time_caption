@@ -31,6 +31,7 @@ def run():
         report['checks'].append('bundled-release-defaults')
         from fastapi.testclient import TestClient
         from .server import create_app
+        from .lan_shares import qr_image
         from caption import mathjax_render, markdown_html
         from caption.answer_export import prepare_html, export_html
         from playwright.sync_api import sync_playwright
@@ -51,6 +52,11 @@ def run():
         report['checks'].append('windows-ui-automation')
         assert (paths.BUNDLE_DIR / 'web/dist/index.html').is_file()
         assert list((paths.BUNDLE_DIR / 'web/dist/assets').glob('*.woff2'))
+        reader = paths.BUNDLE_DIR / 'web/dist/share'
+        assert all((reader / name).is_file() for name in (
+            'index.html', 'assets/share-reader.js', 'assets/share-reader.css'))
+        assert qr_image('http://192.168.1.2:8766/s/test').startswith('data:image/png;base64,')
+        report['checks'].append('lan-reader-bundle-and-qr')
         assert list(paths.PROMPTS_DIR.glob('chat/*.txt'))
         with TestClient(create_app()) as client:
             assert client.get('/api/health').json()['data_dir'] == str(paths.DATA_DIR)

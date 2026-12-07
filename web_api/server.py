@@ -40,6 +40,7 @@ from .translation_stream import router as translation_stream_router
 from .realtime_chat_routes import router as realtime_chat_router
 from .realtime_prompt_routes import router as realtime_prompt_router
 from .realtime_popup_routes import router as realtime_popup_router
+from .lan_shares import LanShares
 
 ROOT = paths.BUNDLE_DIR
 DIST = ROOT / 'web' / 'dist'
@@ -82,6 +83,11 @@ class ConversationInput(BaseModel):
 class ConversationArchiveInput(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     archived: bool
+
+
+class LanShareInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    host: str = Field(min_length=1, max_length=15)
 
 
 class OllamaConnection(BaseModel):
@@ -143,8 +149,13 @@ def create_app(service=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.service = service or Service()
-        yield
-        app.state.service.close()
+        app.state.lan_shares = LanShares(app.state.service, DIST / 'share')
+        try:
+            app.state.lan_shares.resume()
+            yield
+        finally:
+            app.state.lan_shares.close()
+            app.state.service.close()
 
     app = FastAPI(title='Real-time Caption', lifespan=lifespan, docs_url=None, redoc_url=None)
 
@@ -334,6 +345,19 @@ def create_app(service=None):
         service = svc(request)
         with service.lock:
             return asdict(service.store.set_archived(cid, body.archived))
+
+    @app.get('/api/conversations/{cid}/lan-share')
+    def lan_share_status(cid: str, request: Request):
+        return request.app.state.lan_shares.status(cid)
+
+    @app.post('/api/conversations/{cid}/lan-share')
+    def start_lan_share(cid: str, body: LanShareInput, request: Request):
+        return request.app.state.lan_shares.start(cid, body.host)
+
+    @app.delete('/api/conversations/{cid}/lan-share', status_code=204)
+    def stop_lan_share(cid: str, request: Request):
+        request.app.state.lan_shares.stop(cid)
+        return Response(status_code=204)
 
     @app.patch('/api/conversations/{cid}/voca-collection')
     def set_voca_collection(cid: str, body: VocaCollectionInput, request: Request):

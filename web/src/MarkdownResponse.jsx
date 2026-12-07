@@ -77,19 +77,23 @@ const components = {
     <a {...props} target="_blank" rel="noopener noreferrer" />
   ),
 };
+const readOnlyComponents = {
+  ...components,
+  pre: ({ node, ...props }) => <pre {...props} tabIndex={0} />,
+};
 const remarkPlugins = [remarkGfm, remarkMath, remarkDisplayMath];
 const rehypePlugins = [
   [rehypeKatex, { strict: false, throwOnError: false, trust: false }],
   [rehypeHighlight, { detect: false, ignoreMissing: true }],
 ];
 
-export default React.memo(function MarkdownResponse({ text }) {
+export default React.memo(function MarkdownResponse({ text, readOnly = false }) {
   return (
     <div className="markdown response-markdown">
       <Markdown
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
-        components={components}
+        components={readOnly ? readOnlyComponents : components}
       >
         {text || ""}
       </Markdown>

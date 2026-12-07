@@ -1,8 +1,8 @@
 import { useLocale } from "./locale";
 import React, { useId, useRef } from "react";
-import { Archive, ArchiveRestore, Ellipsis, FolderOpen, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, Ellipsis, FolderOpen, Pencil, Share2 } from "lucide-react";
 
-export default function ConversationActions({ conversation, archivePending, onRename, onArchive, onOpenFolder }) {
+export default function ConversationActions({ conversation, archivePending, onRename, onArchive, onOpenFolder, onShare }) {
   const { t } = useLocale();
   const id = useId();
   const panel = useRef(null);
@@ -26,6 +26,7 @@ export default function ConversationActions({ conversation, archivePending, onRe
         title={archiveBlocked ? t("Tạm dừng thu transcript để lưu trữ") : undefined}
         onClick={() => run(onArchive)}><ArchiveIcon size={15} />{archived ? t("Khôi phục") : t("Lưu trữ")}</button>
       <button type="button" onClick={() => run(onOpenFolder)}><FolderOpen size={15} />{t("Mở thư mục")}</button>
+      <button type="button" onClick={() => run(onShare)}><Share2 size={15} />{t("Chia sẻ qua mạng nội bộ")}</button>
     </div>
   </>;
 }

@@ -4,7 +4,7 @@ import mimetypes
 from pathlib import Path
 
 
-def _entries(service, cid, nid):
+def _entries(service, cid, nid, *, local_only=False):
     node = service.research.store.get(cid, nid, private=True)
     request = node['request']
     names = request.get('attachments', [])
@@ -50,6 +50,10 @@ def _entries(service, cid, nid):
             entries.append(dict(position=position, name=item['filename'], size=item['size'], available=True, archived=True))
         else:
             path = Path(names[position])
+            if local_only:
+                folder = service.conversation(cid).folder.resolve()
+                if not path.resolve().is_relative_to(folder):
+                    continue
             # Imported archives never use source-machine paths. If an archived
             # snapshot is missing, do not silently substitute a different file.
             try:
@@ -62,14 +66,14 @@ def _entries(service, cid, nid):
     return entries
 
 
-def list_attachments(service, cid, nid):
+def list_attachments(service, cid, nid, *, local_only=False):
     return [{key: value for key, value in item.items() if key not in ('local_path', 'archived')}
             | {'path': f"{nid}/{item['position']}", 'type': mimetypes.guess_type(item['name'])[0] or 'application/octet-stream'}
-            for item in _entries(service, cid, nid)]
+            for item in _entries(service, cid, nid, local_only=local_only)]
 
 
-def read_attachment(service, cid, nid, position):
-    item = next((item for item in _entries(service, cid, nid) if item['position'] == position), None)
+def read_attachment(service, cid, nid, position, *, local_only=False):
+    item = next((item for item in _entries(service, cid, nid, local_only=local_only) if item['position'] == position), None)
     if not item or not item['available']:
         raise KeyError('Không còn file đính kèm này trong dữ liệu đã lưu.')
     if item['archived']:

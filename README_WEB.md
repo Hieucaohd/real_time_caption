@@ -11,7 +11,16 @@ Bản web chạy trên chính máy Windows có native app. Transcript có thể 
 
 `run_web.bat` cũng mở qua launcher này. Nếu chưa có bản build hoặc thiếu backend, launcher gọi setup. Chạy lại launcher sử dụng server đang chạy, không tạo thêm server. Đóng tab không dừng capture; dùng **Pause** trước khi đóng nếu muốn dừng ghi.
 
-Port 9222 dành cho Chrome automation; giao diện/API dùng port 8765. Server chỉ bind `127.0.0.1`, không cung cấp truy cập từ máy khác trên LAN.
+Port 9222 dành cho Chrome automation. Giao diện điều khiển và API trên port 8765 chỉ nghe ở `127.0.0.1`.
+
+## Chia sẻ một cuộc hội thoại qua mạng nội bộ
+
+1. Trong menu `…` của cuộc hội thoại, mở **Chia sẻ qua mạng nội bộ**. Nếu máy có nhiều địa chỉ, chọn địa chỉ của mạng Wi-Fi hoặc Ethernet mà thiết bị xem đang dùng.
+2. Bấm **Tạo liên kết 24 giờ**, rồi sao chép liên kết hoặc quét mã QR trên thiết bị cùng mạng. Giữ backend trên máy chia sẻ chạy. Nếu Windows hỏi quyền nhận kết nối, cho phép trên mạng riêng đang dùng.
+3. Trang chỉ đọc hiển thị bản ghi, hỏi đáp, các nhánh đang hiện, tóm tắt, lịch sử dịch, từ vựng, hỏi đáp trực tiếp và tệp đính kèm được lưu cùng nội dung. Tab đang xem tự cập nhật khoảng 2,5 giây/lần.
+4. Bấm **Dừng chia sẻ** để thu hồi liên kết trước khi hết hạn. Khi tạo liên kết mới cho cùng cuộc hội thoại, liên kết trước hết hiệu lực.
+
+Trang xem chạy trên IP nội bộ đã chọn qua HTTP ở cổng 8766. Thiết bị khác chỉ cần trình duyệt. Người có liên kết trong mạng cục bộ có quyền xem trong thời hạn đã cấp. Backend khôi phục liên kết còn hạn sau khi khởi động lại nếu địa chỉ mạng và cổng cũ vẫn khả dụng.
 
 ## Chuyển hội thoại sang thiết bị khác
 

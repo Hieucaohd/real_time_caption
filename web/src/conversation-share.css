@@ -1,0 +1,9 @@
+.conversation-share { max-width: 540px; }
+.conversation-share .modal-body { display: grid; gap: 12px; }
+.conversation-share .modal-body p { margin: 0; }
+.conversation-share-qr {
+  justify-self: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+}

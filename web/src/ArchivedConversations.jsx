@@ -3,7 +3,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import ConversationActions from "./ConversationActions";
 
-export default function ArchivedConversations({ conversations, pending, restore, rename, openFolder, close, open }) {
+export default function ArchivedConversations({ conversations, pending, restore, rename, openFolder, share, close, open }) {
   const { t } = useLocale();
   const heading = useId();
   const dismiss = useRef(null);
@@ -35,7 +35,7 @@ export default function ArchivedConversations({ conversations, pending, restore,
             {conversations.map(conversation => <li key={conversation.id}>
               <button className="archive-title" type="button" onClick={() => open(conversation.id)}>{conversation.title}</button>
               <ConversationActions conversation={conversation} archivePending={!!pending}
-                onRename={rename} onArchive={item => restoreConversation(item.id)} onOpenFolder={openFolder} />
+                onRename={rename} onArchive={item => restoreConversation(item.id)} onOpenFolder={openFolder} onShare={share} />
             </li>)}
           </ul>}
       </div>

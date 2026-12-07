@@ -27,6 +27,7 @@ import RecopyAnswer from "./RecopyAnswer";
 import NameModal from "./NameModal";
 import ArchivedConversations from "./ArchivedConversations";
 import ConversationActions from "./ConversationActions";
+import ConversationShare from "./ConversationShare";
 import VocaCollectionPicker from "./VocaCollectionPicker";
 import { chromeTranslator } from "./chromeTranslator";
 import { createChatGPTTabLoader } from "./chatGPTTabs";
@@ -260,6 +261,7 @@ function App() {
     [promptKind, setPromptKind] = useState(null);
   const [conversationDialog, setConversationDialog] = useState(null);
   const [archiveOpen, setArchiveOpen] = useState(false), [archivePending, setArchivePending] = useState("");
+  const [shareConversation, setShareConversation] = useState(null);
   const archiveRequest = useRef(""), archiveRevision = useRef(0);
   const [transferring, setTransferring] = useState("");
   const [togglingPopup, setTogglingPopup] = useState(false);
@@ -1247,7 +1249,7 @@ function App() {
                   </span>
                 </button>
                 <ConversationActions conversation={c} archivePending={!!archivePending}
-                  onRename={rename} onOpenFolder={openConversationFolder}
+                  onRename={rename} onOpenFolder={openConversationFolder} onShare={setShareConversation}
                   onArchive={item => setConversationArchived(item.id, true).catch(e => setError(e.message))} />
               </div>
             ))}
@@ -1873,9 +1875,11 @@ function App() {
         )}
       </main>
       {archiveOpen && <ArchivedConversations conversations={archivedConversations} pending={archivePending}
-        restore={id => setConversationArchived(id, false)} rename={rename} openFolder={openConversationFolder}
+        restore={id => setConversationArchived(id, false)} rename={rename} openFolder={openConversationFolder} share={setShareConversation}
         close={() => setArchiveOpen(false)}
         open={id => { choose(id); setArchiveOpen(false); }} />}
+      {shareConversation && <ConversationShare key={shareConversation.id} conversation={shareConversation}
+        api={api} close={() => setShareConversation(null)} />}
       {conversationDialog && <NameModal
         heading={conversationDialog.cid ? t("Đổi tên cuộc hội thoại") : t("Tạo cuộc hội thoại mới")}
         label={t("Tên cuộc hội thoại")} initialTitle={conversationDialog.title}
