@@ -218,7 +218,10 @@
 }
 .compact-workspace .research-body {
   --research-header-height: 29px;
-  grid-template-columns: minmax(280px, 0.7fr) minmax(360px, 1.3fr);
+  --research-graph-min: 280px;
+  --research-answer-min: 360px;
+  --research-graph-default: 0.7fr;
+  --research-answer-default: 1.3fr;
 }
 .compact-workspace .research-map-toolbar {
   padding: 7px;
@@ -325,8 +328,10 @@
   .compact-workspace .research-body {
     display: grid;
     overflow: hidden;
-    grid-template-columns: minmax(220px, 0.7fr) minmax(280px, 1.3fr);
+    --research-graph-min: 220px;
+    --research-answer-min: 280px;
   }
+  .compact-workspace .research-divider { display: grid; }
   .compact-workspace .research-graph {
     height: auto;
     min-height: 0;

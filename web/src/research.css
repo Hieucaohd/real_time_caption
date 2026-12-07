@@ -25,11 +25,44 @@
   color: #7a8780;
 }
 .research-body {
+  --research-graph-min: 300px;
+  --research-answer-min: 380px;
+  --research-graph-default: 1.12fr;
+  --research-answer-default: 1fr;
   display: grid;
-  grid-template-columns: minmax(300px, 1.12fr) minmax(380px, 1fr);
+  grid-template-columns:
+    minmax(var(--research-graph-min), var(--research-graph-track, var(--research-graph-default)))
+    8px
+    minmax(var(--research-answer-min), var(--research-answer-track, var(--research-answer-default)));
   min-height: 0;
   flex: 1;
 }
+.research-divider {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: var(--line);
+  cursor: col-resize;
+  touch-action: none;
+}
+.research-divider::after {
+  content: "";
+  width: 3px;
+  height: 34px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+.research-divider:hover,
+.research-divider:focus-visible,
+.resizing-research .research-divider {
+  background: var(--green);
+  outline: none;
+}
+.research-divider:is(:hover, :focus-visible)::after,
+.resizing-research .research-divider::after {
+  background: var(--surface-raised, white);
+}
+.resizing-research { user-select: none; }
 .research-graph {
   position: relative;
   background: #22272e;
@@ -605,7 +638,9 @@
 }
 @media (max-width: 1200px) {
   .research-body {
-    grid-template-columns: minmax(260px, 0.9fr) minmax(340px, 1fr);
+    --research-graph-min: 260px;
+    --research-answer-min: 340px;
+    --research-graph-default: 0.9fr;
   }
   .research-map-toolbar {
     flex-direction: column;
@@ -615,6 +650,7 @@
   }
 }
 @media (max-width: 900px) {
+  .research-divider { display: none; }
   .research-body {
     display: flex;
     flex-direction: column;

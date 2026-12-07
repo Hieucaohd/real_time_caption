@@ -13,12 +13,16 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from playwright.sync_api import sync_playwright, expect
+from caption.settings import Settings
 from test_web_api import WebApiTests
 from web_api.server import create_app
 
 
 def main():
     fixture = WebApiTests(); fixture.setUp()
+    settings = Settings.load()
+    settings.web_language = 'vi'
+    settings.save()
     fixture.service.busy = True  # Never send anything to real ChatGPT during UI tests.
     store = fixture.service.research.store
     fixture.service.store.add_message(fixture.cid, 'user', 'You', 'Explore calculus')
@@ -30,6 +34,10 @@ def main():
     c = fixture.service.research.children(fixture.cid, a, {'questions':['A deeper example'], 'config':{'selected_tab':'test'}})[0]['id']
     store.update(fixture.cid, c, status='done', answer='A concrete example.')
     store.update_response_source(fixture.cid, {'response_conversation_url':'https://chatgpt.com/c/source', 'response_position':2}, nid=root['id'])
+    other = fixture.service.store.create('Windows Live Captions', 'Another lesson').id
+    fixture.service.store.add_message(other, 'user', 'You', 'Another question')
+    other_answer = fixture.service.store.add_message(other, 'bot', 'ChatGPT', 'Another answer.')
+    store.import_answer(other, other_answer)
     server = uvicorn.Server(uvicorn.Config(create_app(fixture.service), host='127.0.0.1', port=0, log_level='error'))
     thread = threading.Thread(target=server.run, daemon=True); thread.start()
     deadline=time.monotonic()+10
@@ -51,6 +59,8 @@ def main():
                     route.fulfill(json={'key':'opened-tab', 'response_position':2})
             page.route('**/research/*/open-chatgpt', open_response)
             page.goto(f'http://127.0.0.1:{port}')
+            first_conversation = page.locator('.conversation-select').filter(has_text='Shared lesson')
+            first_conversation.click()
             tab_button(page, 'Nghiên cứu theo nhánh').click()
             canvas=page.locator('.graph-canvas')
             expect(page.locator('.research-node')).to_have_count(4)
@@ -74,6 +84,51 @@ def main():
             def close(actual,expected,tolerance=.02):assert abs(actual-expected)<=tolerance,(actual,expected)
             def fit():page.get_by_title('Vừa khung',exact=True).click()
             saved()
+
+            # Resize the panels without changing the graph's camera or layout.
+            divider = page.get_by_role('separator', name='Độ rộng đồ thị nghiên cứu')
+            graph = page.locator('.research-graph')
+            reader = page.locator('.research-reader')
+            default_width = graph.bounding_box()['width']
+            before_resize = camera(), xy(root['id'])
+            handle = divider.bounding_box()
+            x, y = handle['x'] + handle['width'] / 2, handle['y'] + 80
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + 180, y, steps=12)
+            close(graph.bounding_box()['width'], default_width + 180, 1)
+            page.mouse.up()
+            assert (camera(), xy(root['id'])) == before_resize
+
+            divider.press('Home')
+            assert graph.bounding_box()['width'] == 280
+            divider.press('End')
+            assert reader.bounding_box()['width'] == 360
+            divider.press('ArrowLeft')
+            close(reader.bounding_box()['width'], 384, 1)
+            custom_width = graph.bounding_box()['width']
+            page.get_by_role('button', name='Mở rộng câu trả lời', exact=True).click()
+            expect(divider).to_be_hidden()
+            page.get_by_role('button', name='Hiện đồ thị', exact=True).click()
+            close(graph.bounding_box()['width'], custom_width, 1)
+            page.set_viewport_size({'width': 700, 'height': 1050})
+            expect(divider).to_be_hidden()
+            assert graph.bounding_box()['x'] == reader.bounding_box()['x']
+            assert graph.bounding_box()['y'] < reader.bounding_box()['y']
+            page.set_viewport_size({'width': 1600, 'height': 1050})
+
+            page.locator('.conversation-select').filter(has_text='Another lesson').click()
+            expect(page.locator('.research-node')).to_have_count(1)
+            close(graph.bounding_box()['width'], custom_width, 1)
+            page.reload()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
+            expect(divider).to_be_visible()
+            close(graph.bounding_box()['width'], custom_width, 1)
+            divider.dblclick()
+            close(graph.bounding_box()['width'], default_width, 1)
+            first_conversation.click()
+            expect(page.locator('.research-node')).to_have_count(4)
+            close(graph.bounding_box()['width'], default_width, 1)
 
             # The graph icon opens its own source without moving/selecting the node.
             toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')

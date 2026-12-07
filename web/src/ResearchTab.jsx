@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import "./research.css";
 import ResearchGraph from "./ResearchGraph";
+import ResearchSplit from "./ResearchSplit";
 import BranchComposer from "./BranchComposer";
 import ResponseSource from "./ResponseSource";
 import BranchMarks from "./BranchMarks";
@@ -419,16 +420,7 @@ export default function ResearchTab({
           </button>
         </div>
       ) : (
-        <div
-          className={
-            "research-body " +
-            (readerExpanded || readingFocus
-              ? "full-reader"
-              : graphExpanded
-                ? "full-graph"
-                : "")
-          }
-        >
+        <ResearchSplit view={readingFocus ? "answer" : researchView} graph={
           <div className="research-graph">
             <div className="research-heading">
               <GitBranch size={21} />
@@ -511,6 +503,7 @@ export default function ResearchTab({
               onExpand={() => setResearchView(graphExpanded ? "split" : "graph")}
             />
           </div>
+        }>
           <div className="research-reader">
             <div className="research-breadcrumb">
               {trail.map((n, i) => (
@@ -707,7 +700,7 @@ export default function ResearchTab({
               </div>
             </div>
           </div>
-        </div>
+        </ResearchSplit>
       )}
       {menu && (
         <div
