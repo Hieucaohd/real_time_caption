@@ -220,8 +220,7 @@
   --research-header-height: 29px;
   --research-graph-min: 280px;
   --research-answer-min: 360px;
-  --research-graph-default: 0.7fr;
-  --research-answer-default: 1.3fr;
+  --research-graph-default: 0.35;
 }
 .compact-workspace .research-map-toolbar {
   padding: 7px;

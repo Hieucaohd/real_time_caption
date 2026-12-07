@@ -27,13 +27,17 @@
 .research-body {
   --research-graph-min: 300px;
   --research-answer-min: 380px;
-  --research-graph-default: 1.12fr;
-  --research-answer-default: 1fr;
+  --research-graph-default: calc(1.12 / 2.12);
+  --research-divider-width: 8px;
+  --research-pane-space: calc(100% - var(--research-divider-width));
   display: grid;
+  /* Clamp the graph first, then let the answer fill the remaining space. */
   grid-template-columns:
-    minmax(var(--research-graph-min), var(--research-graph-track, var(--research-graph-default)))
-    8px
-    minmax(var(--research-answer-min), var(--research-answer-track, var(--research-answer-default)));
+    clamp(var(--research-graph-min),
+      calc(var(--research-pane-space) * var(--research-graph-ratio, var(--research-graph-default))),
+      calc(var(--research-pane-space) - var(--research-answer-min)))
+    var(--research-divider-width)
+    minmax(var(--research-answer-min), 1fr);
   min-height: 0;
   flex: 1;
 }
@@ -640,7 +644,7 @@
   .research-body {
     --research-graph-min: 260px;
     --research-answer-min: 340px;
-    --research-graph-default: 0.9fr;
+    --research-graph-default: calc(0.9 / 1.9);
   }
   .research-map-toolbar {
     flex-direction: column;

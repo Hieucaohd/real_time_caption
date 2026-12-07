@@ -89,6 +89,12 @@ def main():
             divider = page.get_by_role('separator', name='Độ rộng đồ thị nghiên cứu')
             graph = page.locator('.research-graph')
             reader = page.locator('.research-reader')
+            body = page.locator('.research-body')
+
+            def reader_reaches_edge():
+                pane, workspace = reader.bounding_box(), body.bounding_box()
+                close(pane['x'] + pane['width'], workspace['x'] + workspace['width'], 1)
+
             default_width = graph.bounding_box()['width']
             before_resize = camera(), xy(root['id'])
             handle = divider.bounding_box()
@@ -97,13 +103,22 @@ def main():
             page.mouse.down()
             page.mouse.move(x + 180, y, steps=12)
             close(graph.bounding_box()['width'], default_width + 180, 1)
+            reader_reaches_edge()
             page.mouse.up()
             assert (camera(), xy(root['id'])) == before_resize
 
             divider.press('Home')
             assert graph.bounding_box()['width'] == 280
+            page.set_viewport_size({'width': 900, 'height': 1050})
+            assert graph.bounding_box()['width'] == 220
+            reader_reaches_edge()
+            page.set_viewport_size({'width': 1600, 'height': 1050})
             divider.press('End')
             assert reader.bounding_box()['width'] == 360
+            page.set_viewport_size({'width': 900, 'height': 1050})
+            assert reader.bounding_box()['width'] == 280
+            reader_reaches_edge()
+            page.set_viewport_size({'width': 1600, 'height': 1050})
             divider.press('ArrowLeft')
             close(reader.bounding_box()['width'], 384, 1)
             custom_width = graph.bounding_box()['width']
@@ -124,6 +139,7 @@ def main():
             tab_button(page, 'Nghiên cứu theo nhánh').click()
             expect(divider).to_be_visible()
             close(graph.bounding_box()['width'], custom_width, 1)
+            reader_reaches_edge()
             divider.dblclick()
             close(graph.bounding_box()['width'], default_width, 1)
             first_conversation.click()

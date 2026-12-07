@@ -102,12 +102,9 @@ export default function ResearchSplit({ view, graph, children }) {
 
   const classes = ["research-body", view === "answer" && "full-reader", view === "graph" && "full-graph",
     resizing && "resizing-research"].filter(Boolean).join(" ");
-  const tracks = ratio === null ? undefined : {
-    "--research-graph-track": `${ratio}fr`,
-    "--research-answer-track": `${1 - ratio}fr`,
-  };
+  const style = ratio === null ? undefined : { "--research-graph-ratio": ratio };
 
-  return <div className={classes} style={tracks}>
+  return <div className={classes} style={style}>
     {graph}
     {view === "split" && <div ref={divider} className="research-divider" role="separator" aria-orientation="vertical"
       aria-label={t("Độ rộng đồ thị nghiên cứu")}
