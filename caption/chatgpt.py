@@ -39,6 +39,7 @@ CHATGPT_URL = "https://chatgpt.com/"
 # Legacy/default dedicated tab name. Chat and Summary now request the current ordinary
 # ChatGPT tab; New words still uses its own named tab.
 APP_TAB = "real-time-caption-summary"
+LAN_TAB_PREFIX = "real-time-caption-lan-"
 VOCAB_TAB = "real-time-caption-vocab"
 CHAT_TAB_PREFIX = "real-time-caption-chat:"
 DICTATION_TAB_PREFIX = "real-time-caption-dictation:"
@@ -440,7 +441,7 @@ def _current_chatgpt_tab(browser):
                 continue
             try:
                 key = page.evaluate("window.name")
-                if key == VOCAB_TAB or is_dictation_tab(key):
+                if key == VOCAB_TAB or is_dictation_tab(key) or str(key).startswith(LAN_TAB_PREFIX):
                     continue
                 focused = bool(page.evaluate("document.hasFocus()"))
                 visible = page.evaluate("document.visibilityState") == "visible"
@@ -495,7 +496,7 @@ def _list_chrome_chatgpt_tabs() -> list[ChromeChatGPTTab]:
                     continue
                 try:
                     key = page.evaluate("window.name")
-                    if key == VOCAB_TAB or is_dictation_tab(key):
+                    if key == VOCAB_TAB or is_dictation_tab(key) or str(key).startswith(LAN_TAB_PREFIX):
                         continue
                     if not isinstance(key, str) or not key.startswith(CHAT_TAB_PREFIX):
                         key = CHAT_TAB_PREFIX + uuid.uuid4().hex

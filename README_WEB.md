@@ -22,6 +22,14 @@ Port 9222 dành cho Chrome automation. Giao diện điều khiển và API trên
 
 Trang xem chạy trên IP nội bộ đã chọn qua HTTP ở cổng 8766. Thiết bị khác chỉ cần trình duyệt. Người có liên kết trong mạng cục bộ có quyền xem trong thời hạn đã cấp. Backend khôi phục liên kết còn hạn sau khi khởi động lại nếu địa chỉ mạng và cổng cũ vẫn khả dụng.
 
+### Chia sẻ tương tác
+
+Chọn **Chia sẻ tương tác** trong mục **Chế độ chia sẻ** để tạo một liên kết 24 giờ riêng. Thiết bị khách mở liên kết, nhập tên và gửi yêu cầu thao tác. Trên máy chủ, mở lại cửa sổ chia sẻ, đối chiếu mã trên hai thiết bị và bấm **Duyệt**. Quyền gắn với trình duyệt đã gửi yêu cầu.
+
+Khách đã duyệt có thể gửi câu hỏi, tạo nhánh con, tạo tóm tắt, tra từ vựng và mở đúng câu trả lời ChatGPT trong tab mới trên máy chủ. App dùng cấu hình AI của cuộc hội thoại và tab ChatGPT riêng cho các yêu cầu của khách. Tệp gửi kèm, thu âm, cài đặt và quản lý cuộc hội thoại do chủ máy điều khiển. Tiến độ hiển thị trên trang khách, còn câu trả lời được lưu cùng cuộc hội thoại.
+
+Yêu cầu của khách được xếp hàng. Yêu cầu mới từ máy chủ được ưu tiên cho lượt kế tiếp sau khi tác vụ hiện tại hoàn tất. **Thu hồi quyền** hoặc **Dừng chia sẻ** ngăn các yêu cầu đang chờ và các lần gửi tiếp theo. Tác vụ đã bắt đầu tiếp tục xử lý. Liên kết chỉ đọc có vòng đời riêng.
+
 ## Chuyển hội thoại sang thiết bị khác
 
 1. Chọn hội thoại ở máy nguồn, bấm **Export** bên dưới **New conversation**. App tải file `tên-hội-thoại.rtc-conversation.zip`.

@@ -7,3 +7,15 @@
   border: 1px solid var(--line);
   image-rendering: pixelated;
 }
+.share-device-approval h3 { margin: 6px 0; }
+.share-device-approval ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.share-device-approval li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.share-device-approval li small { display: block; color: var(--muted); }
+.share-device-approval li > div { display: flex; gap: 6px; }

@@ -374,7 +374,7 @@ function App() {
   const archivedConversations = (boot?.conversations || []).filter(c => c.archived_at)
     .sort((a, b) => b.archived_at.localeCompare(a.archived_at));
   const busyJob = boot?.jobs.find((j) =>
-    ["queued", "working"].includes(j.status),
+    !j.lan_guest && ["queued", "working"].includes(j.status),
   );
   const conversationJobs = (boot?.jobs || []).filter(job => job.conversation_id === cid);
   const detailReady = detail?.conversation?.id === cid;

@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from caption.settings import Settings
 from .lan_shares import is_lan_address
+from .lan_interactions import DeviceRequest, GuestAction, SharePermissionError
 from .research_attachments import list_attachments, read_attachment
 from .server_math import browser_markdown
 
@@ -36,6 +37,10 @@ def attachment_names(message):
     return list(dict.fromkeys(name for name in (*message.files, message.attachment) if name))
 
 
+def has_source(source):
+    return bool(source.get('response_conversation_url') and source.get('response_position'))
+
+
 def file_links(service, cid, kind, key, names):
     files = []
     for position, path in enumerate(names):
@@ -50,6 +55,7 @@ def file_links(service, cid, kind, key, names):
 def message_content(service, cid, kind):
     return [dict(id=m.id, role=m.role, time=m.created_at, author=m.header,
                  text=normalize_markdown(m.content) if m.role == 'bot' else m.content,
+                 can_open=m.role == 'bot' and bool(m.response_conversation_url and m.response_position),
                  files=file_links(service, cid, 'message', m.id, attachment_names(m)))
             for m in service.store.messages(cid) if m.kind == kind and (kind != 'summary' or m.role == 'bot')]
 
@@ -88,7 +94,8 @@ def research(service, cid):
                 files.append({'name': item['name'], 'type': attachment_type(item['name']),
                               'path': f"node/{nid}/{item['position']}"})
         nodes.append(dict(id=nid, parent_id=node['parent_id'], title=node['title'], question=node['question'],
-                          excerpt=node['excerpt'], text=normalize_markdown(node['answer']), files=files))
+                          excerpt=node['excerpt'], text=normalize_markdown(node['answer']), files=files,
+                          can_open=has_source(node), can_branch=node['status'] == 'done'))
     return nodes
 
 
@@ -111,7 +118,7 @@ def translations(service, cid):
 
 def realtime_events(service, cid):
     with service.store._connect() as db:
-        rows = db.execute('''SELECT id,kind,question,answer,files,created_at,status FROM realtime_chat_events
+        rows = db.execute('''SELECT id,kind,question,answer,files,created_at,status,response_source FROM realtime_chat_events
             WHERE conversation_id=? AND (kind='chat' OR status='done') ORDER BY id''', (cid,)).fetchall()
     events = []
     for row in rows:
@@ -124,6 +131,7 @@ def realtime_events(service, cid):
         else:
             events.append(dict(id=row['id'], kind=row['kind'], time=row['created_at'], question=row['question'],
                 text=normalize_markdown(row['answer']) if row['status'] == 'done' else '',
+                can_open=row['status'] == 'done' and has_source(json.loads(row['response_source'])),
                 files=file_links(service, cid, 'event', row['id'], json.loads(row['files']))))
     return events
 
@@ -153,6 +161,7 @@ def registered_attachment(service, cid, kind, key, position):
 def create_reader_app(shares):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     service = shares.service
+    interactions = shares.interactions
 
     @app.middleware('http')
     async def reader_only(request, call_next):
@@ -165,10 +174,50 @@ def create_reader_app(shares):
 
     def authorize(request, token):
         if len(token) == 43:
-            cid = shares.resolve(token, request.url.hostname)
-            if cid:
-                return cid
+            link = shares.resolve(token, request.url.hostname)
+            if link:
+                return link
         raise HTTPException(404)
+
+    def interactive(request, token, *, write=False):
+        cid, mode = authorize(request, token)
+        if mode != 'interactive':
+            raise HTTPException(403, 'Liên kết này chỉ có quyền đọc.')
+        if write:
+            origin = request.headers.get('origin')
+            if (request.headers.get('x-rtc-share') != 'web'
+                    or (origin and origin != str(request.base_url).rstrip('/'))):
+                raise HTTPException(403)
+        return cid
+
+    @app.exception_handler(SharePermissionError)
+    async def denied(_, exc):
+        return JSONResponse({'detail': str(exc)}, status_code=403)
+
+    @app.post('/s/{token}/device', status_code=201)
+    def register_device(token: str, body: DeviceRequest, request: Request):
+        cid = interactive(request, token, write=True)
+        try:
+            return interactions.register(token, cid, body.name)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @app.get('/s/{token}/device')
+    def device_status(token: str, request: Request):
+        interactive(request, token)
+        return interactions.device_status(token, request.headers.get('x-rtc-device'))
+
+    @app.post('/s/{token}/actions', status_code=202)
+    def request_action(token: str, body: GuestAction, request: Request):
+        cid = interactive(request, token, write=True)
+        try:
+            return interactions.submit(token, cid, request.headers.get('x-rtc-device'), body)
+        except KeyError:
+            raise HTTPException(404, 'Không tìm thấy nội dung trong cuộc hội thoại được chia sẻ.') from None
+        except ValueError as exc:
+            if body.kind == 'open-chatgpt':
+                raise HTTPException(400, 'Câu trả lời chưa có vị trí ChatGPT hợp lệ.') from None
+            raise HTTPException(400, str(exc)) from None
 
     @app.get('/s/{token}')
     def reader(token: str, request: Request):
@@ -181,7 +230,7 @@ def create_reader_app(shares):
 
     @app.get('/s/{token}/content/{section}')
     def content(token: str, section: Section, request: Request):
-        cid = authorize(request, token)
+        cid, mode = authorize(request, token)
         try:
             conversation = service.conversation(cid)
             if section == 'transcript':
@@ -195,7 +244,7 @@ def create_reader_app(shares):
             raise HTTPException(404) from None
         authorize(request, token)
         settings = Settings.load()
-        response = JSONResponse({'title': conversation.title, 'language': settings.web_language, 'data': data})
+        response = JSONResponse({'title': conversation.title, 'language': settings.web_language, 'mode': mode, 'data': data})
         etag = '"' + hashlib.sha256(response.body).hexdigest() + '"'
         if request.headers.get('if-none-match') == etag:
             return Response(status_code=304, headers={'ETag': etag})
@@ -204,7 +253,7 @@ def create_reader_app(shares):
 
     @app.get('/s/{token}/files/{kind}/{key}/{position}')
     def file(token: str, kind: Literal['node', 'message', 'event'], key: str, position: int, request: Request):
-        cid = authorize(request, token)
+        cid, _ = authorize(request, token)
         try:
             name, content = registered_attachment(service, cid, kind, key, position)
         except (KeyError, ValueError, OSError):

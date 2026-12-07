@@ -1,4 +1,4 @@
-"""Windows host lifecycle for the separate, read-only conversation listener."""
+"""Windows host lifecycle for the separate LAN conversation listener."""
 import base64
 import ipaddress
 import logging
@@ -13,6 +13,7 @@ import uvicorn
 log = logging.getLogger(__name__)
 PORT = 8766
 LIFETIME = 24 * 60 * 60
+LINK_TABLES = {'readonly': 'lan_conversation_shares', 'interactive': 'lan_interactive_shares'}
 LAN_RANGES = tuple(map(ipaddress.IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16')))
 
 
@@ -54,6 +55,7 @@ def qr_image(url):
 
 class LanShares:
     def __init__(self, service, assets, port=PORT):
+        from .lan_interactions import LanInteractions
         from .share_reader import create_reader_app
 
         self.service = service
@@ -61,12 +63,14 @@ class LanShares:
         self.port = port
         self.lock = threading.Lock()
         self.listeners = {}
-        self.reader = create_reader_app(self)
         with self.service.store._connect() as db:
-            db.execute('''CREATE TABLE IF NOT EXISTS lan_conversation_shares (
-                conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
-                token TEXT NOT NULL UNIQUE, host TEXT NOT NULL, expires_at REAL NOT NULL
-            )''')
+            for table in LINK_TABLES.values():
+                db.execute(f'''CREATE TABLE IF NOT EXISTS {table} (
+                    conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+                    token TEXT NOT NULL UNIQUE, host TEXT NOT NULL, expires_at REAL NOT NULL
+                )''')
+        self.interactions = LanInteractions(service)
+        self.reader = create_reader_app(self)
 
     def _listen(self, host):
         # Called under the manager lock or during startup before routes can run.
@@ -98,9 +102,11 @@ class LanShares:
     def resume(self):
         if not (self.assets / 'index.html').is_file():
             return
+        saved = set()
         with self.service.store._connect() as db:
-            db.execute('DELETE FROM lan_conversation_shares WHERE expires_at<=?', (time.time(),))
-            saved = [row['host'] for row in db.execute('SELECT DISTINCT host FROM lan_conversation_shares')]
+            for table in LINK_TABLES.values():
+                db.execute(f'DELETE FROM {table} WHERE expires_at<=?', (time.time(),))
+                saved.update(row['host'] for row in db.execute(f'SELECT DISTINCT host FROM {table}'))
         if not saved:
             return
         hosts = set(lan_addresses())
@@ -112,14 +118,16 @@ class LanShares:
                     log.warning('Could not resume the LAN reader on %s:%s', host, self.port)
 
     def close(self):
+        self.interactions.close()
         for server, _thread, _port in self.listeners.values():
             server.should_exit = True
         for _server, thread, _port in self.listeners.values():
             thread.join(4)
 
-    def _owner_state(self, cid, hosts):
+    def _owner_state(self, cid, hosts, mode):
+        table = LINK_TABLES[mode]
         with self.service.store._connect() as db:
-            share = db.execute('SELECT * FROM lan_conversation_shares WHERE conversation_id=? AND expires_at>?',
+            share = db.execute(f'SELECT * FROM {table} WHERE conversation_id=? AND expires_at>?',
                                (cid, time.time())).fetchone()
         listener = self.listeners.get(share['host']) if share else None
         if share and share['host'] in hosts and listener and listener[1].is_alive():
@@ -128,13 +136,14 @@ class LanShares:
                     'expires_at': share['expires_at'], 'qr': qr_image(url)}}
         return {'addresses': hosts, 'share': None, 'inactive': bool(share)}
 
-    def status(self, cid):
+    def status(self, cid, mode='readonly'):
         self.service.conversation(cid)
         with self.lock:
-            return self._owner_state(cid, lan_addresses())
+            return self._owner_state(cid, lan_addresses(), mode)
 
-    def start(self, cid, host):
+    def start(self, cid, host, mode='readonly'):
         self.service.conversation(cid)
+        table = LINK_TABLES[mode]
         if not (self.assets / 'index.html').is_file():
             raise ValueError('Chưa có bản build trang chia sẻ LAN.')
         with self.lock:
@@ -145,20 +154,24 @@ class LanShares:
                 self._listen(host)
             except OSError as exc:
                 raise ValueError('Không mở được cổng chia sẻ LAN 8766. Kiểm tra ứng dụng khác đang dùng cổng này.') from exc
-            with self.service.store._connect() as db:
+            with self.interactions.lock, self.service.store._connect() as db:
                 token = secrets.token_urlsafe(32)
-                db.execute('''INSERT INTO lan_conversation_shares (conversation_id,token,host,expires_at) VALUES (?,?,?,?)
-                    ON CONFLICT(conversation_id) DO UPDATE SET token=excluded.token, host=excluded.host, expires_at=excluded.expires_at''',
+                db.execute(f'DELETE FROM {table} WHERE conversation_id=?', (cid,))
+                db.execute(f'INSERT INTO {table} (conversation_id,token,host,expires_at) VALUES (?,?,?,?)',
                     (cid, token, host, time.time() + LIFETIME))
-            return self._owner_state(cid, hosts)
+            return self._owner_state(cid, hosts, mode)
 
-    def stop(self, cid):
+    def stop(self, cid, mode='readonly'):
         self.service.conversation(cid)
-        with self.lock, self.service.store._connect() as db:
-            db.execute('DELETE FROM lan_conversation_shares WHERE conversation_id=?', (cid,))
+        with self.lock, self.interactions.lock, self.service.store._connect() as db:
+            db.execute(f'DELETE FROM {LINK_TABLES[mode]} WHERE conversation_id=?', (cid,))
 
     def resolve(self, token, host):
         with self.service.store._connect() as db:
-            row = db.execute('SELECT conversation_id, host FROM lan_conversation_shares WHERE token=? AND expires_at>?',
-                             (token, time.time())).fetchone()
-        return row['conversation_id'] if row and row['host'] == host else None
+            now = time.time()
+            for mode, table in LINK_TABLES.items():
+                row = db.execute(f'SELECT conversation_id FROM {table} WHERE token=? AND host=? AND expires_at>?',
+                                 (token, host, now)).fetchone()
+                if row:
+                    return row['conversation_id'], mode
+        return None

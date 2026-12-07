@@ -52,3 +52,21 @@ button { font: inherit; color: inherit; }
 .share-files img { display: block; margin-bottom: 4px; max-width: min(100%, 170px); max-height: 124px; object-fit: contain; border-radius: 6px; }
 .share-page a { color: var(--accent); }
 .share-empty { text-align: center; color: var(--muted); padding: 32px 12px; }
+.share-interaction { margin-bottom: 12px; }
+.share-interaction p { margin: 0; }
+.share-interaction form, .share-action-form { display: grid; justify-items: start; gap: 8px; }
+.share-interaction label, .share-action-form label { display: grid; width: 100%; gap: 4px; font-size: 14px; }
+.share-interaction :is(input:not([type="checkbox"]), textarea), .share-action-form textarea {
+  width: 100%; padding: 8px 10px; font: inherit; background: var(--page); color: inherit;
+  border: 1px solid var(--line); border-radius: 7px;
+}
+.share-action-form .share-inline-check { display: flex; align-items: center; gap: 6px; }
+.share-interaction button, .share-action-form button, .share-open-answer {
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent);
+  background: var(--page); cursor: pointer; font-weight: 600;
+}
+.share-interaction button:disabled, .share-action-form button:disabled, .share-open-answer:disabled { opacity: .55; cursor: default; }
+.share-task-list { max-height: 140px; overflow: auto; padding-left: 18px; margin: 6px 0 0; }
+.share-task-list li { margin-bottom: 4px; }
+.share-open-answer, .share-branch-action { margin-top: 10px; }
+.share-branch-action form { margin-top: 8px; }

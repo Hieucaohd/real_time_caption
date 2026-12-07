@@ -31,6 +31,9 @@ class Research:
     def children(self, cid, pid, payload):
         with self.service.lock, ProcessLock(paths.CACHE_DIR / 'research-prepare.lock'):
             parent = self.store.get(cid, pid)
+            lan_guest = bool(payload.get('_lan_guest'))
+            if lan_guest and parent['hidden']:
+                raise KeyError(pid)
             if parent['status'] != 'done':
                 raise ValueError('Wait for the parent answer before creating its children.')
             settings = self.service.llm_settings(cid, 'research')
@@ -47,11 +50,14 @@ class Research:
             config.update(self.store.defaults())
             config.update(payload.get('config', {}))
             config.pop('batch_questions', None)
+            if lan_guest:
+                config.update(lan_guest=True, selected_tab='', screenshot=False, attach_transcript=False,
+                              attach_history=False, new_chat=False, ancestor_depth=0, tab_mode='existing')
             if api_provider:
                 config.update(llm=target, selected_tab='', new_chat=False, screenshot=False, tab_mode='existing')
             elif not settings.llm_attachments_allowed:
                 config.update(attach_transcript=False, attach_history=False, screenshot=False)
-            if not api_provider and not config['selected_tab']:
+            if not api_provider and not config['selected_tab'] and not lan_guest:
                 raise ValueError('Chọn tab ChatGPT cho nghiên cứu trước khi xếp hàng.')
             version = prompt_versions.resolve(config['prompt'], prompt_versions.CHAT_DIR)
             if not version:
@@ -83,6 +89,8 @@ class Research:
                 attachments.append(str(capture(folder)))
             upload = None
             inline_context = ''
+            if lan_guest:
+                inline_context = '\n\nCặp hỏi đáp ở node cha:\n' + (parent['question'] + '\n\n' + parent['answer'])[-12000:]
             if config['attach_transcript'] and (transcript.has_text or not api_provider):
                 if not transcript.has_text:
                     raise ValueError('Cuộc hội thoại chưa có transcript. Tắt đính kèm transcript hoặc ghi nội dung trước.')
@@ -208,6 +216,8 @@ class Research:
                                kind='research', llm_provider=node['config'].get('llm', {}).get('provider', 'chatgpt'),
                                status='working', detail='Preparing…', partial='', error='', result=None,
                                created_at=datetime.now().isoformat(timespec='milliseconds'))
+                    if node['config'].get('lan_guest'):
+                        job['lan_guest'] = True
                     self.service.jobs[job['id']] = job
                     self.service.job_cancel[job['id']] = threading.Event()
                     worker = threading.Thread(target=self.run, args=(node, job), daemon=True,
@@ -247,7 +257,8 @@ class Research:
             result = llm.ask(settings, target, request['prompt'], attachments,
                 lambda text: progress(detail=text),
                 ollama_task=node['question'],
-                new_chat=config.get('new_chat', False), selected_tab=config['selected_tab'], tab_name='rtc-research',
+                new_chat=config.get('new_chat', False), selected_tab=config['selected_tab'],
+                tab_name=f'{chatgpt.LAN_TAB_PREFIX}{cid}-research' if config.get('lan_guest') else 'rtc-research',
                 power=None if config['power'] < 0 else config['power'], cancel_event=cancel,
                 on_partial=lambda text: progress(partial=text),
                 on_response_tab=lambda title: response_tab.update(title=title),

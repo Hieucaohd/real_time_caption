@@ -41,6 +41,7 @@ from .realtime_chat_routes import router as realtime_chat_router
 from .realtime_prompt_routes import router as realtime_prompt_router
 from .realtime_popup_routes import router as realtime_popup_router
 from .lan_shares import LanShares
+from .lan_interactions import DeviceApproval
 
 ROOT = paths.BUNDLE_DIR
 DIST = ROOT / 'web' / 'dist'
@@ -88,6 +89,9 @@ class ConversationArchiveInput(BaseModel):
 class LanShareInput(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     host: str = Field(min_length=1, max_length=15)
+
+
+LanShareMode = Literal['readonly', 'interactive']
 
 
 class OllamaConnection(BaseModel):
@@ -347,17 +351,27 @@ def create_app(service=None):
             return asdict(service.store.set_archived(cid, body.archived))
 
     @app.get('/api/conversations/{cid}/lan-share')
-    def lan_share_status(cid: str, request: Request):
-        return request.app.state.lan_shares.status(cid)
+    def lan_share_status(cid: str, request: Request, mode: LanShareMode = 'readonly'):
+        return request.app.state.lan_shares.status(cid, mode)
 
     @app.post('/api/conversations/{cid}/lan-share')
-    def start_lan_share(cid: str, body: LanShareInput, request: Request):
-        return request.app.state.lan_shares.start(cid, body.host)
+    def start_lan_share(cid: str, body: LanShareInput, request: Request, mode: LanShareMode = 'readonly'):
+        return request.app.state.lan_shares.start(cid, body.host, mode)
 
     @app.delete('/api/conversations/{cid}/lan-share', status_code=204)
-    def stop_lan_share(cid: str, request: Request):
-        request.app.state.lan_shares.stop(cid)
+    def stop_lan_share(cid: str, request: Request, mode: LanShareMode = 'readonly'):
+        request.app.state.lan_shares.stop(cid, mode)
         return Response(status_code=204)
+
+    @app.get('/api/conversations/{cid}/lan-share/devices')
+    def lan_share_devices(cid: str, request: Request):
+        svc(request).conversation(cid)
+        return request.app.state.lan_shares.interactions.owner_devices(cid)
+
+    @app.put('/api/conversations/{cid}/lan-share/devices/{device}')
+    def approve_lan_device(cid: str, device: str, body: DeviceApproval, request: Request):
+        request.app.state.lan_shares.interactions.approve(cid, device, body.approved)
+        return request.app.state.lan_shares.interactions.owner_devices(cid)
 
     @app.patch('/api/conversations/{cid}/voca-collection')
     def set_voca_collection(cid: str, body: VocaCollectionInput, request: Request):

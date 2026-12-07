@@ -6,6 +6,7 @@ import queue
 import shutil
 import threading
 import uuid
+from collections import deque
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -43,6 +44,8 @@ class Service:
         self.jobs = {}
         self.job_cancel = {}
         self.busy = False
+        self.lan_job_active = False
+        self.owner_jobs_waiting = deque()
         self.closed = False
         self.translation_preview = ''
         self.translation_issue = ''
@@ -389,7 +392,7 @@ class Service:
         override = self.store.llm_tab_overrides(cid).get(tab)
         return settings.for_llm_target(override) if override else settings
 
-    def create_job(self, cid, kind, payload):
+    def create_job(self, cid, kind, payload, *, lan_guest=False):
         with self.lock:
             if kind in CHATGPT_JOB_KINDS:
                 settings = self.llm_settings(cid, kind)
@@ -398,7 +401,9 @@ class Service:
                 if payload.get('files'):
                     settings.require_llm_attachments()
                 payload = {**payload, '_llm': target}
-            if self.busy:
+            if self.busy and (lan_guest or not (self.lan_job_active or self.owner_jobs_waiting)):
+                raise ValueError('Wait for the current ChatGPT request, or cancel it first.')
+            if len(self.owner_jobs_waiting) >= 20:
                 raise ValueError('Wait for the current ChatGPT request, or cancel it first.')
             conversation = self.conversation(cid)
             if (kind == 'voca-save' or (kind == 'vocab' and payload.get('save_voca'))) and '_voca_collection_id' not in payload:
@@ -411,12 +416,21 @@ class Service:
                        detail='Preparing…', partial='', error='', result=None)
             if kind in CHATGPT_JOB_KINDS:
                 job['llm_provider'] = target['provider']
+            if lan_guest:
+                job['lan_guest'] = True
             self.jobs[job['id']] = job
             self.job_cancel[job['id']] = threading.Event()
-            self.busy = True
-            # Retries reuse the frozen request, uploads and prompt, never resend automatically.
-            threading.Thread(target=self.run_job, args=(job, dict(payload)), daemon=True, name='web-chatgpt').start()
+            if self.busy:
+                job['detail'] = 'Đang chờ lượt trên máy chủ…'
+                self.owner_jobs_waiting.append((job, dict(payload)))
+            else:
+                self._launch_job(job, dict(payload))
             return dict(job)
+
+    def _launch_job(self, job, payload):
+        self.busy = True
+        self.lan_job_active = bool(job.get('lan_guest'))
+        threading.Thread(target=self.run_job, args=(job, payload), daemon=True, name='web-chatgpt').start()
 
     def update_job(self, job, **values):
         with self.lock:
@@ -425,11 +439,18 @@ class Service:
     def run_job(self, job, payload):
         cancel = self.job_cancel[job['id']]
         try:
+            if cancel.is_set():
+                raise chatgpt.ChatGPTCancelled(chatgpt.CANCELLED_MESSAGE)
             with ProcessLock(paths.CACHE_DIR / 'web-job.lock'):
                 self.update_job(job, status='working')
                 settings = Settings.load()
                 cid, kind = job['conversation_id'], job['kind']
-                if kind == 'translation-test':
+                if kind == 'open-chatgpt':
+                    from caption.chatgpt_navigation import open_response
+                    Settings.load().require_chatgpt()
+                    open_response(*payload['_response_source'])
+                    result = None
+                elif kind == 'translation-test':
                     result = Translator().translate('Hello, this is a translation test.', self.translation_config(cid, settings), cancel)
                 elif kind == 'translation-download':
                     download_offline()
@@ -491,7 +512,7 @@ class Service:
                     response_tab_title=exc.title, **exc.source)
                 self.update_job(job, answer_id=mid)
                 message = 'ChatGPT chưa copy được nội dung. Bấm “Lấy lại câu trả lời” ở câu trả lời trống để đọc lại, không gửi lại câu hỏi.'
-            if job['kind'] == 'chat' and isinstance(exc, chatgpt.ChatGPTTabClosed) and not cancel.is_set():
+            if job['kind'] == 'chat' and not job.get('lan_guest') and isinstance(exc, chatgpt.ChatGPTTabClosed) and not cancel.is_set():
                 if payload.get('_prepared', {}).get('new_tab_mode'):
                     payload['_prepared'].update(create_new_tab=True, selected_tab=None)
                     message = 'Tab ChatGPT mới đã đóng. Bấm Retry để mở tab mới và gửi lại câu hỏi.'
@@ -504,6 +525,10 @@ class Service:
             with self.lock:
                 job['_retry'] = payload
                 self.busy = False
+                self.lan_job_active = False
+                # Handoff under the same lock so a guest cannot claim the slot first.
+                if self.owner_jobs_waiting and not self.closed:
+                    self._launch_job(*self.owner_jobs_waiting.popleft())
 
     def list_chatgpt_tabs(self):
         """Only ordinary tabs are selectable by Chat, Summary, and research."""
@@ -568,16 +593,17 @@ class Service:
     def prepare_request(self, cid, kind, payload, settings):
         transcript = self.transcript_for(cid)
         api_provider = settings.llm_provider in API_PROVIDERS
+        lan_guest = bool(payload.get('_lan_guest'))
         if payload.get('files'):
             settings.require_llm_attachments()
-        allow_files = settings.llm_attachments_allowed
+        allow_files = settings.llm_attachments_allowed and not lan_guest
         attachments = []
         words = []
         history_messages = []
         ollama_task = ''
         selected_tab = payload.get('selected_tab') or (settings.summary_chatgpt_selected_tab if kind == 'summary' else settings.chatgpt_selected_tab)
         new_tab_mode = not api_provider and kind == 'chat' and payload.get('new_chat', settings.chat_new_chat)
-        if new_tab_mode:
+        if lan_guest or new_tab_mode:
             selected_tab = None
         if kind == 'vocab':
             words = [vocab.NewWord(w) for w in vocab.parse_input(payload.get('message', ''))]
@@ -593,7 +619,7 @@ class Service:
             selected_tab = None
             power = settings.vocab_chatgpt_power
         else:
-            if not api_provider and not selected_tab and not new_tab_mode:
+            if not api_provider and not selected_tab and not new_tab_mode and not lan_guest:
                 raise ValueError('Choose a ChatGPT Chrome tab first.')
             prompt_dir = prompt_versions.SUMMARY_DIR if kind == 'summary' else prompt_versions.CHAT_DIR
             version = prompt_versions.resolve(payload.get('prompt') or getattr(settings, f'{kind}_prompt'), prompt_dir)
@@ -602,7 +628,7 @@ class Service:
             upload = None
             attach = payload.get('attach_transcript', settings.summary_attach_transcript if kind == 'summary' else False)
             inline_transcript = ''
-            if attach and api_provider:
+            if attach and (api_provider or lan_guest):
                 inline_transcript = last_lines(transcript.read_text(), int(payload.get('max_lines', getattr(settings, f'{kind}_max_lines'))))
                 if kind == 'summary' and not inline_transcript:
                     raise ValueError('This conversation has no saved captions yet.')
@@ -660,12 +686,15 @@ class Service:
         power = int(payload.get('power', power))
         if power not in (-1, 0, 1, 2):
             raise ValueError('Invalid ChatGPT power.')
-        self.store.add_message(cid, 'user', 'You', payload.get('message') or 'Summarize this conversation',
+        self.store.add_message(cid, 'user', 'Khách LAN' if lan_guest else 'You', payload.get('message') or 'Summarize this conversation',
             kind=kind, files=tuple(self.file_path(cid, name) for name in payload.get('files', [])))
+        tab_name = chatgpt.VOCAB_TAB if kind == 'vocab' else f'{chatgpt.APP_TAB}-{cid}'
+        if lan_guest:
+            tab_name = f'{chatgpt.LAN_TAB_PREFIX}{cid}-{kind}'
         return dict(prompt=prompt, attachments=[str(p) for p in attachments], words=[asdict(w) for w in words], history=history_messages,
                     ollama_task=ollama_task,
                     selected_tab=selected_tab, power=None if power < 0 else power,
-                    tab_name=chatgpt.VOCAB_TAB if kind == 'vocab' else f'{chatgpt.APP_TAB}-{cid}',
+                    tab_name=tab_name,
                     create_new_tab=bool(new_tab_mode), new_tab_mode=bool(new_tab_mode),
                     new_chat=False if new_tab_mode else payload.get('new_chat', settings.summary_new_chat if kind == 'summary' else False))
 

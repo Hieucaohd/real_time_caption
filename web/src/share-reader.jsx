@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BookOpen } from "lucide-react";
 import MarkdownResponse from "./MarkdownResponse";
 import { LocaleProvider, useLocale } from "./locale";
+import { GuestActionForm, GuestDevice, GuestOpenAnswer, useShareInteraction } from "./ShareInteraction";
 import "katex/dist/katex.min.css";
 import "./response-markdown.css";
 import "./share-reader.css";
@@ -30,7 +31,7 @@ function Attachments({ files = [] }) {
   </ul>;
 }
 
-function Research({ data }) {
+function Research({ data, controls }) {
   const { t } = useLocale();
   const parents = new Map(data.map(node => [node.id, node]));
   return <div className="share-stack">
@@ -40,15 +41,20 @@ function Research({ data }) {
       {node.excerpt && <blockquote>{node.excerpt}</blockquote>}
       <Attachments files={node.files} />
       {node.text ? <MarkdownResponse text={node.text} readOnly /> : <p>{t("Chưa có câu trả lời đã lưu.")}</p>}
+      {controls && node.can_open && <GuestOpenAnswer controls={controls} source="node" targetId={node.id} />}
+      {controls && node.can_branch && <details className="share-branch-action">
+        <summary>{t("Tạo nhánh con")}</summary>
+        <GuestActionForm kind="research" controls={controls} targetId={node.id} />
+      </details>}
     </details>)}
   </div>;
 }
 
-function Reading({ section, data }) {
+function Reading({ section, data, controls }) {
   const { t, language } = useLocale();
   if (!data?.length) return <p className="share-empty">{t("Chưa có nội dung đã lưu.")}</p>;
   if (section === "transcript") return <div className="share-card"><pre className="share-transcript">{data}</pre></div>;
-  if (section === "research") return <Research data={data} />;
+  if (section === "research") return <Research data={data} controls={controls} />;
   if (section === "vocab") return <div className="share-vocabulary">
     {data.map((word, index) => <article className="share-card" key={index}>
       <h2>{word.word}</h2>
@@ -68,6 +74,8 @@ function Reading({ section, data }) {
       {entry.role === "user" || section === "translation" ? <p className="share-source">{entry.text}</p> :
         entry.text && <MarkdownResponse text={entry.text} readOnly />}
       <Attachments files={entry.files} />
+      {controls && entry.can_open && <GuestOpenAnswer controls={controls}
+        source={section === "realtime" ? "event" : "message"} targetId={entry.id} />}
     </article>)}
   </div>;
 }
@@ -77,6 +85,9 @@ function Reader() {
   const [section, setSection] = useState("transcript");
   const [view, setView] = useState(null);
   const [issue, setIssue] = useState("");
+  const controls = useShareInteraction(sharePath, view?.mode);
+  const interactive = view?.mode === "interactive";
+  const approved = interactive && controls.device?.status === "approved";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,7 +133,7 @@ function Reader() {
       <div className="share-header-title">
         <BookOpen size={22} aria-hidden="true" />
         <h1>{view?.title || "Real-time Caption"}</h1>
-        <span>{t("Chỉ đọc")}</span>
+        <span>{t(interactive ? "Chia sẻ tương tác" : "Chỉ đọc")}</span>
       </div>
       {view && <nav className="share-tabs" aria-label={t("Nội dung chia sẻ")}>
         {sections.map(([id, title]) => <button key={id} type="button" aria-current={id === section ? "page" : undefined}
@@ -130,8 +141,13 @@ function Reader() {
       </nav>}
     </header>
     <main className="share-reading">
+      {interactive && <GuestDevice controls={controls} />}
+      {approved && ["chat", "summary", "vocab"].includes(section) && <div className="share-card share-interaction">
+        <GuestActionForm key={section} kind={section} controls={controls} />
+      </div>}
       {issue ? <p className="share-empty" role="status">{t(issue)}</p> : view?.section === section ?
-        <Reading section={section} data={view.data} /> : <p className="share-empty" role="status">{t("Đang tải nội dung chia sẻ…")}</p>}
+        <Reading section={section} data={view.data} controls={approved ? controls : null} /> :
+        <p className="share-empty" role="status">{t("Đang tải nội dung chia sẻ…")}</p>}
     </main>
   </div>;
 }
