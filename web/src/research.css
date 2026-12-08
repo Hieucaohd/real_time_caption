@@ -570,6 +570,9 @@
 .modal.branch-composer {
   width: min(900px, 95vw);
 }
+.modal.branch-mode-picker { width: min(520px, 95vw); }
+.branch-mode-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.manual-branch-composer textarea { resize: vertical; }
 .branch-composer .modal-body {
   display: flex;
   flex-direction: column;

@@ -222,6 +222,7 @@ def main():
                 branch.locator('h2').first.evaluate('el=>{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r)}')
                 branch.locator('h2').first.click(button='right')
                 page.get_by_role('menuitem', name='Tạo nhánh từ đoạn đã chọn', exact=True).click()
+                page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             branch_from_heading()
             mark_dialog = page.locator('.branch-composer')
             expect(mark_dialog.get_by_label('Câu hỏi nhánh', exact=True)).to_have_value(branch.locator('h2').first.inner_text())
@@ -253,6 +254,7 @@ def main():
             assert selected_math['excerpt'] != selected_math['anchor'].strip()
             branch.locator('p').first.click(button='right')
             page.get_by_role('menuitem', name='Tạo nhánh từ đoạn đã chọn', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             expect(mark_dialog.get_by_label('Câu hỏi nhánh', exact=True)).to_have_value(selected_math['excerpt'])
             mark_dialog.get_by_role('button', name='Mở tab ChatGPT mới', exact=True).click()
             expect(mark_dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT')).to_have_value('fresh-empty-tab')
@@ -299,6 +301,7 @@ def main():
             assert fixture.service.research.store.get(fixture.cid, child['id'])['response_position'] is None
             assert fixture.service.store.messages(fixture.cid)[-1].response_position == 5
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             missing_source_dialog = page.locator('.branch-composer')
             expect(missing_source_dialog.get_by_role('button', name='Tạo nhánh ChatGPT', exact=True)).to_be_disabled()
             expect(missing_source_dialog).to_contain_text('Hãy bổ sung link và số thứ tự câu trả lời')
@@ -317,6 +320,7 @@ def main():
             assert fixture.service.research.store.defaults()['ancestor_depth'] == 2
             missing_source_dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             expect(missing_source_dialog.get_by_label('Lấy ngữ cảnh ngược tới', exact=True)).to_have_value('2')
             missing_source_dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
             page.locator('.research-breadcrumb').get_by_role('button', name='Gốc', exact=True).click()
@@ -390,6 +394,7 @@ def main():
                 color = page.locator(selector).evaluate('el=>getComputedStyle(el).backgroundColor')
                 assert color in ('rgb(25, 30, 27)', 'rgb(34, 42, 37)'), (selector, color)
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             dialog = page.locator('.branch-composer')
             assert dialog.evaluate('el=>getComputedStyle(el).backgroundColor') == 'rgb(25, 30, 27)'
             assert dialog.locator('textarea').evaluate('el=>getComputedStyle(el).color') == 'rgb(230, 238, 232)'

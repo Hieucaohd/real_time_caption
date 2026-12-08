@@ -72,6 +72,7 @@ def main():
             expect(page.locator('.research-body')).to_have_class('research-body full-reader')
             toggle_tab_settings(page, 'Cài đặt Nghiên cứu theo nhánh')
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             expect(page.get_by_label('Tạo nhiều nhánh: mỗi dòng là một câu hỏi')).to_be_checked()
             expect(page.get_by_role('button', name='Mở tab ChatGPT mới', exact=True)).to_have_count(0)
             page.goto(base + '/?realtime_popup=' + fixture.cid)

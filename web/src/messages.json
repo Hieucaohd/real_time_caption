@@ -1,5 +1,14 @@
 {
   "en": {
+    "Gửi câu hỏi bằng AI": "Send question to AI",
+    "Dán câu hỏi và câu trả lời": "Paste question and answer",
+    "Câu trả lời": "Answer",
+    "Dán câu trả lời, có thể dùng Markdown và công thức LaTeX.": "Paste an answer with optional Markdown and LaTeX.",
+    "Nhập câu trả lời trước khi lưu node.": "Enter an answer before saving the node.",
+    "Chọn đoạn trích ở node cha để tạo liên kết.": "Select an excerpt in the parent node to create the link.",
+    "Lưu node": "Save node",
+    "Đã lưu node con.": "Child node saved.",
+    "Node tạo thủ công": "Manually created node",
     "Chế độ chia sẻ": "Sharing mode",
     "Chia sẻ tương tác": "Interactive sharing",
     "Liên kết tương tác": "Interactive link",

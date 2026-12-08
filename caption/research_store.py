@@ -385,17 +385,26 @@ class ResearchStore:
             db.execute('DELETE FROM research_assets WHERE NOT EXISTS (SELECT 1 FROM research_node_assets n WHERE n.asset_id=research_assets.id)')
         return dict(ids=sorted(ids))
 
+    def add_manual_child(self, cid, parent_id, *, question, answer, title, excerpt, parent_reading_mark=None):
+        child = dict(id=uuid.uuid4().hex, title=title or question.splitlines()[0][:100],
+                     question=question, answer=answer, excerpt=excerpt, config={'manual': True}, request={})
+        return self.add_children(cid, {'id': parent_id}, [child], parent_reading_mark)[0]
+
     def add_children(self, cid, parent, children, parent_reading_mark=None):
         with self.conversations._connect() as db:
             db.execute('BEGIN IMMEDIATE')
             parent = self.row(db.execute('SELECT * FROM research_nodes WHERE id=? AND conversation_id=?', (parent['id'], cid)).fetchone())
+            if parent['status'] != 'done':
+                raise ValueError('Wait for the parent answer before creating its children.')
             known_assets = {}
             for child in children:
                 stamp = now()
+                answer = child.get('answer', '')
                 db.execute('''INSERT INTO research_nodes
-                    (id, conversation_id, parent_id, root_id, title, question, excerpt, config, request, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                    (child['id'], cid, parent['id'], parent['root_id'], child['title'], child['question'], child['excerpt'],
+                    (id, conversation_id, parent_id, root_id, title, question, answer, excerpt, status, config, request, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                    (child['id'], cid, parent['id'], parent['root_id'], child['title'], child['question'], answer, child['excerpt'],
+                     'done' if answer else 'queued',
                      json.dumps(child['config'], ensure_ascii=False), json.dumps(child['request'], ensure_ascii=False), stamp, stamp))
                 self._archive_assets(db, child['id'], child['request'], known_assets)
                 if parent_reading_mark is not None:

@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from caption.settings import OLLAMA_MODEL_PATTERN, Settings
 from .server_math import browser_markdown
@@ -60,6 +60,7 @@ class StoredOllamaTarget(BaseModel):
 
 class StoredBranchConfig(BranchConfig):
     llm: StoredOpenRouterTarget | StoredCloudflareTarget | StoredGroqTarget | StoredOllamaTarget | None = None
+    manual: bool | None = None
 
 
 @preferences_router.get('/defaults')
@@ -124,6 +125,28 @@ class ChildrenInput(BaseModel):
 
     # The visible Selection string and the DOM Range text are different for KaTeX
     # (hidden MathML/TeX) and block boundaries. Keep both; their strings need not match.
+
+
+class ManualChildInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    question: Question
+    answer: str = Field(min_length=1, max_length=1_000_000)
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = ''
+    excerpt: str = Field(default='', max_length=20_000)
+    parent_reading_mark: ReadingMark | None = None
+
+    @field_validator('answer')
+    @classmethod
+    def nonblank_answer(cls, raw):
+        if not raw.strip():
+            raise ValueError('Nhập câu trả lời trước khi lưu node.')
+        return raw
+
+    @model_validator(mode='after')
+    def mark_requires_excerpt(self):
+        if self.parent_reading_mark is not None and not self.excerpt.strip():
+            raise ValueError('Chọn đoạn trích ở node cha để tạo liên kết.')
+        return self
 
 
 class GraphCamera(BaseModel):
@@ -235,6 +258,11 @@ def recopy_answer(cid: str, nid: str, request: Request):
 @router.post('/{nid}/children')
 def children(cid: str, nid: str, body: ChildrenInput, request: Request):
     return research(request, cid).children(cid, nid, body.model_dump(exclude_none=True))
+
+
+@router.post('/{nid}/manual-child', status_code=201)
+def manual_child(cid: str, nid: str, body: ManualChildInput, request: Request):
+    return research(request, cid).store.add_manual_child(cid, nid, **body.model_dump())
 
 
 @router.post('/{nid}/chatgpt-branch')

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
+from caption.settings import Settings
 from test_web_api import WebApiTests
 from web_api.server import create_app
 
@@ -19,6 +20,9 @@ from web_api.server import create_app
 def main():
     fixture = WebApiTests()
     fixture.setUp()
+    settings = Settings.load()
+    settings.web_language = 'vi'
+    settings.save()
     fixture.service.busy = True
     store = fixture.service.research.store
     store.save_defaults({'attach_transcript': False, 'screenshot': True})
@@ -49,6 +53,7 @@ def main():
             button = page.get_by_role('button', name='Tạo nhánh con', exact=True)
             dialog = page.get_by_role('dialog', name='Tạo nhánh con', exact=True)
             button.click()
+            dialog.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             expect(dialog.locator('.composer-files')).to_be_empty()
             dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
 
@@ -75,8 +80,9 @@ def main():
             scroll = reader.evaluate('el => el.scrollTop')
             page.mouse.click(selection['x'], selection['y'], button='right')
             menu_item = page.get_by_role('menuitem', name='Tạo nhánh từ đoạn đã chọn', exact=True)
+            menu_item.click()
             with page.expect_response('**/capture-answer') as screenshot:
-                menu_item.click()
+                dialog.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             response = screenshot.value
             assert response.ok, response.text()
             image_url = f"/api/conversations/{fixture.cid}/files/{response.json()['path']}"

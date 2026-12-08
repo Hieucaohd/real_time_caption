@@ -170,6 +170,16 @@ class LanShareTests(unittest.TestCase):
         fixture_transcript = self.service.conversation(self.cid).folder / 'transcript.txt'
         fixture_transcript.write_text('[2026-12-08 00:00:00] Material to summarize\n', encoding='utf-8')
         parent = self.service.research.store.import_answer(self.cid, saved)['id']
+        manual = {'question': 'Host question', 'answer': '**Manually saved answer**'}
+        response = self.post(f'/api/conversations/{self.cid}/research/{parent}/manual-child', manual)
+        self.assertEqual(response.status_code, 201, response.text)
+        for link in (read, interact):
+            shared = viewer.get(link.path + '/content/research')
+            self.assertEqual(shared.status_code, 200, shared.text)
+            self.assertIn(manual['answer'], shared.text)
+        self.assertEqual(viewer.post(actions, headers=headers, json={
+            'kind': 'manual-child', 'target_id': parent, 'message': manual['question'],
+        }).status_code, 422)
         foreign = self.service.store.create('Windows Live Captions', 'Another lesson').id
         foreign_message = self.service.store.add_message(foreign, 'bot', 'ChatGPT', 'Foreign answer',
             response_conversation_url='https://chatgpt.com/c/foreign', response_position=1)

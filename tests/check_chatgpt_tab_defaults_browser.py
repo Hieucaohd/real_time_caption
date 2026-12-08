@@ -145,6 +145,7 @@ def main():
             # Empty list in a new child composer creates and selects exactly one tab.
             tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             dialog = page.locator('.branch-composer')
             child = dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT', exact=True)
             expect(child).to_have_value('created-2')
@@ -152,11 +153,13 @@ def main():
             dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
             available.extend([{'key':'first', 'title':'First ChatGPT'}, {'key':'second', 'title':'Second ChatGPT'}])
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             expect(child).to_have_value('first')
             assert len(opened) == 2
             dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
             available.clear(); failure = True
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             expect(dialog.get_by_role('alert')).to_have_text('Cannot open Chrome tab')
             dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Keep this question')
             expect(dialog.get_by_role('button', name='Xếp hàng 1 nhánh', exact=True)).to_be_disabled()

@@ -26,6 +26,7 @@ import "./research.css";
 import ResearchGraph from "./ResearchGraph";
 import ResearchSplit from "./ResearchSplit";
 import BranchComposer from "./BranchComposer";
+import ManualBranchComposer from "./ManualBranchComposer";
 import ResponseSource from "./ResponseSource";
 import BranchMarks from "./BranchMarks";
 import ChildLinkPicker from "./ChildLinkPicker";
@@ -234,7 +235,7 @@ export default function ResearchTab({
     }
   }
   async function openChatGPT(node) {
-    if (!chatgptAllowed) return;
+    if (!browserAllowed) return;
     if (openingRef.current) return;
     openingRef.current = true;
     setOpeningNode(node.id);
@@ -277,8 +278,8 @@ export default function ResearchTab({
     });
     setChangingBranch(false);
   }
-  async function createDraft(excerpt = "", mark = selectedReadingMark(answer.current)) {
-    if (!chatgptAllowed || preparingDraft || capturingAnswer) return;
+  function createDraft(excerpt = "", mark = selectedReadingMark(answer.current)) {
+    if (preparingDraft || capturingAnswer) return;
     if (detail?.status !== "done" || detail.id !== selectedRef.current) return;
     if (mark && !excerpt) excerpt = window.getSelection()?.toString().trim() || mark.text.trim();
     if (excerpt.length > 20000 || (mark && mark.text.length > 20000)) {
@@ -286,38 +287,57 @@ export default function ResearchTab({
       setError("Chọn một đoạn ngắn hơn 20.000 ký tự để tạo nhánh.");
       return;
     }
+    setMenu(null);
+    setError("");
+    setDraft({ parent: detail, excerpt, parent_reading_mark: mark, question: excerpt });
+  }
+
+  async function prepareAiDraft() {
+    if (!chatgptAllowed || preparingDraft || !draft) return;
+    const { parent, excerpt } = draft;
     const attachAnswerCapture = !!excerpt && !apiProvider && settings.chatgpt_plan !== "free";
-    // Remove floating controls before Chrome captures the underlying pane.
+    // Dismiss the mode picker and floating controls before capturing the pane.
     flushSync(() => {
-      setMenu(null);
       setPreparingDraft(true);
       setCapturingAnswer(attachAnswerCapture);
     });
     setError("");
     try {
       const capture = attachAnswerCapture
-        ? post(`${base}/${detail.id}/capture-answer`)
+        ? post(`${base}/${parent.id}/capture-answer`)
           .then(file => ({ files: [file] }), e => ({ captureError: e.message }))
           .finally(() => setCapturingAnswer(false))
         : {};
       const [saved, attachment] = await Promise.all([api("/research/defaults"), capture]);
-      if (selectedRef.current !== detail.id) return;
+      if (selectedRef.current !== parent.id) {
+        setDraft(null);
+        return;
+      }
       const config = { ...currentDefaults(), ...saved };
       // A removed or failed pane capture should not be replaced by a desktop shot.
       if (excerpt) config.screenshot = false;
       setDraft({
-        parent: detail,
-        ancestors: pathTo(nodes, detail.id),
-        excerpt,
-        parent_reading_mark: mark,
-        question: excerpt,
+        ...draft,
+        ancestors: pathTo(nodes, parent.id),
         config,
         ...attachment,
       });
     } catch (e) {
+      setDraft(null);
       setError(e.message);
     } finally {
       setPreparingDraft(false);
+    }
+  }
+
+  async function savedManualChild() {
+    window.getSelection()?.removeAllRanges();
+    setDraft(null);
+    setNotice("Đã lưu node con.");
+    try {
+      await refresh();
+    } catch (e) {
+      setError(e.message);
     }
   }
   async function saveReadingMark(clear = false) {
@@ -539,11 +559,11 @@ export default function ResearchTab({
                   </div>
                   <div className="research-response-source">
                     <p className="research-response-tab" title={reading.response_tab_title || ""}>
-                      {reading.config?.llm
+                      {reading.config?.manual ? <strong>{t("Node tạo thủ công")}</strong> : reading.config?.llm
                         ? <strong>{apiProviderInfo(reading.config.llm.provider)?.label} · {reading.config.llm.model}</strong>
                         : <>{t("Tab ChatGPT trả lời:")}{" "}<strong>{reading.response_tab_title || t("Chưa có tên tab được lưu")}</strong></>}
                     </p>
-                    {(!reading.config?.llm || reading.response_conversation_url) && <button type="button" onClick={() => openChatGPT(reading)}
+                    {((!reading.config?.manual && !reading.config?.llm) || reading.response_conversation_url) && <button type="button" onClick={() => openChatGPT(reading)}
                       disabled={!browserAllowed || !!openingNode || reading.status !== "done" || !reading.response_conversation_url || !reading.response_position}
                       title={reading.response_conversation_url && reading.response_position
                         ? t("Mở tab mới và cuộn tới câu trả lời thứ {response_position}", { response_position: reading.response_position })
@@ -621,7 +641,7 @@ export default function ResearchTab({
                       {t(reading.detail)}
                     </p>
                   )}
-                  {reading.parent_id && (
+                  {reading.parent_id && !reading.config?.manual && (
                     <details className="research-request">
                       <summary>{t("Tùy chỉnh đã dùng cho node này")}</summary>
                       <p>
@@ -652,14 +672,14 @@ export default function ResearchTab({
                 <div className="research-wait">{t("Đang tải node…")}</div>
               )}
               <div className="research-reader-actions" hidden={capturingAnswer}>
-                  {reading && !reading.config?.llm && <RecopyAnswer key={reading.id} compact disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
+                  {reading && !reading.config?.llm && (!reading.config?.manual || (reading.response_conversation_url && reading.response_position)) && <RecopyAnswer key={reading.id} compact disabled={!browserAllowed || ["queued", "working"].includes(reading.status)} onCopy={async () => {
                     await post(base + "/" + reading.id + "/recopy");
                     await refresh();
                   }} />}
                   {reading && (reading.status === "done" ? (
                     <>
                       <ReaderAction icon={Plus} className="primary" label={preparingDraft ? t("Đang chuẩn bị…") : t("Tạo nhánh con")}
-                        disabled={!chatgptAllowed || preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()} />
+                        disabled={preparingDraft} onMouseDown={(e) => e.preventDefault()} onClick={() => createDraft()} />
                       <ReaderAction icon={Copy} label={t("Copy")}
                         onClick={() =>
                           action(async () => {
@@ -711,7 +731,7 @@ export default function ResearchTab({
           <button
             ref={contextButton}
             role="menuitem"
-            disabled={!chatgptAllowed || preparingDraft || capturingAnswer}
+            disabled={preparingDraft || capturingAnswer}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => createDraft(menu.excerpt, menu.mark)}
           >
@@ -750,7 +770,7 @@ export default function ResearchTab({
           setNotice("Đã lưu liên kết tới node con.");
           await refresh();
         }} />}
-      {draft && chatgptAllowed && (
+      {draft && !preparingDraft && (draft.config && chatgptAllowed ? (
         <BranchComposer
           key={draft.parent.id}
           draft={draft}
@@ -773,7 +793,10 @@ export default function ResearchTab({
             await refresh();
           }}
         />
-      )}
+      ) : (
+        <ManualBranchComposer key={draft.parent.id} draft={draft} base={base} post={post}
+          prepareAI={chatgptAllowed ? prepareAiDraft : undefined} close={() => setDraft(null)} created={savedManualChild} />
+      ))}
     </section>
   );
 }

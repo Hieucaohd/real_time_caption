@@ -146,6 +146,7 @@ def check_provider(provider):
                 expect(latest.get_by_role('link', name='PDF', exact=True)).to_be_visible()
             tab_button(page, 'Nghiên cứu theo nhánh').click()
             page.get_by_role('button', name='Tạo nhánh con', exact=True).click()
+            page.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             dialog = page.locator('.branch-composer')
             dialog.get_by_label('Câu hỏi nhánh', exact=True).fill('Explain')
             expect(dialog.get_by_role('button', name='Xếp hàng 1 nhánh', exact=True)).to_be_enabled()
@@ -206,9 +207,10 @@ def check_provider(provider):
             expect(setup.get_by_label('Cách gửi câu hỏi', exact=True)).to_have_value(provider)
             setup.get_by_role('button', name='Thiết lập sau' if cloudflare or ollama else 'Tiếp tục chưa có khóa', exact=True).click()
             expect(setup).to_have_count(0)
-            blocked_tabs = ['Hỏi đáp', 'Nghiên cứu theo nhánh', 'Tóm tắt', 'Từ vựng', 'Hỏi đáp trực tiếp']
+            blocked_tabs = ['Hỏi đáp', 'Tóm tắt', 'Từ vựng', 'Hỏi đáp trực tiếp']
             for name in blocked_tabs:
                 expect(tab_button(page, name)).to_be_disabled()
+            expect(tab_button(page, 'Nghiên cứu theo nhánh')).to_be_enabled()
             tab_button(page, 'Bản dịch').click()
             expect(page.get_by_role('combobox', name='Ngôn ngữ nguồn', exact=True)).to_be_visible()
             page.reload()

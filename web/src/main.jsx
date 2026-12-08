@@ -238,7 +238,7 @@ function App() {
   const llmBackendOutdated = conversationReady && !llmPreferences;
   const targetFor = key => llmPreferences?.llm_tab_targets?.[key] || (cid && llmTabs.has(key)
     ? { ...globalTarget, allowed: false } : globalTarget);
-  const tabLocked = key => globalProviderLocked && llmTabs.has(key) && !llmPreferences?.llm_tab_overrides?.[key];
+  const tabLocked = key => key !== "research" && globalProviderLocked && llmTabs.has(key) && !llmPreferences?.llm_tab_overrides?.[key];
   const cidRef = useRef(cid);
   const uiInitialized = useRef(false);
   cidRef.current = cid;

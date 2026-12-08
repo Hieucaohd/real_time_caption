@@ -75,6 +75,59 @@ class ResearchTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 422)
 
+    def test_manual_children_save_raw_answers_and_marks_without_ai(self):
+        settings = Settings.load()
+        settings.chatgpt_login_status = 'signed_out'
+        settings.llm_provider = 'openrouter'
+        settings.openrouter_api_key = ''
+        settings.save()
+        root_id = self.root_node['id']
+        path = f'{self.base}/{root_id}/manual-child'
+        raw_answer = '    code with indentation\n\n**An answer** with \\(x^2\\).  \n'
+        mark = dict(start=14, end=19, text='alpha')
+        payload = {'title': ' ', 'question': '  What is alpha?\nMore context.', 'answer': raw_answer,
+                   'excerpt': 'alpha', 'parent_reading_mark': mark}
+        self.assertEqual(self.client.post(path, json=payload).status_code, 403)
+        self.assertEqual(self.post(path, {**payload, 'answer': ' \n '}).status_code, 422)
+        self.assertEqual(self.post(path, {**payload, 'excerpt': ''}).status_code, 422)
+        with patch('web_api.research.llm.ask') as ask:
+            response = self.post(path, payload)
+            self.assertEqual(response.status_code, 201, response.text)
+            node = response.json()
+            self.assertEqual(node['title'], 'What is alpha?')
+            self.assertEqual(node['question'], 'What is alpha?\nMore context.')
+            self.assertEqual(node['answer'], raw_answer)
+            self.assertEqual(node['status'], 'done')
+            self.assertEqual(node['config'], {'manual': True})
+            self.assertEqual(node['parent_id'], root_id)
+            self.assertEqual(node['root_id'], root_id)
+            again = self.post(f"{self.base}/{node['id']}/manual-child", {
+                'title': '  Named child  ', 'question': 'Follow-up', 'answer': 'Another answer',
+            })
+            self.assertEqual(again.status_code, 201, again.text)
+            self.assertEqual(again.json()['title'], 'Named child')
+            self.assertEqual(again.json()['root_id'], root_id)
+            self.assertIsNone(self.store.next_queued())
+            ask.assert_not_called()
+        reopened = ResearchStore(self.service.store)
+        self.assertEqual(reopened.branch_marks(self.cid, root_id)[0]['mark'], mark)
+        self.assertEqual(reopened.get(self.cid, root_id)['reading_mark'], mark)
+        self.assertEqual(reopened.get(self.cid, node['id'])['answer'], raw_answer)
+        other = self.post('/api/conversations', {'title': 'Other'}).json()['id']
+        self.assertEqual(self.post(f'/api/conversations/{other}/research/{root_id}/manual-child', payload).status_code, 404)
+
+        package = self.client.get(f'/api/conversations/{self.cid}/export')
+        self.assertEqual(package.status_code, 200, package.text if not package.is_success else '')
+        imported = self.client.post('/api/conversations/import', headers=self.headers,
+                                    files={'file': ('conversation.zip', package.content, 'application/zip')})
+        self.assertEqual(imported.status_code, 200, imported.text)
+        imported_cid = imported.json()['id']
+        copied = next(n for n in reopened.list(imported_cid) if n['title'] == 'What is alpha?')
+        self.assertEqual(copied['status'], 'done')
+        self.assertEqual(copied['answer'], raw_answer)
+        self.assertTrue(copied['config']['manual'])
+        self.assertEqual(reopened.branch_marks(imported_cid, copied['parent_id'])[0]['id'], copied['id'])
+
     def test_tab_modes_persist_and_reject_unknown_modes(self):
         self.service.busy = True
         url = '/api/research/defaults'
