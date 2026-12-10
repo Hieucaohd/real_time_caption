@@ -129,6 +129,15 @@ class RealtimeChatTests(unittest.TestCase):
     def done(self, kind):
         return [e for e in self.rt.store.history(self.cid) if e['kind'] == kind and e['status'] == 'done']
 
+    def failed(self, kind):
+        lane = 'summary' if kind == 'summary' else 'actions'
+        return next((f for f in self.rt.state(self.cid)['lanes'][lane]['failures'] if f['kind'] == kind), None)
+
+    def retry(self, kind):
+        failure = self.failed(kind)
+        self.assertIsNotNone(failure)
+        return self.post(self.base + '/retry/' + kind, {'failure_id': failure['id']})
+
     def due(self):
         with self.rt.lock:
             for lane in self.rt.busy:
@@ -156,6 +165,101 @@ class RealtimeChatTests(unittest.TestCase):
         state = self.client.get(self.base).json()
         self.assertEqual(state['actions'][0]['label'], 'Explain')
         self.assertEqual(self.done('summary')[0]['response_source']['response_position'], 2)
+
+    def test_summary_retry_uses_original_batch_while_chat_keeps_running(self):
+        failed_once = False
+        returned = threading.Event()
+        release = threading.Event()
+
+        def ask(prompt, files, on_status, **kwargs):
+            nonlocal failed_once
+            if kwargs['selected_tab'] == 'summary-tab':
+                if not failed_once:
+                    failed_once = True
+                    kwargs['on_sent']()
+                    raise RuntimeError('Summary failed after sending')
+                if 'First new transcript' in prompt:
+                    returned.set()
+                    self.assertTrue(release.wait(5))
+            return self.ask(prompt, files, on_status, **kwargs)
+
+        with patch('web_api.realtime_chat.chatgpt.ask', side_effect=ask):
+            try:
+                self.start()
+                self.wait_for(lambda: self.failed('summary') and self.done('actions'))
+                original = next(e for e in self.rt.store.history(self.cid) if e['kind'] == 'summary')
+                self.add_line('Second transcript while summary is paused')
+                self.due()
+                self.wait_for(lambda: len(self.done('actions')) == 2)
+                self.assertFalse(self.done('summary'))
+                self.assertEqual(self.retry('summary').status_code, 202)
+                self.assertTrue(returned.wait(4))
+                self.assertEqual(self.retry('summary').status_code, 409)
+                request = self.post(self.base + '/messages', {'message': 'Can chat still reply?'})
+                self.assertEqual(request.status_code, 200, request.text)
+                self.wait_for(lambda: self.done('chat'))
+            finally:
+                release.set()
+            self.wait_for(lambda: self.done('summary') and not self.failed('summary') and not self.rt.busy['summary'])
+            self.assertEqual(self.done('summary')[0]['id'], original['id'])
+            self.due()
+            self.wait_for(lambda: len(self.done('summary')) == 2)
+        prompts = [prompt for tab, prompt, _, _ in self.calls if tab == 'summary-tab']
+        self.assertIn('First new transcript', prompts[0])
+        self.assertNotIn('Second transcript', prompts[0])
+        self.assertNotIn('First new transcript', prompts[1])
+        self.assertIn('Second transcript', prompts[1])
+
+    def test_manual_retry_reuses_failed_question_once_with_realtime_stopped(self):
+        failed_once = False
+
+        def ask(prompt, files, on_status, **kwargs):
+            nonlocal failed_once
+            if 'Original question' in prompt and not failed_once:
+                failed_once = True
+                raise RuntimeError('Question failed')
+            return self.ask(prompt, files, on_status, **kwargs)
+
+        with patch('web_api.realtime_chat.chatgpt.ask', side_effect=ask):
+            self.start()
+            self.wait_for(lambda: self.done('actions') and self.done('summary'))
+            eid = self.post(self.base + '/messages', {'message': 'Original question'}).json()['id']
+            self.wait_for(lambda: self.failed('chat'))
+            self.post(self.base + '/stop')
+            self.add_line('New lines after stop')
+            self.assertEqual(self.retry('chat').status_code, 202)
+            self.wait_for(lambda: self.done('chat') and not self.rt.busy['actions'])
+            self.assertEqual(self.done('chat')[0]['id'], eid)
+            self.assertFalse(self.rt.state(self.cid)['running'])
+            self.due()
+            time.sleep(.45)
+        self.assertEqual(len(self.calls), 3)
+        self.assertIn('Original question', self.calls[-1][1])
+        self.assertNotIn('New lines after stop', self.calls[-1][1])
+
+    def test_retrying_suggestions_does_not_rewind_a_newer_chat_cursor(self):
+        failed_once = False
+
+        def ask(prompt, files, on_status, **kwargs):
+            nonlocal failed_once
+            if '"actions"' in prompt and not failed_once:
+                failed_once = True
+                return 'Invalid suggestions JSON'
+            return self.ask(prompt, files, on_status, **kwargs)
+
+        with patch('web_api.realtime_chat.chatgpt.ask', side_effect=ask):
+            self.start()
+            self.wait_for(lambda: self.failed('actions') and self.done('summary'))
+            self.add_line('Already consumed by the next question')
+            self.post(self.base + '/messages', {'message': 'Read the latest line'})
+            self.wait_for(lambda: self.done('chat'))
+            self.assertTrue(self.failed('actions'))
+            cursor = self.rt.store.settings(self.cid, {})[1]['actions']
+            self.assertEqual(self.retry('actions').status_code, 202)
+            self.wait_for(lambda: self.done('actions') and not self.failed('actions') and not self.rt.busy['actions'])
+            self.assertEqual(self.rt.store.settings(self.cid, {})[1]['actions'], cursor)
+        self.assertIn('First new transcript', self.calls[-1][1])
+        self.assertNotIn('Already consumed by the next question', self.calls[-1][1])
 
     def test_switching_model_keeps_only_fifty_previous_characters_for_both_lanes(self):
         tail = '0123456789' * 5
@@ -822,13 +926,17 @@ class RealtimeChatTests(unittest.TestCase):
         with self.service.store._connect() as db:
             db.execute("UPDATE realtime_chat_settings SET actions_cursor=? WHERE conversation_id=?",
                        (json.dumps({'origin':'old-tab-origin','offset':50}), self.cid))
-        with patch('web_api.realtime_chat.chatgpt.open_new_chatgpt_tab', side_effect=[tab('replacement'), ValueError('Second tab unavailable')]):
+        with patch('web_api.realtime_chat.chatgpt.open_new_chatgpt_tab', side_effect=[tab('replacement'), ValueError('Second tab unavailable'), tab('summary-tab')]) as opened:
             response = self.post(self.base+'/start', {**self.config,'selected_tab':'','summary_tab':''})
-        self.assertEqual(response.status_code, 400)
-        saved, cursors = self.rt.store.settings(self.cid, {})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()['running'])
+            self.wait_for(lambda: self.failed('summary') and self.done('actions'))
+            self.assertEqual(self.retry('summary').status_code, 202)
+            self.wait_for(lambda: self.done('summary'))
+        saved, _ = self.rt.store.settings(self.cid, {})
         self.assertEqual(saved['selected_tab'], 'replacement')
-        self.assertEqual(cursors['actions'], {})
-        self.assertFalse(self.rt.state(self.cid)['running'])
+        self.assertEqual(saved['summary_tab'], 'summary-tab')
+        self.assertEqual(opened.call_count, 3)
 
     def test_export_import_preserves_history_attachments_and_resets_device_tabs(self):
         self.config.update(power=2, reply_power=-1, summary_power=0,

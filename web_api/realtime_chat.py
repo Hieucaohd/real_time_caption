@@ -19,6 +19,8 @@ MODEL_HANDOFF_CHARS = 50
 PREFERENCES = ('prompt', 'power', 'reply_power', 'summary_power', 'interval', 'screenshot',
                'chat_auto_scroll', 'summary_auto_scroll',
                'actions_prompt', 'summary_prompt', 'actions_template', 'summary_template')
+LANE_KINDS = {'actions': ('actions', 'chat'), 'summary': ('summary',)}
+TAB_KEYS = {'actions': 'selected_tab', 'summary': 'summary_tab'}
 _JSON_SPACE_ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z]+);')
 
 
@@ -68,7 +70,7 @@ def parse_actions(text):
         try:
             value = json.loads(_unwrap_json_copy(text))
         except json.JSONDecodeError:
-            raise ValueError('Không đọc được JSON gợi ý sau khi xử lý định dạng sao chép. Đã giữ mốc transcript; bấm Stop rồi Start để tiếp tục với phần mới.') from None
+            raise ValueError('Không đọc được JSON gợi ý sau khi xử lý định dạng sao chép.') from None
     if not isinstance(value, dict) or not isinstance(value.get('actions'), list):
         raise ValueError('JSON gợi ý cần có trường actions là một danh sách.')
     if len(value['actions']) > 8:
@@ -100,7 +102,9 @@ class RealtimeChat:
         self.preparing_cid = None
         self.prepare_cancel = threading.Event()
         self.manual = deque()
-        self.busy = {lane: None for lane in ('actions', 'summary')}
+        self.busy = dict.fromkeys(LANE_KINDS)
+        self.retries = dict.fromkeys(LANE_KINDS)
+        self.failures = {}
         self.runtime = {}
         self.ollama_summary_backlog_changed = False
         self.threads = [threading.Thread(target=self.work, args=(lane,), daemon=True, name='realtime-chat-'+lane) for lane in self.busy]
@@ -154,23 +158,34 @@ class RealtimeChat:
                 openrouter_model=settings.openrouter_model,
                 attachments_allowed=settings.llm_attachments_allowed,
                 free_plan=settings.llm_provider == 'chatgpt' and settings.chatgpt_plan == 'free',
-                lanes={lane: dict(self.runtime.get((cid, lane), {})) for lane in self.busy},
+                lanes={lane: {**self.runtime.get((cid, lane), {}), 'failures': self.lane_failures(cid, lane)}
+                       for lane in self.busy},
                 events=events, actions=suggestions)
+
+    def lane_failures(self, cid, lane):
+        in_progress = self.retries[lane] or self.busy[lane] or {}
+        return [{**{key: error[key] for key in ('id', 'detail', 'error_code')}, 'kind': kind,
+                 'retrying': in_progress.get('retry_id') == error['id']}
+                for kind in LANE_KINDS[lane] if (error := self.failures.get((cid, kind)))]
 
     def settings_locked(self, cid):
         # Call with self.lock held so Start, Save and queue mutations are atomic.
         return self.preparing_cid == cid or self.active == cid or any(
-            task and task['cid'] == cid for task in self.busy.values()) or any(task['cid'] == cid for task in self.manual)
+            task and task['cid'] == cid for task in (*self.busy.values(), *self.retries.values(), *self.manual))
 
     def provider_locked(self):
         # Only one automatic realtime session may start at a time.
-        return self.active is not None or self.preparing or any(self.busy.values()) or bool(self.manual)
+        return self.active is not None or self.preparing or any((*self.busy.values(), *self.retries.values(), *self.manual))
 
     def prepare_target(self, cid, target, *, setting_changed=False):
         # Caller holds self.lock. A setting alone does not start a new conversation's history.
         session = self.store.target_session(cid)
         if session and session['target'] == target:
             return session
+        for lane, kinds in LANE_KINDS.items():
+            for kind in kinds:
+                if self.failures.pop((cid, kind), None):
+                    self.runtime.pop((cid, lane), None)
         if session or (setting_changed and self.store.used_conversations(cid)):
             self.service.translations.sync_transcript(self.service.transcript_for(cid))
             lines = self.service.translations.lines(cid)
@@ -184,6 +199,7 @@ class RealtimeChat:
         with self.lock:
             conversations = {self.active, self.preparing_cid}
             conversations.update(task['cid'] for task in self.busy.values() if task)
+            conversations.update(task['cid'] for task in self.retries.values() if task)
             conversations.update(task['cid'] for task in self.manual)
             conversations.discard(None)
             for cid in conversations:
@@ -220,26 +236,39 @@ class RealtimeChat:
             self.preparing = True
             self.preparing_cid = cid
             self.prepare_cancel.clear()
+            failed_lanes = {lane for lane, kinds in LANE_KINDS.items()
+                            if any((cid, kind) in self.failures for kind in kinds)}
         try:
             self.service.conversation(cid)
             old, _ = self.store.settings(cid, self.defaults())
             config = self.config(cid, config)
             reset = []
+            preparation_errors = {}
             if target['provider'] == 'chatgpt':
-                tabs = {tab.key: tab for tab in chatgpt.list_chrome_chatgpt_tabs()}
-                for lane, key in [('actions', 'selected_tab'), ('summary', 'summary_tab')]:
+                try:
+                    tabs = {tab.key: tab for tab in chatgpt.list_chrome_chatgpt_tabs()}
+                except Exception as exc:
+                    tabs = {}
+                    preparation_errors = dict.fromkeys(TAB_KEYS, exc)
+                for lane, key in TAB_KEYS.items():
                     if self.prepare_cancel.is_set():
                         return self.state(cid)
+                    if lane in preparation_errors:
+                        continue
                     title = key + '_title'
                     duplicate = key == 'summary_tab' and config[key] == config['selected_tab']
                     if config[key] in tabs and not duplicate:
                         config[title] = tabs[config[key]].title
                     else:
-                        tab = chatgpt.open_new_chatgpt_tab(return_tab=return_tab)
+                        try:
+                            tab = chatgpt.open_new_chatgpt_tab(return_tab=return_tab)
+                        except Exception as exc:
+                            preparation_errors[lane] = exc
+                            continue
                         config[key], config[title] = tab.key, tab.title
                         # Preserve a newly created tab if preparing the second one fails.
-                        self.store.save(cid, config, [lane])
-                    if old[key] != config[key]:
+                        self.store.save(cid, config, [lane] if lane not in failed_lanes else [])
+                    if old[key] != config[key] and lane not in failed_lanes:
                         reset.append(lane)
             with self.lock:
                 self.store.save(cid, config, reset)
@@ -251,6 +280,9 @@ class RealtimeChat:
                 for lane in self.busy:
                     self.runtime[cid, lane] = dict(status='waiting', detail='Đang chờ transcript mới', due=time.monotonic(),
                                                   fresh=False)
+                for lane, exc in preparation_errors.items():
+                    self.record_failure(lane, dict(cid=cid, kind=lane, config=config, session=self.active_session,
+                                                   prepare_tab=True), exc)
             return self.state(cid)
         finally:
             with self.lock:
@@ -268,6 +300,9 @@ class RealtimeChat:
             for task in self.busy.values():
                 if task and (cid is None or task['cid'] == cid):
                     task['cancel'].set()
+            for lane, task in self.retries.items():
+                if task and (cid is None or task['cid'] == cid):
+                    self.retries[lane] = None
             for task in list(self.manual):
                 if cid is None or task['cid'] == cid:
                     self.manual.remove(task)
@@ -303,6 +338,10 @@ class RealtimeChat:
                 self.store.save(cid, config)
             session = self.prepare_target(cid, target)
             eid = self.store.create(cid, 'chat', message.strip(), files)
+            self.failures.pop((cid, 'chat'), None)
+            retry = self.retries['actions']
+            if retry and retry['cid'] == cid and retry['kind'] == 'chat':
+                self.retries['actions'] = None
             # User requests supersede work on the shared suggestions/reply tab.
             detail = 'Đã hủy để ưu tiên câu hỏi mới của bạn.'
             for task in list(self.manual):
@@ -318,6 +357,53 @@ class RealtimeChat:
                                      config=config, session=session, cancel=threading.Event()))
         return {'id': eid}
 
+    def retry(self, cid, kind, failure_id, return_tab=''):
+        self.service.conversation(cid)
+        lane = 'summary' if kind == 'summary' else 'actions'
+        with self.lock:
+            failure = self.failures.get((cid, kind))
+            if not failure or failure['id'] != failure_id:
+                raise BusyError('Lượt lỗi đã thay đổi. Hãy tải lại trạng thái trước khi thử lại.')
+            busy = self.busy[lane] or {}
+            if self.preparing or self.retries[lane] or busy.get('retry_id'):
+                raise BusyError('Cột này đang xử lý một lượt thử lại.')
+            task = failure['task']
+            settings = self.service.llm_settings(cid, 'realtime')
+            target = task['session']['target']
+            settings.require_llm(target)
+            if target != settings.llm_target():
+                raise BusyError('Model đã đổi. Hãy bắt đầu một lượt mới.')
+            config, _ = self.store.settings(cid, self.defaults())
+            self.retries[lane] = dict(task, config=config, cancel=threading.Event(), retry_id=failure_id,
+                                      return_tab=return_tab, cancel_detail='Đã dừng.')
+        return {'ok': True}
+
+    def record_failure(self, lane, task, exc, detail=None):
+        detail = str(exc) if detail is None else detail
+        error_code = getattr(exc, 'code', '')
+        if isinstance(exc, (chatgpt.ChatGPTTabClosed, chatgpt.ChatGPTTabLimitReached)):
+            task['prepare_tab'] = True
+        cid, kind = task['cid'], task['kind']
+        with self.lock:
+            self.failures[cid, kind] = dict(id=uuid.uuid4().hex, task=task, detail=detail, error_code=error_code)
+            self.status(cid, lane, status='error', kind=kind, detail=detail, partial='', error_code=error_code)
+
+    def prepare_retry_tab(self, cid, lane, task):
+        key = TAB_KEYS[lane]
+        title = key + '_title'
+        config = task['config']
+        tabs = {tab.key: tab for tab in chatgpt.list_chrome_chatgpt_tabs()}
+        current = tabs.get(config[key])
+        if not current or config['selected_tab'] == config['summary_tab']:
+            current = chatgpt.open_new_chatgpt_tab(return_tab=task.get('return_tab', ''))
+        with self.lock:
+            # The other worker may also be recovering its tab.
+            saved, _ = self.store.settings(cid, self.defaults())
+            saved.update({key: current.key, title: current.title})
+            self.store.save(cid, saved)
+        config.update({key: current.key, title: current.title})
+        task['prepare_tab'] = False
+
     def transcript_added(self, cid):
         with self.lock:
             if cid and self.active == cid and self.active_session['target']['provider'] == 'ollama':
@@ -329,7 +415,7 @@ class RealtimeChat:
                 return None
             cid = self.active
             runtime = self.runtime[cid, 'summary']
-            if runtime['status'] == 'error' or runtime['due'] <= time.monotonic():
+            if (cid, 'summary') in self.failures or runtime['status'] == 'error' or runtime['due'] <= time.monotonic():
                 return None
             handoff = self.active_session['handoff']
             self.ollama_summary_backlog_changed = False
@@ -350,10 +436,14 @@ class RealtimeChat:
             with self.lock:
                 if lane == 'actions' and self.manual:
                     task = self.manual.popleft()
+                elif self.retries[lane]:
+                    task = self.retries[lane]
+                    self.retries[lane] = None
                 elif self.active:
                     cid = self.active
                     runtime = self.runtime[cid, lane]
-                    if runtime['status'] == 'error' or (runtime is not ready and runtime['due'] > time.monotonic()):
+                    if (any((cid, kind) in self.failures for kind in LANE_KINDS[lane]) or runtime['status'] == 'error'
+                            or (runtime is not ready and runtime['due'] > time.monotonic())):
                         continue
                     config, _ = self.store.settings(cid, self.defaults())
                     runtime['due'] = time.monotonic() + config['interval']
@@ -370,7 +460,7 @@ class RealtimeChat:
             finally:
                 with self.lock:
                     self.busy[lane] = None
-                    if task['kind'] == 'chat' and self.active == task['cid']:
+                    if (task['kind'] == 'chat' or task.get('retry_id')) and self.active == task['cid']:
                         self.runtime[task['cid'], lane]['due'] = time.monotonic() + task['config']['interval']
                     if (lane == 'summary' and task.get('id') and task['session'] is self.active_session
                             and task['session']['target']['provider'] == 'ollama'):
@@ -394,19 +484,34 @@ class RealtimeChat:
             session = task['session']
             target, revision, handoff = session['target'], session['revision'], session['handoff']
             settings.require_llm(target)
+            if task.get('prepare_tab'):
+                self.prepare_retry_tab(cid, lane, task)
             api_provider = target['provider'] in API_PROVIDERS
             provider_label = API_PROVIDERS.get(target['provider'], 'ChatGPT')
             if api_provider:
                 response_source['llm'] = target
             transcript = self.service.transcript_for(cid)
-            self.service.translations.sync_transcript(transcript)
             _, cursors = self.store.settings(cid, self.defaults(), provider=target['provider'])
-            lines = self.service.translations.lines(cid)
-            local = target['provider'] == 'ollama'
-            anchor = handoff['anchor'] if handoff else {}
-            previous = cursors[lane]
-            delta, cursor = transcript_delta(lines, previous or anchor, max_chars=llm.OLLAMA_TRANSCRIPT_CHARS if local else 12000)
+            batch = task.get('batch')
+            if batch is None:
+                self.service.translations.sync_transcript(transcript)
+                lines = self.service.translations.lines(cid)
+                local = target['provider'] == 'ollama'
+                anchor = handoff['anchor'] if handoff else {}
+                previous = cursors[lane]
+                delta, end = transcript_delta(lines, previous or anchor, max_chars=llm.OLLAMA_TRANSCRIPT_CHARS if local else 12000)
+                prior = handoff['context'] if handoff and not previous else ''
+                if api_provider and previous:
+                    prior = transcript_tail(lines, previous, 4000 if local else 24000, after=anchor)
+                batch = task['batch'] = dict(delta=delta, start=previous, end=end, prior=prior)
+            delta, prior = batch['delta'], batch['prior']
+            # A subsequent manual question may already have advanced this lane.
+            # Replaying an earlier batch must never move its cursor backwards.
+            if cursors[lane] in (batch['start'], batch['end']):
+                cursor = batch['end']
             if task['kind'] != 'chat' and not delta:
+                with self.lock:
+                    self.failures.pop((cid, task['kind']), None)
                 self.status(cid, lane, status='waiting', detail='Chưa có transcript mới', partial='')
                 return
             if cancel.is_set():
@@ -429,6 +534,7 @@ class RealtimeChat:
                     shot = capture(self.service.conversation(cid).screenshots_dir)
                     attachments.append(shot)
                     files.append(shot.relative_to(transcript.folder).as_posix())
+                task['files'] = files
                 self.store.update(eid, 'working', files=files)
                 if api_provider:
                     history = llm.recent_messages([(event['question'], event['answer']) for event in self.store.history(cid)
@@ -437,15 +543,9 @@ class RealtimeChat:
                         and (not handoff or event['id'] > handoff['after_event'])])
             else:
                 prompt = config.get(lane + '_prompt') or defaults.get('realtime_chat', lane + '_prompt')
-                eid = self.store.create(cid, task['kind'])
-                task['id'] = eid
+                if eid is None:
+                    eid = task['id'] = self.store.create(cid, task['kind'])
                 self.store.update(eid, 'working')
-            prior = handoff['context'] if handoff else ''
-            if api_provider and previous:
-                context_limit = 4000 if local else 24000
-                prior = transcript_tail(lines, previous, context_limit, after=anchor)
-            elif previous:
-                prior = ''  # ChatGPT browser tabs retain the context from the first send.
             prior_context = '\n\n<ngu_canh_truoc>\n' + prior + '\n</ngu_canh_truoc>' if prior else ''
             output_instruction = ''
             if task['kind'] == 'actions':
@@ -476,7 +576,7 @@ class RealtimeChat:
             if cancel.is_set():
                 raise chatgpt.ChatGPTCancelled('Đã dừng.')
             if not answer.strip():
-                raise ValueError(f'{provider_label} trả câu trả lời trống. Bấm Stop rồi Start để tiếp tục.')
+                raise ValueError(f'{provider_label} trả câu trả lời trống.')
             # Receiving a response confirms that this tab has received the delta,
             # even if its suggestion JSON is malformed. Never resend it blindly.
             self.store.update(eid, 'received', answer, source=response_source, cursor=cursor, lane=lane,
@@ -485,12 +585,16 @@ class RealtimeChat:
             if task['kind'] == 'actions':
                 answer = json.dumps(parse_actions(answer), ensure_ascii=False)
             self.store.update(eid, 'done', answer, source=response_source)
+            with self.lock:
+                self.failures.pop((cid, task['kind']), None)
             self.status(cid, lane, status='waiting', detail='Đã cập nhật', partial='')
         except BusyError:
             # The tab lock failed before sending. Retry later without consuming delta.
-            if task['kind'] == 'chat':
-                with self.lock:
-                    if not cancel.is_set():
+            with self.lock:
+                if not cancel.is_set():
+                    if task.get('retry_id'):
+                        self.retries[lane] = task
+                    elif task['kind'] == 'chat':
                         self.manual.appendleft(task)
             self.status(cid, lane, status='waiting', detail='Tab đang bận, chờ lượt tiếp theo', due=time.monotonic()+3)
             if eid:
@@ -501,12 +605,14 @@ class RealtimeChat:
             detail = task.get('cancel_detail', str(exc)) if cancel.is_set() else str(exc)
             if isinstance(exc, chatgpt.ChatGPTCopyError):
                 response_source.update(exc.source)
-            if isinstance(exc, chatgpt.ChatGPTTabLimitReached):
-                detail += ' Trong Chat realtime, bấm Stop, đóng tab đã hết lượt rồi bấm Start để chuẩn bị tab mới.'
+            if not cancel.is_set() and isinstance(exc, chatgpt.ChatGPTTabLimitReached):
+                detail += ' Đóng tab đã hết lượt rồi bấm Thử lại ở cột này.'
             if eid:
                 self.store.update(eid, status, answer=answer, detail=detail, source=response_source)
-            self.status(cid, lane, status=status, detail=detail, partial='',
-                        error_code=getattr(exc, 'code', '') if not cancel.is_set() else '')
+            if cancel.is_set():
+                self.status(cid, lane, status=status, detail=detail, partial='', error_code='')
+            else:
+                self.record_failure(lane, task, exc, detail)
             if isinstance(exc, chatgpt.ChatGPTLoginRequired):
                 self.service.mark_chatgpt_signed_out()
 

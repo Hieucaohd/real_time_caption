@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from fastapi import APIRouter, Request, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -67,6 +68,11 @@ class RealtimeMessage(BaseModel):
     files: list[str] = Field(default_factory=list, max_length=20)
 
 
+class RealtimeRetry(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    failure_id: str = Field(min_length=1, max_length=100)
+
+
 @router.get('')
 def state(cid: str, request: Request):
     return _browser_state(request.app.state.service.realtime_chat.state(cid))
@@ -99,3 +105,9 @@ def stop(cid: str, request: Request):
 @router.post('/messages')
 def send(cid: str, message: RealtimeMessage, request: Request):
     return request.app.state.service.realtime_chat.send(cid, message.message, message.files, message.action_id)
+
+
+@router.post('/retry/{kind}', status_code=202)
+def retry(cid: str, kind: Literal['actions', 'chat', 'summary'], body: RealtimeRetry, request: Request):
+    service = request.app.state.service
+    return service.realtime_chat.retry(cid, kind, body.failure_id, request.headers.get('X-RTC-Tab', ''))

@@ -1,7 +1,7 @@
 import { useLocale } from "./locale";
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, ChevronDown, CircleAlert, Copy, GitBranch, History, Info, Lightbulb, Paperclip, Play, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
+import { Camera, ChevronDown, CircleAlert, Copy, GitBranch, History, Info, Lightbulb, Paperclip, Play, RefreshCw, Save, Send, Square, ArrowUp, ArrowDown, PanelTop } from "lucide-react";
 import ChatOptions from "./ChatOptions";
 import PromptModal from "./PromptModal";
 import RealtimePrompts from "./RealtimePrompts";
@@ -24,6 +24,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const [state, setState] = useState(null), [config, setConfig] = useState(null);
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [retryRequests, setRetryRequests] = useState({});
   const [message, setMessage] = useState(""), [files, setFiles] = useState([]);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [followChat, setFollowChat] = useState(true), [followSummary, setFollowSummary] = useState(true);
@@ -60,16 +61,20 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   const latestChat = chat.at(-1), latestSummary = summaries.at(-1);
   const lastSuggestion = events.filter(event => event.kind === "actions" && event.status === "done").at(-1);
   const lanes = state?.lanes || {};
+  const chatFailure = lanes.actions?.failures?.[0];
+  const summaryFailure = lanes.summary?.failures?.[0];
+  const retrying = Object.values(lanes).some(lane => lane.failures?.some(failure => failure.retrying));
   const chatPartial = lanes.actions?.kind === "chat" ? lanes.actions.partial : "";
   const summaryPartial = lanes.summary?.status === "working" ? lanes.summary.partial : "";
   const working = Object.values(lanes).some(lane => lane.status === "working");
-  const active = !!state?.running || working || chat.some(e => e.status === "queued");
+  const active = !!state?.running || working || retrying || chat.some(e => e.status === "queued");
   const chatgptAllowed = chatgptEnabled && state?.chatgpt_allowed !== false;
   const apiProvider = apiProviderInfo(llmProvider ?? state?.llm_provider);
   const providerLabel = apiProvider?.label || "ChatGPT";
   const settingsLocked = !chatgptAllowed || busy || !!state?.settings_locked || active;
   const attachmentsAllowed = !apiProvider && chatgptAllowed && state?.attachments_allowed !== false;
-  const actionsTabFull = state?.free_plan && lanes.actions?.error_code === "chatgpt_tab_limit_reached";
+  const actionsTabFull = state?.free_plan && (lanes.actions?.error_code === "chatgpt_tab_limit_reached"
+    || lanes.actions?.failures?.some(failure => failure.error_code === "chatgpt_tab_limit_reached"));
   function answerSource(event) {
     const source = event?.response_source;
     return (source?.response_conversation_url || source?.response_position)
@@ -78,10 +83,10 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   useEffect(() => { if (settingsLocked) setEditingPrompt(false); }, [settingsLocked]);
   useLayoutEffect(() => {
     if (followChat && chatScroll.current) chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
-  }, [settingsOnly, followChat, latestChat?.id, latestChat?.answer, latestChat?.status, latestChat?.detail, chatPartial, lastSuggestion?.id]);
+  }, [settingsOnly, followChat, latestChat?.id, latestChat?.answer, latestChat?.status, latestChat?.detail, chatPartial, lastSuggestion?.id, chatFailure?.id]);
   useLayoutEffect(() => {
     if (followSummary && summaryScroll.current) summaryScroll.current.scrollTop = summaryScroll.current.scrollHeight;
-  }, [settingsOnly, followSummary, latestSummary?.id, latestSummary?.answer, summaryPartial]);
+  }, [settingsOnly, followSummary, latestSummary?.id, latestSummary?.answer, summaryPartial, summaryFailure?.id]);
   useLayoutEffect(() => {
     const area = input.current;
     if (area) { area.style.height = "auto"; area.style.height = Math.min(area.scrollHeight, 180) + "px"; }
@@ -92,6 +97,20 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     try { await fn(); await load(); }
     catch (e) { if (alive.current) setError(e.message); }
     finally { sending.current = false; if (alive.current) setBusy(false); }
+  }
+  async function retry(failure) {
+    setRetryRequests(old => ({ ...old, [failure.id]: { pending: true } }));
+    try {
+      await post(`${base}/retry/${failure.kind}`, { failure_id: failure.id });
+      await load();
+      if (alive.current) setRetryRequests(old => {
+        const next = { ...old };
+        delete next[failure.id];
+        return next;
+      });
+    } catch (e) {
+      if (alive.current) setRetryRequests(old => ({ ...old, [failure.id]: { error: e.message } }));
+    }
   }
   async function save(remember = true) {
     const saved = await api(base + (remember ? "/settings" : "/settings?remember=false"), {
@@ -154,10 +173,10 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
   </label>;
   const sessionStatus = state.running ? t("Đang theo dõi · {interval} giây/lượt", { interval: config.interval }) : t("Đã dừng");
   const laneReports = [
-    { key: "actions", title: t("Gợi ý / hỏi đáp"), detail: t(lanes.actions?.detail || "Bấm Start để theo dõi cuộc trò chuyện") },
-    { key: "summary", title: t("Tóm tắt cuộc trò chuyện"), detail: t(lanes.summary?.detail || "Tab riêng · cùng chu kỳ cập nhật") },
+    { key: "actions", title: "Gợi ý / hỏi đáp", failure: chatFailure, fallback: "Bấm Start để theo dõi cuộc trò chuyện" },
+    { key: "summary", title: "Tóm tắt cuộc trò chuyện", failure: summaryFailure, fallback: "Tab riêng · cùng chu kỳ cập nhật" },
   ];
-  const statusError = !!error || laneReports.some(({ key }) => lanes[key]?.status === "error");
+  const statusError = !!error || laneReports.some(({ key, failure }) => failure || lanes[key]?.status === "error");
   const StatusIcon = statusError ? CircleAlert : Info;
   const statusLabel = t("Trạng thái Chat realtime");
   const statusCaption = statusError ? t("Lỗi Chat realtime") : statusLabel;
@@ -183,11 +202,29 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         }
       })}>{active ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}<span>{runLabel}</span></button>
   );
-  function needsVerification(key) {
-    return lanes[key]?.status === "error" && lanes[key]?.error_code === "chatgpt_verification_required";
-  }
   function verificationInstructions(key) {
-    return <p>{t("Tab:")}{" "}{(key === "actions" ? config.selected_tab_title : config.summary_tab_title) || "ChatGPT"}{t(". Sau khi xác minh, bấm Stop rồi Start để tiếp tục theo dõi.")}</p>;
+    return <p>{t("Tab:")}{" "}{(key === "actions" ? state.config.selected_tab_title : state.config.summary_tab_title) || "ChatGPT"}{t(". Sau khi xác minh, bấm Thử lại ở cột này.")}</p>;
+  }
+  function laneErrors(key) {
+    const failures = lanes[key]?.failures || [];
+    if (!failures.length) return null;
+    const requestsPending = failures.some(failure => failure.retrying || retryRequests[failure.id]?.pending);
+    return <div className="rt-lane-errors">
+      {failures.map(failure => {
+        const pending = failure.retrying || retryRequests[failure.id]?.pending;
+        const label = { actions: "Gợi ý hành động", chat: "Chat", summary: "Tóm tắt" }[failure.kind];
+        return <div key={failure.id} className="rt-lane-error">
+          <div role={pending ? "status" : "alert"}>
+            <strong>{t(label)}</strong>
+            <p>{pending ? t("Đang thử lại…") : t(failure.detail)}</p>
+            {!pending && failure.error_code === "chatgpt_verification_required" && verificationInstructions(key)}
+            {!pending && retryRequests[failure.id]?.error && <p>{t(retryRequests[failure.id].error)}</p>}
+          </div>
+          <button type="button" disabled={!chatgptAllowed || state.preparing || requestsPending}
+            onClick={() => retry(failure)}><RefreshCw size={14} aria-hidden="true" />{t("Thử lại")}</button>
+        </div>;
+      })}
+    </div>;
   }
   const suggestionsLabel = t("Gợi ý hành động");
   const suggestionsControl = <div className="rt-suggestions-control" ref={suggestions.root} {...suggestions.events}>
@@ -271,12 +308,16 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
             <p>{t(error)}</p>
             <button type="button" onClick={() => setError("")}>{t("Đóng")}</button>
           </div>}
-          {laneReports.map(({ key, title, detail }) => <div key={key} className="rt-status-detail"
-            role={lanes[key]?.status === "error" ? "alert" : undefined}>
-            <strong>{needsVerification(key) ? `${t("Cần xác minh ChatGPT —")} ` : ""}{title}</strong>
-            <p>{detail}</p>
-            {needsVerification(key) && verificationInstructions(key)}
-          </div>)}
+          {laneReports.map(({ key, title, failure, fallback }) => {
+            const failed = !!failure || lanes[key]?.status === "error";
+            const verify = failed && !failure?.retrying &&
+              (failure?.error_code ?? lanes[key]?.error_code) === "chatgpt_verification_required";
+            return <div key={key} className="rt-status-detail" role={failed && !failure?.retrying ? "alert" : undefined}>
+              <strong>{verify ? `${t("Cần xác minh ChatGPT —")} ` : ""}{t(title)}</strong>
+              <p>{t(failure?.retrying ? "Đang thử lại…" : failure?.detail || lanes[key]?.detail || fallback)}</p>
+              {verify && verificationInstructions(key)}
+            </div>;
+          })}
         </section>
         {renderPopupControls?.(<fieldset className="rt-popup-scroll-options">
           <legend>{t("Cuộn tự động")}</legend>
@@ -287,6 +328,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
     </div>
     <div className="rt-columns">
       <section className="rt-chat-column" aria-label={t("Hỏi đáp realtime")}>
+        {laneErrors("actions")}
         <QuestionScroll scrollRef={chatScroll} questions={chat.map(event => ({ id: event.id, text: event.question }))}
           onJump={() => setFollowChat(false)}>
           {!chat.length && <p className="muted rt-empty">{t("Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.")}</p>}
@@ -326,6 +368,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
         </ReadingComposer>
       </section>
       <section className="rt-summary-column" aria-label={t("Tóm tắt realtime")}>
+        {laneErrors("summary")}
         <div className="rt-summaries scroll" ref={summaryScroll}>
           {!summaries.length && <p className="muted rt-empty">{t("Mỗi lượt thêm một bản tóm tắt phần mới. Nội dung được lưu vào cuộc hội thoại.")}</p>}
           {summaries.map(event => <article className="rt-summary" key={event.id}><time>{stamp(event.created_at, language)}</time><Md text={event.markdown ?? event.answer} />{answerSource(event)}</article>)}

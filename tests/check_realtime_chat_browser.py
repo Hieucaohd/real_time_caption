@@ -171,13 +171,15 @@ def main():
             assert not errors, errors
             assert not fixture.rt.state(fixture.cid)['running']
             from caption.chatgpt import ChatGPTVerificationRequired
-            for lane in ('actions', 'summary'):
-                fixture.rt.status(fixture.cid, lane, status='error',
-                                  error_code='chatgpt_verification_required',
-                                  detail=str(ChatGPTVerificationRequired()))
+            fixture.add_line('Transcript for retry')
+            with patch('web_api.realtime_chat.chatgpt.ask', side_effect=ChatGPTVerificationRequired()):
+                fixture.start()
+                fixture.wait_for(lambda: fixture.failed('actions') and fixture.failed('summary'))
+                fixture.post(fixture.base + '/stop')
+                fixture.wait_for(lambda: not any(fixture.rt.busy.values()))
             expect(status_button).to_have_attribute('title', 'Lỗi Chat realtime')
             expect(status_button).to_have_css('background-color', 'rgb(150, 60, 42)')
-            expect(panel.get_by_role('alert')).to_have_count(0)
+            expect(panel.locator('.rt-lane-error')).to_have_count(2)
             page.set_viewport_size({'width':390, 'height':760})
             expect(suggestions).to_be_in_viewport(ratio=1)
             expect(status_button).to_be_in_viewport(ratio=1)
@@ -185,11 +187,19 @@ def main():
             expect(status_panel).to_be_in_viewport(ratio=1)
             expect(status_panel.get_by_role('alert')).to_have_count(2)
             expect(status_panel.get_by_role('alert').first).to_contain_text('Verify you are human')
-            expect(status_panel.get_by_role('alert').last).to_contain_text('Dừng')
+            expect(status_panel.get_by_role('alert').last).to_contain_text('Thử lại')
             page.keyboard.press('Escape')
             expect(status_panel).to_be_hidden()
-            for lane in ('actions', 'summary'):
-                fixture.rt.status(fixture.cid, lane, status='waiting', error_code='')
+            popup = browser.new_page(viewport={'width': 900, 'height': 600})
+            popup.goto(f'http://127.0.0.1:{port}/?realtime_popup={fixture.cid}')
+            popup.locator('.rt-summary-column').get_by_role('button', name='Thử lại', exact=True).click()
+            expect(panel.locator('.rt-summary-column .rt-lane-error')).to_have_count(0)
+            expect(popup.locator('.rt-chat-column .rt-lane-error')).to_have_count(1)
+            panel.locator('.rt-chat-column').get_by_role('button', name='Thử lại', exact=True).click()
+            expect(popup.locator('.rt-lane-error')).to_have_count(0)
+            assert not fixture.rt.state(fixture.cid)['running']
+            assert all('Transcript for retry' in call[1] for call in fixture.calls[-2:])
+            popup.close()
             expect(status_button).to_have_attribute('title', 'Trạng thái Chat realtime')
 
             # Verify actual scroll positions as the lanes receive separate updates.
