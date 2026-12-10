@@ -230,6 +230,7 @@ function App() {
   const settingsRevision = useRef(0);
   const translationRevision = useRef(0);
   const llmRevision = useRef(0);
+  const vocabJobRevision = useRef(0);
   const [cid, setCid] = useState(
     localStorage.getItem("rtc-conversation") || "",
   );
@@ -295,6 +296,7 @@ function App() {
   const [words, setWords] = useState(""),
     [vocabSentence, setVocabSentence] = useState(""),
     [submittingVocab, setSubmittingVocab] = useState(false);
+  const vocabInput = useRef(null), vocabScroll = useRef(null);
   const [lineId, setLineId] = useState(null),
     [history, setHistory] = useState([]);
   const [follow, setFollow] = useState(true),
@@ -382,9 +384,9 @@ function App() {
   const jobs = conversationJobs.filter(job => job.kind === tab);
   const jobActions = {
     onCancel: job => action(() => post(`/jobs/${job.id}/cancel`)),
-    onRetry: job => action(() => post(`/jobs/${job.id}/retry`, job.error_code === "chatgpt_tab_closed"
+    onRetry: job => job.kind === "vocab" ? retryVocab(job) : action(() => post(`/jobs/${job.id}/retry`, job.error_code === "chatgpt_tab_closed"
       ? { selected_tab: chatConfigRef.current.selected_tab } : undefined)),
-    canRetry: job => !busyJob && (!llmTabs.has(job.kind) || targetFor(job.kind).allowed)
+    canRetry: job => (job.kind === "vocab" || !busyJob) && (!llmTabs.has(job.kind) || targetFor(job.kind).allowed)
       && (job.error_code !== "chatgpt_tab_closed" || !!chatSelectedTab),
   };
   const messages = detail?.messages || [];
@@ -437,6 +439,7 @@ function App() {
   }
   async function refresh() {
     const revision = settingsRevision.current;
+    const jobRevision = vocabJobRevision.current;
     const archiveVersion = archiveRevision.current;
     const data = await api("/bootstrap");
     if (archiveVersion !== archiveRevision.current) return;
@@ -449,7 +452,10 @@ function App() {
       setFollow(data.ui_defaults.transcript_auto_scroll);
       setLastCount(data.settings.transcript_export_max_lines ?? 0);
     }
-    setBoot((old) => old && revision !== settingsRevision.current ? { ...data, settings: old.settings } : data);
+    setBoot(old => ({ ...data,
+      settings: old && revision !== settingsRevision.current ? old.settings : data.settings,
+      jobs: old && jobRevision !== vocabJobRevision.current ? old.jobs : data.jobs,
+    }));
     let selected = cidRef.current;
     if (!data.conversations.some((c) => c.id === selected)) {
       selected = data.conversations.find(c => !c.archived_at)?.id || "";
@@ -825,6 +831,41 @@ function App() {
       stream?.getTracks().forEach((t) => t.stop());
     }
   }
+  function showVocabJob(job) {
+    vocabJobRevision.current += 1;
+    setBoot(old => ({ ...old, jobs: old.jobs.some(item => item.id === job.id)
+      ? old.jobs.map(item => item.id === job.id ? job : item)
+      : [...old.jobs, job],
+    }));
+  }
+  function retryVocab(job) {
+    return action(async () => showVocabJob(await post(`/jobs/${job.id}/retry`)));
+  }
+  async function submitVocab() {
+    if (!llmAllowed || !words.trim() || submittingVocab || (vocabConfig.save_voca && savingVocaCollection)) return;
+    if ((boot.api_version ?? 0) < 38) {
+      setError("Backend đang chạy bản cũ. Khởi động lại ứng dụng để dùng hàng đợi từ vựng.");
+      return;
+    }
+    setSubmittingVocab(true);
+    setError("");
+    try {
+      const job = await post(`/conversations/${cid}/jobs`, {
+        ...vocabConfig, kind: "vocab", message: words.trim(), vocab_sentence: vocabSentence.trim(),
+      });
+      showVocabJob(job);
+      if (cidRef.current === cid) {
+        setWords(current => current === words ? "" : current);
+        setVocabSentence(current => current === vocabSentence ? "" : current);
+        if (vocabScroll.current) vocabScroll.current.scrollTop = 0;
+        vocabInput.current?.focus();
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSubmittingVocab(false);
+    }
+  }
   async function submit(kind) {
     if (!llmAllowed) return;
     if (!apiProvider && kind === "chat" && !chatConfig.new_chat && (preparingChatTab || !chatSelectedTab)) return;
@@ -842,36 +883,14 @@ function App() {
       });
     if (kind === "summary")
       Object.assign(payload, summaryConfig, { prompt: summaryPrompt });
-    if (kind === "vocab") {
-      if (!words.trim() || submittingVocab || busyJob || (vocabConfig.save_voca && savingVocaCollection)) return;
-      const sentence = vocabSentence.trim();
-      if (sentence && (boot.api_version ?? 0) < 34) {
-        setError("Backend đang chạy bản cũ. Khởi động lại ứng dụng để tra từ bằng câu ví dụ.");
-        return;
+    await action(async () => {
+      await post("/conversations/" + cid + "/jobs", payload);
+      if (kind === "chat") {
+        if (cidRef.current === cid) chatFollowing.current = true;
+        setMessage("");
+        setFiles([]);
       }
-      Object.assign(payload, {
-        ...vocabConfig,
-        message: words.trim(),
-        ...(sentence ? { vocab_sentence: sentence } : {}),
-      });
-      setSubmittingVocab(true);
-    }
-    try {
-      await action(async () => {
-        await post("/conversations/" + cid + "/jobs", payload);
-        if (kind === "chat") {
-          if (cidRef.current === cid) chatFollowing.current = true;
-          setMessage("");
-          setFiles([]);
-        }
-        if (kind === "vocab" && cidRef.current === cid) {
-          setWords("");
-          setVocabSentence("");
-        }
-      });
-    } finally {
-      if (kind === "vocab") setSubmittingVocab(false);
-    }
+    });
   }
   const download = (kind, mid) =>
     "/api/conversations/" + cid + "/answers/" + mid + "/export?format=" + kind;
@@ -1052,7 +1071,26 @@ function App() {
         ? { ...word, voca_status: previous.voca_status, voca_error: previous.voca_error } : word);
     }
   }
-  const displayWords = [...vocabCards.values()];
+  const lookupBatches = new Map(vocabBatches.map(batch => [batch.id, batch.words]));
+  const shownWords = new Set();
+  function showDefinition(word, id) {
+    const key = vocabularyCardKey(word);
+    if (shownWords.has(key)) return [];
+    shownWords.add(key);
+    return [{ id, word: vocabCards.get(key) || word }];
+  }
+  const lookupCards = tab === "vocab" ? [...jobs].reverse().flatMap(job => {
+    if (!job.vocab_words || job.lan_guest) return [];
+    const result = lookupBatches.get(job.answer_id) || vocabularyWords(job.result);
+    if (result.length) return result.flatMap((word, index) => showDefinition(word, `${job.id}:${index}`));
+    return job.vocab_words.map((word, index) => ({
+      id: `${job.id}:${index}`, word: { word, sentence: job.vocab_sentence }, job,
+    }));
+  }) : [];
+  const historicalCards = [...vocabBatches].reverse().flatMap(batch =>
+    batch.words.flatMap(word => showDefinition(word, vocabularyCardKey(word))));
+  const displayCards = [...lookupCards, ...historicalCards];
+  const displayWords = displayCards.filter(card => !card.job).map(card => card.word);
 
   function tabOptions(key) {
     const apiProvider = apiProviderInfo(targetFor(key).provider);
@@ -1797,42 +1835,48 @@ function App() {
                       </ul>
                     </details>}
                   </div>
-                  <div className="vocab-cards scroll">
-                    {!displayWords.length && (
+                  <div className="vocab-cards scroll" ref={vocabScroll}>
+                    {!displayCards.length && (
                       <Empty
                         icon={BookOpen}
                         title={t("Ghi nhớ từ mới trong ngữ cảnh")}
                         text={t("Nhập từ cần tra. Nếu bỏ trống câu ví dụ, ứng dụng sẽ tìm ngữ cảnh trong bản ghi.")}
                       />
                     )}
-                    {displayWords.map((w) => (
-                      <article className="vocab-card" key={vocabularyCardKey(w)}>
+                    {displayCards.map(({ id, word: w, job }) => (
+                      <article className="vocab-card" key={id}>
                         <div>
                           <h3>{w.word}</h3>
-                          <small>
-                            {w.phonetic} · {w.part_of_speech}
-                          </small>
+                          {!job && <small>{[w.phonetic, w.part_of_speech].filter(Boolean).join(" · ")}</small>}
                         </div>
-                        <strong>{w.translation}</strong>
-                        <p>{w.meaning}</p>
+                        {job ? (
+                          ["error", "cancelled"].includes(job.status) ? (
+                            <div className="vocab-lookup-error">
+                              <p>{t(job.error || "Request stopped")}</p>
+                              <Button type="button" icon={RefreshCw} disabled={!jobActions.canRetry(job)}
+                                onClick={() => retryVocab(job)}>{t("Thử lại")}</Button>
+                            </div>
+                          ) : <p className="vocab-pending" role="status" aria-label={t("Đang chờ AI trả lời")}>...</p>
+                        ) : <><strong>{w.translation}</strong><p>{w.meaning}</p></>}
                         {w.sentence && <blockquote>
                           {w.sentence}
                           <small>{w.context_translation}</small>
                         </blockquote>}
-                        <small>
+                        {!job && <small>
                           {w.time} {w.voca_status && "· Voca: " + w.voca_status}{" "}
                           {w.voca_error}
-                        </small>
+                        </small>}
                       </article>
                     ))}
                   </div>
                 </div>
                 <form className="composer vocab-composer" onSubmit={(event) => {
                   event.preventDefault();
-                  submit("vocab");
+                  submitVocab();
                 }}>
                   <input
                     type="text"
+                    ref={vocabInput}
                     aria-label={t("Từ hoặc cụm từ cần tra")}
                     placeholder={t("Nhập từ hoặc cụm từ…")}
                     title={t("Phân cách nhiều từ hoặc cụm từ bằng dấu phẩy.")}
@@ -1847,7 +1891,7 @@ function App() {
                       setWords(input.value.slice(0, input.maxLength));
                     }}
                     maxLength={100000}
-                    disabled={!llmAllowed || submittingVocab}
+                    disabled={!llmAllowed}
                   />
                   <input
                     type="text"
@@ -1857,13 +1901,13 @@ function App() {
                     value={vocabSentence}
                     onChange={(event) => setVocabSentence(event.target.value)}
                     maxLength={2000}
-                    disabled={!llmAllowed || submittingVocab}
+                    disabled={!llmAllowed}
                   />
                   <Button
                     type="submit"
                     className="primary"
                     icon={Send}
-                    disabled={!llmAllowed || !words.trim() || submittingVocab || !!busyJob ||
+                    disabled={!llmAllowed || !words.trim() || submittingVocab ||
                       (vocabConfig.save_voca && savingVocaCollection)}
                   >
                     {t("Translate words")}

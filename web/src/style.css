@@ -942,6 +942,13 @@ pre {
 .vocab-card p {
   line-height: 1.7;
 }
+.vocab-card .vocab-pending {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: .15em;
+}
+.vocab-lookup-error { overflow-wrap: anywhere; }
+.vocab-lookup-error button { margin-block-start: 8px; }
 .vocab-card blockquote {
   font-size: 12px;
   line-height: 1.8;

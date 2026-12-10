@@ -1,5 +1,7 @@
 {
   "en": {
+    "Đang chờ AI trả lời": "Waiting for AI response",
+    "Backend đang chạy bản cũ. Khởi động lại ứng dụng để dùng hàng đợi từ vựng.": "Restart the app to use the vocabulary queue with the current backend.",
     "Gửi câu hỏi bằng AI": "Send question to AI",
     "Dán câu hỏi và câu trả lời": "Paste question and answer",
     "Câu trả lời": "Answer",

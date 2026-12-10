@@ -392,7 +392,7 @@ class Service:
         override = self.store.llm_tab_overrides(cid).get(tab)
         return settings.for_llm_target(override) if override else settings
 
-    def create_job(self, cid, kind, payload, *, lan_guest=False):
+    def create_job(self, cid, kind, payload, *, lan_guest=False, retry_vocab=None):
         with self.lock:
             if kind in CHATGPT_JOB_KINDS:
                 settings = self.llm_settings(cid, kind)
@@ -401,9 +401,11 @@ class Service:
                 if payload.get('files'):
                     settings.require_llm_attachments()
                 payload = {**payload, '_llm': target}
-            if self.busy and (lan_guest or not (self.lan_job_active or self.owner_jobs_waiting)):
+            if self.busy and (lan_guest or not (kind == 'vocab' or self.lan_job_active or self.owner_jobs_waiting)):
                 raise ValueError('Wait for the current ChatGPT request, or cancel it first.')
             if len(self.owner_jobs_waiting) >= 20:
+                if kind == 'vocab':
+                    raise ValueError('Hàng đợi đã đầy. Hãy chờ yêu cầu hiện tại.')
                 raise ValueError('Wait for the current ChatGPT request, or cancel it first.')
             conversation = self.conversation(cid)
             if (kind == 'voca-save' or (kind == 'vocab' and payload.get('save_voca'))) and '_voca_collection_id' not in payload:
@@ -414,6 +416,14 @@ class Service:
             job = dict(id=uuid.uuid4().hex, conversation_id=cid, kind=kind, status='queued',
                        created_at=datetime.now().isoformat(timespec='seconds'),
                        detail='Preparing…', partial='', error='', result=None)
+            if kind == 'vocab':
+                words = vocab.parse_input(payload.get('message', ''))
+                if not words or len(words) > 100:
+                    raise ValueError('Enter between 1 and 100 words.')
+                payload = {**payload, '_vocab_words': words}
+                job.update(vocab_words=words, vocab_sentence=payload.get('vocab_sentence', '').strip())
+                if retry_vocab:
+                    job.update(id=retry_vocab['id'], created_at=retry_vocab['created_at'])
             if kind in CHATGPT_JOB_KINDS:
                 job['llm_provider'] = target['provider']
             if lan_guest:
@@ -426,6 +436,13 @@ class Service:
             else:
                 self._launch_job(job, dict(payload))
             return dict(job)
+
+    def retry_vocab_job(self, jid):
+        with self.lock:
+            job = self.jobs[jid]
+            if job['status'] not in ('error', 'cancelled'):
+                raise ValueError('Only failed or cancelled requests can be retried.')
+            return self.create_job(job['conversation_id'], 'vocab', job['_retry'], retry_vocab=job)
 
     def _launch_job(self, job, payload):
         self.busy = True
@@ -493,6 +510,7 @@ class Service:
                         result = [asdict(w) for w in words]
                         mid = self.store.add_message(cid, 'bot', 'Vocabulary', json.dumps(result, ensure_ascii=False), kind='vocab',
                                                      response_tab_title=response_tab.get('title', ''), **response_source)
+                        self.update_job(job, answer_id=mid, result=result)
                         if payload.get('save_voca') and settings.voca_api_key:
                             result = self.save_vocab(result, settings, payload['_voca_collection_id'])
                             self.store.update_message_content(cid, mid, json.dumps(result, ensure_ascii=False))
@@ -518,12 +536,12 @@ class Service:
                     message = 'Tab ChatGPT mới đã đóng. Bấm Retry để mở tab mới và gửi lại câu hỏi.'
                 else:
                     message = self.recover_chat_tab(job, payload)
-            self.update_job(job, status='cancelled' if cancel.is_set() else 'error', error=message, detail='Request stopped')
+            self.update_job(job, status='cancelled' if cancel.is_set() else 'error', error=message,
+                            detail='Request stopped', _retry=payload)
             if isinstance(exc, chatgpt.ChatGPTLoginRequired):
                 self.mark_chatgpt_signed_out()
         finally:
             with self.lock:
-                job['_retry'] = payload
                 self.busy = False
                 self.lan_job_active = False
                 # Handoff under the same lock so a guest cannot claim the slot first.
@@ -606,9 +624,7 @@ class Service:
         if lan_guest or new_tab_mode:
             selected_tab = None
         if kind == 'vocab':
-            words = [vocab.NewWord(w) for w in vocab.parse_input(payload.get('message', ''))]
-            if not words or len(words) > 100:
-                raise ValueError('Enter between 1 and 100 words.')
+            words = [vocab.NewWord(w) for w in payload['_vocab_words']]
             sentence = payload.get('vocab_sentence', '').strip()
             for word in words:
                 if sentence:

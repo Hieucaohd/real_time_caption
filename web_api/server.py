@@ -642,6 +642,8 @@ def create_app(service=None):
         job = s.jobs[jid]
         if job['kind'] == 'research':
             return s.research.retry(job['conversation_id'], job['node_id'])
+        if job['kind'] == 'vocab' and not job.get('lan_guest'):
+            return s.retry_vocab_job(jid)
         if job['status'] not in ('error', 'cancelled'):
             raise ValueError('Only failed or cancelled requests can be retried.')
         payload = job['_retry']
