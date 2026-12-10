@@ -75,6 +75,20 @@ def main():
             expect(answer.get_by_text('Manual answer', exact=True)).to_be_visible()
             expect(answer.locator('.katex')).to_have_count(1)
             assert not [url for url in network if url.endswith(('/chrome-tabs', '/capture-answer', '/children', '/research/defaults'))]
+            exports = page.get_by_role('group', name='Xuất câu trả lời', exact=True)
+            expect(exports.get_by_role('link')).to_have_text(['MD', 'DOCX', 'PDF'])
+            assert answer.evaluate("el => el.nextElementSibling.classList.contains('answer-actions')")
+            page.get_by_role('button', name='Mở rộng câu trả lời', exact=True).click()
+            expect(exports.get_by_role('link')).to_have_count(3)
+            for label, signature in [('MD', raw.encode('utf-8')), ('DOCX', b'PK'), ('PDF', b'%PDF-')]:
+                with page.expect_download() as download:
+                    exports.get_by_role('link', name=label, exact=True).click()
+                assert download.value.suggested_filename == f'What is alpha_.{label.lower()}'
+                file_content = download.value.path().read_bytes()
+                assert file_content.startswith(signature)
+                if label == 'MD':
+                    assert file_content == signature
+            page.get_by_role('button', name='Hiện đồ thị', exact=True).click()
 
             settings.chatgpt_login_status = 'signed_in'
             settings.llm_provider = 'chatgpt'
@@ -90,7 +104,7 @@ def main():
             expect(dialog.get_by_role('button', name='Lưu node', exact=True)).to_be_disabled()
             assert not [url for url in network if url.endswith(('/chrome-tabs', '/capture-answer', '/children', '/research/defaults'))]
             browser.close()
-        print('Manual branch checks passed for unconfigured AI, SQLite, Markdown, excerpt link and mode choice.')
+        print('Manual branch checks passed for SQLite, Markdown, excerpt links, mode choice and all three downloads.')
     finally:
         server.should_exit = True
         thread.join(8)

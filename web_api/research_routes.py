@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from caption.settings import OLLAMA_MODEL_PATTERN, Settings
+from .answer_download import answer_download
 from .server_math import browser_markdown
 from .response_source import ResponseSourceInput
 
@@ -211,6 +212,14 @@ def node(cid: str, nid: str, request: Request):
     from .research_attachments import list_attachments
     result['attachments'] = list_attachments(manager.service, cid, nid)
     return result
+
+
+@router.get('/{nid}/export')
+def export_answer(cid: str, nid: str, request: Request, format: str = 'md'):
+    node = research(request, cid).store.get(cid, nid)
+    if node['status'] != 'done' or not node['answer'].strip():
+        raise KeyError('Answer not found')
+    return answer_download(node['answer'], format, request.app.state.answer_worker, title=node['title'])
 
 
 @router.post('/{nid}/capture-answer')

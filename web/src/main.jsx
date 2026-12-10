@@ -9,6 +9,7 @@ import QuestionScroll from "./QuestionScroll";
 import ReadingComposer from "./ReadingComposer";
 import usePeekPanel from "./usePeekPanel";
 import AttachmentList from "./AttachmentList";
+import AnswerExportLinks from "./AnswerExportLinks";
 import LLMSetupDialog, { ChatGPTPlanField, FreeAttachmentNotice, LLMModelField, LLMProviderField, SignedOutNotice, loginStatusLabel } from "./ChatGPTProfile";
 import { apiProviderInfo, isApiAnswer } from "./llmProviders";
 import OllamaSettings from "./OllamaSettings";
@@ -892,8 +893,7 @@ function App() {
       }
     });
   }
-  const download = (kind, mid) =>
-    "/api/conversations/" + cid + "/answers/" + mid + "/export?format=" + kind;
+  const answerExportUrl = mid => `/api/conversations/${cid}/answers/${mid}/export`;
   function openResearchNode(id) {
     if (cidRef.current !== cid) return;
     setResearchFocus({ id, nonce: Date.now() });
@@ -928,11 +928,7 @@ function App() {
         <Button icon={Copy} onClick={() => copy(m.content)}>
           {t("Copy")}
         </Button>
-        {["md", "docx", "pdf"].map((f) => (
-          <a key={f} href={download(f, m.id)} download>
-            {f.toUpperCase()}
-          </a>
-        ))}
+        <AnswerExportLinks url={answerExportUrl(m.id)} />
       </div>
     );
   }
@@ -1826,9 +1822,7 @@ function App() {
                               <small>{dateLabel(batch.createdAt)}</small>
                             </span>
                             <div className="inline">
-                              {["md", "docx", "pdf"].map((format) => (
-                                <a key={format} href={download(format, batch.id)} download>{format.toUpperCase()}</a>
-                              ))}
+                              <AnswerExportLinks url={answerExportUrl(batch.id)} />
                             </div>
                           </li>
                         ))}

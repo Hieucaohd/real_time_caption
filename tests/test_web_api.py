@@ -229,9 +229,10 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(self.post('/api/prompts/chat',{'name':'../../private','text':'bad','overwrite':True}).status_code,400)
 
     def test_export_markdown_and_word(self):
-        mid=self.service.store.add_message(self.cid,'bot','ChatGPT','## Answer\n\n**Bold**')
+        answer = '## Answer\n\n**Bold** with $x^2$.'
+        mid=self.service.store.add_message(self.cid,'bot','ChatGPT',answer)
         base=f'/api/conversations/{self.cid}/answers/{mid}/export'
-        self.assertEqual(self.client.get(base+'?format=md').text,'## Answer\n\n**Bold**')
+        self.assertEqual(self.client.get(base+'?format=md').text, answer)
         self.assertTrue(self.client.get(base+'?format=docx').content.startswith(b'PK'))
 
     def test_vocabulary_export_uses_cards_instead_of_raw_json(self):

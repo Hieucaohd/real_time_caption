@@ -31,6 +31,7 @@ import ResponseSource from "./ResponseSource";
 import BranchMarks from "./BranchMarks";
 import ChildLinkPicker from "./ChildLinkPicker";
 import AttachmentList from "./AttachmentList";
+import AnswerExportLinks from "./AnswerExportLinks";
 import NameModal from "./NameModal";
 import { selectedReadingMark, readingMarkRange, scrollToReadingMark } from "./readingMark";
 
@@ -628,6 +629,11 @@ export default function ResearchTab({
                       </div>
                     )}
                   </div>
+                  {reading.status === "done" && reading.answer.trim() && (
+                    <div className="answer-actions" role="group" aria-label={t("Xuất câu trả lời")}>
+                      <AnswerExportLinks url={`/api${base}/${reading.id}/export`} />
+                    </div>
+                  )}
                   {reading.status === "done" && <BranchMarks answerRef={answer} nodeId={reading.id}
                     content={reading.answer} marks={reading.branch_marks} onHover={setHoveredChildren}
                     onSelect={(child) => {

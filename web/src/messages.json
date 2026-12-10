@@ -1,5 +1,6 @@
 {
   "en": {
+    "Xuất câu trả lời": "Export answer",
     "Đang thử lại…": "Retrying…",
     ". Sau khi xác minh, bấm Thử lại ở cột này.": ". After verification, select Retry in this column.",
     "Lượt lỗi đã thay đổi. Hãy tải lại trạng thái trước khi thử lại.": "This failed request has changed. Refresh its status before retrying.",

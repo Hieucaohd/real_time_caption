@@ -8,8 +8,10 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Literal, get_type_hints
 from urllib.parse import urlparse
@@ -30,6 +32,7 @@ from caption.translation import ENGINES, LANGUAGES, TranslationError
 from caption.translation_batch import batch_options
 from caption.transcript_export import last_lines
 from . import API_VERSION
+from .answer_download import ANSWER_FORMATS, answer_download
 from .service import Service
 from .llm import model_catalog, ollama_models
 from .server_math import browser_markdown
@@ -156,7 +159,11 @@ def create_app(service=None):
         app.state.lan_shares = LanShares(app.state.service, DIST / 'share')
         try:
             app.state.lan_shares.resume()
-            yield
+            # MathJax runs through a native JS runtime that must start on its
+            # process's main thread. Keep rendering outside the API thread pool.
+            with ProcessPoolExecutor(max_workers=1, mp_context=get_context('spawn')) as worker:
+                app.state.answer_worker = worker
+                yield
         finally:
             app.state.lan_shares.close()
             app.state.service.close()
@@ -694,7 +701,7 @@ def create_app(service=None):
         message = next((m for m in svc(request).store.messages(cid) if m.id == mid and m.role == 'bot'), None)
         if not message:
             raise KeyError('Answer not found')
-        if format not in ('md', 'docx', 'pdf'):
+        if format not in ANSWER_FORMATS:
             raise ValueError('Choose Markdown, Word or PDF.')
         content = message.content
         rendered = False
@@ -706,14 +713,7 @@ def create_app(service=None):
             else:
                 content = ''.join(card_html(word) for word in words)
                 rendered = True
-        if format == 'md':
-            return Response(content, media_type='text/markdown', headers={'Content-Disposition': 'attachment; filename="answer.md"'})
-        from caption.answer_export import export_html, prepare_html
-        with tempfile.TemporaryDirectory() as folder:
-            destination = Path(folder) / f'answer.{format}'
-            export_html(prepare_html(content, rendered=rendered), destination)
-            return Response(destination.read_bytes(), media_type='application/octet-stream',
-                            headers={'Content-Disposition': f'attachment; filename="answer.{format}"'})
+        return answer_download(content, format, request.app.state.answer_worker, rendered=rendered)
 
     @app.post('/api/overlay')
     def overlay(request: Request):

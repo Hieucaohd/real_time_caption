@@ -4,7 +4,9 @@ import sys
 import threading
 import time
 import unittest
+from io import BytesIO
 from unittest.mock import patch
+from urllib.parse import unquote
 
 import test_web_api as fixtures
 from caption.research_store import ResearchStore
@@ -127,6 +129,44 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(copied['answer'], raw_answer)
         self.assertTrue(copied['config']['manual'])
         self.assertEqual(reopened.branch_marks(imported_cid, copied['parent_id'])[0]['id'], copied['id'])
+
+    def test_export_research_answer_uses_current_node_content_and_title(self):
+        from docx import Document
+
+        answer = '# Công thức\n\n**Kết quả** với $x^2$.\n\n| A | B |\n| --- | --- |\n| Một | Hai |\n'
+        parent = self.root_node['id']
+        node = self.post(f'{self.base}/{parent}/manual-child', {
+            'question': 'Private question', 'title': 'Định lý Fermat', 'answer': answer, 'excerpt': 'Parent excerpt',
+        }).json()
+        path = f"{self.base}/{node['id']}/export"
+        for format in ('md', 'docx', 'pdf'):
+            with self.subTest(format=format):
+                result = self.client.get(path, params={'format': format})
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(unquote(result.headers['content-disposition']),
+                                 f"attachment; filename*=UTF-8''Định lý Fermat.{format}")
+                if format == 'md':
+                    self.assertEqual(result.text, answer)
+                elif format == 'docx':
+                    document = Document(BytesIO(result.content))
+                    text = '\n'.join(p.text for p in document.paragraphs)
+                    self.assertIn('Kết quả', text)
+                    self.assertNotIn('Private question', text)
+                    self.assertNotIn('Parent excerpt', text)
+                    self.assertEqual(document.tables[0].cell(1, 1).text, 'Hai')
+                    self.assertEqual(len(document.inline_shapes), 1)
+                else:
+                    self.assertTrue(result.content.startswith(b'%PDF-'))
+
+        self.store.update(self.cid, node['id'], title='CON.txt')
+        self.assertEqual(self.client.get(path).headers['content-disposition'], 'attachment; filename="_CON.txt.md"')
+        self.assertEqual(self.client.get(path, params={'format': 'zip'}).status_code, 400)
+        other = self.post('/api/conversations', {'title': 'Other'}).json()['id']
+        self.assertEqual(self.client.get(f"/api/conversations/{other}/research/{node['id']}/export").status_code, 404)
+        self.store.update(self.cid, node['id'], status='error')
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.store.update(self.cid, node['id'], status='done', answer=' \n')
+        self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_tab_modes_persist_and_reject_unknown_modes(self):
         self.service.busy = True
