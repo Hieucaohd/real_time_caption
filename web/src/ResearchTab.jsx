@@ -2,6 +2,7 @@ import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import RecopyAnswer from "./RecopyAnswer";
+import { copyText } from "./copyText";
 import { apiProviderInfo } from "./llmProviders";
 import {
   GitBranch,
@@ -689,7 +690,7 @@ export default function ResearchTab({
                       <ReaderAction icon={Copy} label={t("Copy")}
                         onClick={() =>
                           action(async () => {
-                            await navigator.clipboard.writeText(reading.answer);
+                            await copyText(reading.answer);
                             setNotice("Đã copy câu trả lời");
                           })
                         }

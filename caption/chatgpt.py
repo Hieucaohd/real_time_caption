@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from .chatgpt_source import CONVERSATION_MAPPING, response_position
+from .chatgpt_source import CONVERSATION_MAPPING, CONVERSATION_SNAPSHOT, response_position
 from . import chatgpt_tab_usage
 from .settings import Settings
 
@@ -85,7 +85,9 @@ TURN_ID_ATTRS = ["data-turn-key", "data-testid"]
 REPLY_COPY_BUTTON = (
     "button[data-testid='copy-turn-action-button'], "
     ".turn-action-controls button[aria-label='Copy'], "
-    ".turn-action-controls button[aria-label='Copy response']"
+    ".turn-action-controls button[aria-label='Copy response' i], "
+    ".turn-action-controls button[aria-label='Sao chép' i], "
+    ".turn-action-controls button[aria-label='Sao chép câu trả lời' i]"
 )
 # "Power" (reasoning effort) lives in the model picker as a keyboard-driven slider.
 MODEL_PICKER = "button[aria-label='Select ChatGPT model'], button[data-testid='model-switcher-dropdown-button']"
@@ -915,7 +917,7 @@ def _wait_new_answer(
     on_partial: Callable[[str], None] | None = None,
     turns_before: list[str] | None = None,
 ) -> str:
-    """Preview the new answer as it grows; finish only at its response Copy button."""
+    """Preview the new answer as it grows and wait for its final response controls."""
     deadline = time.monotonic() + timeout_s
     last_text = ""
     target = None
@@ -933,7 +935,13 @@ def _wait_new_answer(
                 const streaming = [...document.querySelectorAll(a.stop)].some(b =>
                   b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden'
                 );
-                return {id, text: responseText(turn), complete: !!turn.querySelector(a.copy) && !streaming};
+                const text = responseText(turn);
+                const copyReady = [...turn.querySelectorAll(a.copy)].some(button =>
+                  button.getClientRects().length && getComputedStyle(button).visibility === 'visible' &&
+                  !button.disabled && button.getAttribute('aria-disabled') !== 'true'
+                );
+                const finalResponse = turn.querySelector('[data-chatgpt-assistant-response][data-final-response]');
+                return {id, text, complete: !streaming && (copyReady || !!(text && finalResponse))};
               }
               return null;
             }""",
@@ -956,7 +964,7 @@ def _wait_new_answer(
 def _answer_text_length(page, turn_id: str) -> int:
     turn = _turn_locator(page, turn_id)
     try:
-        return len(turn.inner_text(timeout=5000))
+        return len(turn.inner_text(timeout=1000))
     except Exception:  # noqa: BLE001
         return -1
 
@@ -972,12 +980,12 @@ def _wait_stable(page, turn_id: str, timeout_s: float, cancel_event: threading.E
         now = time.monotonic()
         if n != last:
             last, since = n, now
-        elif now - since >= QUIET_S:
+        elif n >= 0 and now - since >= QUIET_S:
             return
         time.sleep(0.4)
 
 
-def _response_source(turn, turn_id: str) -> dict:
+def _response_source(turn, turn_id: str, *, locate_position=True) -> dict:
     """Read the exact copied turn, never infer an absolute index from a virtualized DOM."""
     source = dict(response_conversation_url='', response_turn_id=turn_id, response_message_id='', response_position=None)
     try:
@@ -994,7 +1002,7 @@ def _response_source(turn, turn_id: str) -> dict:
         if url.scheme == 'https' and url.hostname in ('chatgpt.com', 'www.chatgpt.com', 'chat.openai.com') and re.search(r'/c/[^/]+/?$', url.path):
             source['response_conversation_url'] = value['url']
         source['response_message_id'] = value.get('message_id', '')
-        if source['response_conversation_url'] and source['response_message_id']:
+        if locate_position and source['response_conversation_url'] and source['response_message_id']:
             mapping = turn.page.evaluate(CONVERSATION_MAPPING, url.path.rstrip('/').rsplit('/', 1)[-1])
             source['response_position'] = response_position(mapping, source['response_message_id'])
     except Exception:
@@ -1003,29 +1011,44 @@ def _response_source(turn, turn_id: str) -> dict:
     return source
 
 
+def _saved_response_markdown(page, source):
+    url = source.get('response_conversation_url')
+    answer_id = source.get('response_message_id')
+    if not url or not answer_id or urlsplit(page.url).hostname != urlsplit(url).hostname:
+        return ''
+    conversation_id = urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1]
+    text = page.evaluate(CONVERSATION_SNAPSHOT, {'conversationId': conversation_id, 'answerId': answer_id})
+    return clean_answer(text) if isinstance(text, str) else ''
+
+
 def _read_answer(page, turn_id: str, on_response_tab=None, on_response_source=None, *, copy_last=False) -> str:
     """Read copied Markdown, never save flattened DOM text as a formatted answer."""
     turn = _turn_locator(page, turn_id)
     source = _response_source(turn, turn_id) if on_response_source else None
     if on_response_source:
         on_response_source(source)
-    buttons = turn.locator(REPLY_COPY_BUTTON)
+    buttons = turn.locator(REPLY_COPY_BUTTON).filter(visible=True)
     copy_button = buttons.last if copy_last else buttons.first
-    try:
-        turn.scroll_into_view_if_needed(timeout=5000)
-        turn.hover(timeout=5000)
-    except Exception:  # noqa: BLE001
-        pass
 
     captured = []
-    owns_hook = True
+    owns_hook = False
     try:
         installed = page.evaluate(COPY_HOOK)
-        if installed is None:
-            owns_hook = False
+        owns_hook = installed is not None
         if not installed:
             raise ChatGPTError("Could not capture ChatGPT's Copy action safely.")
-        copy_button.click(timeout=8000)
+        if not copy_button.count():
+            try:
+                turn.hover(timeout=1000)
+            except Exception:
+                pass  # Some layouts mount the action bar only on hover.
+        # ChatGPT's response action also works in background tabs. Invoke the
+        # exact control in the page while its clipboard writes are intercepted.
+        copy_button.evaluate("""button => {
+            if (button.disabled || button.getAttribute('aria-disabled') === 'true')
+                throw new Error('Copy action is disabled');
+            button.click();
+        }""", timeout=3500)
         deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline:
             captured = page.evaluate(COPY_READ)
@@ -1041,24 +1064,32 @@ def _read_answer(page, turn_id: str, on_response_tab=None, on_response_source=No
                 captured = page.evaluate(COPY_UNHOOK) or captured
             except Exception:  # noqa: BLE001 - navigating away also destroys the hooks
                 log.warning("Could not restore ChatGPT clipboard hooks", exc_info=True)
+    markdown = ''
     for kind in ("text/markdown", "text/plain"):
         for item in captured or []:
             if item.get("k") == kind and (item.get("t") or "").strip():
-                cleaned = clean_answer(item['t'])
-                if not cleaned.strip():
-                    continue
-                if on_response_tab:
-                    try:
-                        title = page.title()
-                    except Exception:
-                        log.warning('Could not read response tab title', exc_info=True)
-                        title = ''
-                    on_response_tab(title)
-                return cleaned
+                markdown = clean_answer(item['t'])
+                if markdown:
+                    break
+        if markdown:
+            break
+    if not markdown and owns_hook:
+        try:
+            if source is None and isinstance(page.url, str):
+                source = _response_source(turn, turn_id, locate_position=False)
+            if source:
+                markdown = _saved_response_markdown(page, source)
+        except Exception:
+            log.warning('Could not recover the exact Markdown from ChatGPT history', exc_info=True)
     try:
-        title = page.title() if source else ''
+        title = page.title() if source or on_response_tab else ''
     except Exception:
+        log.warning('Could not read response tab title', exc_info=True)
         title = ''
+    if markdown:
+        if on_response_tab:
+            on_response_tab(title)
+        return markdown
     raise ChatGPTCopyError(
         "ChatGPT answered, but its Markdown could not be copied. "
         "See the Chrome tab and try again. The answer was not saved as unformatted text.", source, title

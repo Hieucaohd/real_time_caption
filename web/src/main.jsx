@@ -2,6 +2,7 @@ import { LocaleProvider, useLocale } from "./locale";
 import React, { useCallback, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import Md from "./MarkdownResponse";
+import { copyText } from "./copyText";
 import ResearchTab from "./ResearchTab";
 import ResponseSource from "./ResponseSource";
 import OpenChatGPTAnswer from "./OpenChatGPTAnswer";
@@ -784,7 +785,7 @@ function App() {
   }
   async function copy(text) {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setNotice("Đã copy");
     } catch (e) {
       setError(e.message);

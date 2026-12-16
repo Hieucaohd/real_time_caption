@@ -53,7 +53,7 @@ class ReadAnswerTests(unittest.TestCase):
         page = Mock()
         page.evaluate.side_effect = lambda script: True if script == chatgpt.COPY_HOOK else []
         with patch.object(chatgpt, "_turn_locator") as locate:
-            locate.return_value.locator.return_value.first.click.side_effect = RuntimeError("button gone")
+            locate.return_value.locator.return_value.filter.return_value.first.evaluate.side_effect = RuntimeError("button gone")
             with self.assertRaises(chatgpt.ChatGPTError):
                 chatgpt._read_answer(page, "answer")
         page.evaluate.assert_called_with(chatgpt.COPY_UNHOOK)
@@ -64,7 +64,7 @@ class ReadAnswerTests(unittest.TestCase):
         with patch.object(chatgpt, "_turn_locator") as locate:
             with self.assertRaises(chatgpt.ChatGPTError):
                 chatgpt._read_answer(page, "answer")
-            locate.return_value.locator.return_value.first.click.assert_not_called()
+            locate.return_value.locator.return_value.filter.return_value.first.evaluate.assert_not_called()
         page.evaluate.assert_called_once_with(chatgpt.COPY_HOOK)
 
 
@@ -153,6 +153,46 @@ class ClipboardBrowserTests(unittest.TestCase):
         }""")
         self.assertEqual(chatgpt._read_answer(self.page, "answer"), "**Answer**")
         self.assert_restored()
+
+    def test_ignores_hidden_duplicate_and_code_copy_with_localized_controls(self):
+        self.page.locator('[data-turn-key="answer"]').evaluate('''turn => {
+          turn.innerHTML = `
+            <button aria-label="Copy" onclick="navigator.clipboard.writeText('Wrong code')">Copy code</button>
+            <div class="turn-action-controls">
+              <button hidden data-testid="copy-turn-action-button" onclick="navigator.clipboard.writeText('Wrong duplicate')"></button>
+              <button aria-label="Sao chép câu trả lời" onclick="navigator.clipboard.writeText('## Correct answer')"></button>
+            </div>`;
+        }
+        ''')
+        self.assertEqual(chatgpt._read_answer(self.page, 'answer'), '## Correct answer')
+        self.assert_restored()
+
+    def test_recovers_exact_markdown_when_final_turn_has_no_copy_control(self):
+        url = 'https://chatgpt.com/c/test-fallback'
+        markdown = '## Correct answer\n\n**Formatted** and $x^2$.'
+        mapping = {
+            'correct': {'parent': None, 'message': {'id': 'correct', 'author': {'role': 'assistant'},
+                'channel': 'final', 'content': {'content_type': 'text', 'parts': [markdown]}}},
+            'other': {'parent': 'correct', 'message': {'id': 'other', 'author': {'role': 'assistant'},
+                'content': {'content_type': 'text', 'parts': ['Wrong answer']}}},
+        }
+        self.page.route('https://chatgpt.com/backend-api/conversation/test-fallback',
+                        lambda route: route.fulfill(json={'mapping': mapping, 'current_node': 'other'}))
+        self.page.route(url, lambda route: route.fulfill(content_type='text/html', body='''
+            <div data-turn-key="target">
+              <div data-chatgpt-assistant-response data-final-response data-chatgpt-search-unit-key="message:assistant"
+                   data-chatgpt-search-message-ids="correct">Rendered answer</div>
+            </div>
+            <div data-turn-key="different">
+              <button data-testid="copy-turn-action-button" onclick="navigator.clipboard.writeText('Wrong answer')">Copy</button>
+            </div>
+        '''))
+        self.page.goto(url)
+        self.assertEqual(chatgpt._wait_new_answer(self.page, ['different'], 2), 'target')
+        source = {}
+        self.assertEqual(chatgpt._read_answer(self.page, 'target', on_response_source=source.update), markdown)
+        self.assertEqual(source['response_message_id'], 'correct')
+        self.assertEqual(source['response_position'], 1)
 
     def test_source_uses_exact_response_in_virtualized_project_conversation(self):
         from test_chatgpt_source import conversation_mapping

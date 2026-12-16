@@ -13,6 +13,7 @@ import usePeekPanel from "./usePeekPanel";
 import { FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
 import Md from "./MarkdownResponse";
+import { copyText } from "./copyText";
 import "./realtime-chat.css";
 
 const stamp = (value, language) => new Date(value).toLocaleTimeString(language === "en" ? "en-GB" : "vi-VN",
@@ -343,7 +344,8 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
                 {onBranch && event.answer.trim() && <button disabled={busy} onClick={() => action(() => onBranch(event.id))}>
                   <GitBranch size={16} />{" "}{t("Nghiên cứu theo nhánh")}
                 </button>}
-                <button onClick={() => navigator.clipboard.writeText(event.answer).catch(e => setError(e.message))}><Copy size={14} />{" "}{t("Copy")}</button>
+                <button type="button" onClick={() => copyText(event.answer)
+                  .then(() => setNotice("Đã copy câu trả lời"), e => setError(e.message))}><Copy size={14} />{" "}{t("Copy")}</button>
               </div>}
               {["error", "cancelled", "interrupted"].includes(event.status) && <button onClick={() => { setMessage(event.question); setFiles(attachments(event.files)); input.current?.focus(); }}>{t("Dùng lại câu hỏi")}</button>}
             </article>

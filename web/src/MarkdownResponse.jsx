@@ -6,6 +6,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { Check, Copy } from "lucide-react";
 import { useLocale } from "./locale";
+import { copyText } from "./copyText";
 import remarkDisplayMath from "./remarkDisplayMath";
 
 function nodeText(node) {
@@ -26,7 +27,7 @@ function CodeBlock({ node, children, ...props }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(nodeText(code || node));
+      await copyText(nodeText(code || node));
       setStatus("copied");
     } catch {
       setStatus("error");

@@ -1,8 +1,9 @@
 """Locate an answer in the complete ChatGPT conversation path, not the visible DOM."""
 
 # Read only the conversation in the selected, already authenticated Chrome tab.
-# Credentials remain in the page; return only structure, never tokens or message text.
-CONVERSATION_SNAPSHOT = r'''async conversationId => {
+# Credentials remain in the page. Return history structure or the exact requested answer.
+CONVERSATION_SNAPSHOT = r'''async request => {
+    const {conversationId, answerId} = typeof request === 'string' ? {conversationId: request} : request;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     const options = {credentials: 'same-origin', signal: controller.signal, redirect: 'error'};
@@ -20,6 +21,15 @@ CONVERSATION_SNAPSHOT = r'''async conversationId => {
         if (!response.ok) return null;
         const data = await response.json();
         if (!data.mapping || typeof data.mapping !== 'object') return null;
+        if (answerId) {
+            const message = Object.values(data.mapping).find(node => node.message?.id === answerId)?.message;
+            const parts = message?.content?.parts;
+            if (message?.author?.role !== 'assistant' || (message.channel ?? 'final') !== 'final' ||
+                (message.recipient ?? 'all') !== 'all' || message.metadata?.is_visually_hidden_from_conversation ||
+                message.content?.content_type !== 'text' || !Array.isArray(parts) ||
+                !parts.every(part => typeof part === 'string')) return null;
+            return parts.join('\n\n');
+        }
         const mapping = Object.fromEntries(Object.entries(data.mapping).map(([id, node]) => {
             const m = node.message;
             return [id, {parent: node.parent, message: m ? {
