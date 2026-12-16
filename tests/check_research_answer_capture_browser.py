@@ -44,7 +44,7 @@ def main():
         port = server.servers[0].sockets[0].getsockname()[1]
         with sync_playwright() as p, patch('caption.chatgpt.CDP_URL', f'http://127.0.0.1:{debug_port}'):
             context = p.chromium.launch_persistent_context(fixture.root / 'chrome-test', channel='chrome',
-                headless=True, args=[f'--remote-debugging-port={debug_port}'], viewport={'width': 1440, 'height': 900},
+                headless=True, args=[f'--remote-debugging-port={debug_port}'], viewport={'width': 1440, 'height': 734},
                 base_url=f'http://127.0.0.1:{port}')
             page = context.pages[0]
             page.route('**/api/chrome-tabs', lambda route: route.fulfill(json=[{'key': 'test', 'title': 'Test'}]))
@@ -54,6 +54,8 @@ def main():
             dialog = page.get_by_role('dialog', name='Tạo nhánh con', exact=True)
             button.click()
             dialog.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
+            expect(dialog.get_by_role('heading')).to_be_focused()
+            assert dialog.locator('.modal-body').evaluate('el => el.scrollTop') == 0
             expect(dialog.locator('.composer-files')).to_be_empty()
             dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
 

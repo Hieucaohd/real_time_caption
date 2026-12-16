@@ -13,7 +13,7 @@ export default function ManualBranchComposer({ draft, post, base, close, prepare
   const submitting = useRef(false);
   const initialControl = useRef(null);
 
-  useEffect(() => { initialControl.current?.focus(); }, [manual]);
+  useEffect(() => { initialControl.current?.focus({ preventScroll: true }); }, [manual]);
 
   async function submit(event) {
     event.preventDefault();

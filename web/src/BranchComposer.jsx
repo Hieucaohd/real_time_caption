@@ -54,7 +54,7 @@ export default function BranchComposer({
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [error, setError] = useState("");
   const input = useRef(null),
-    area = useRef(null),
+    heading = useRef(null),
     sendingRef = useRef(false),
     uploadsRef = useRef(0);
   const questions = batch
@@ -73,7 +73,8 @@ export default function BranchComposer({
     !branching &&
     !uploads;
   useEffect(() => {
-    area.current?.focus();
+    // Focusing the question would scroll past the settings at the top of the dialog.
+    heading.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -239,7 +240,7 @@ export default function BranchComposer({
           <div className="modal-head">
             <div>
               <span className="eyebrow">{t("ĐÀO SÂU TỪ NODE ĐANG ĐỌC")}</span>
-              <h2 id="branch-title">{t("Tạo nhánh con")}</h2>
+              <h2 id="branch-title" ref={heading} tabIndex={-1}>{t("Tạo nhánh con")}</h2>
             </div>
             <button
               type="button"
@@ -369,7 +370,6 @@ export default function BranchComposer({
                 : apiProvider ? <small className="muted">{apiProvider.label}{" "}{t("chỉ nhận văn bản.")}</small> : <FreeAttachmentNotice />}
               {attachmentsAllowed && draft.captureError && <p className="muted" role="status">{t("Chưa đính kèm được ảnh node cha.")}{" "}{draft.captureError}</p>}
               <textarea
-                ref={area}
                 aria-label={t("Câu hỏi nhánh")}
                 value={question}
                 disabled={sending}
