@@ -78,6 +78,7 @@ export default function ResearchTab({
   settings,
   chatgptAllowed = true,
   llmProvider,
+  switchResearchToChatGPT,
   prompts,
   refreshPrompts,
   chatAttach,
@@ -294,10 +295,10 @@ export default function ResearchTab({
     setDraft({ parent: detail, excerpt, parent_reading_mark: mark, question: excerpt });
   }
 
-  async function prepareAiDraft() {
+  async function prepareAiDraft(switchToChatGPT) {
     if (!chatgptAllowed || preparingDraft || !draft) return;
     const { parent, excerpt } = draft;
-    const attachAnswerCapture = !!excerpt && !apiProvider && settings.chatgpt_plan !== "free";
+    const attachAnswerCapture = !!excerpt && (!apiProvider || switchToChatGPT) && settings.chatgpt_plan !== "free";
     // Dismiss the mode picker and floating controls before capturing the pane.
     flushSync(() => {
       setPreparingDraft(true);
@@ -305,10 +306,16 @@ export default function ResearchTab({
     });
     setError("");
     try {
+      if (switchToChatGPT) {
+        await switchResearchToChatGPT();
+        if (selectedRef.current !== parent.id) {
+          setDraft(null);
+          return;
+        }
+      }
       const capture = attachAnswerCapture
         ? post(`${base}/${parent.id}/capture-answer`)
           .then(file => ({ files: [file] }), e => ({ captureError: e.message }))
-          .finally(() => setCapturingAnswer(false))
         : {};
       const [saved, attachment] = await Promise.all([api("/research/defaults"), capture]);
       if (selectedRef.current !== parent.id) {
@@ -316,6 +323,8 @@ export default function ResearchTab({
         return;
       }
       const config = { ...currentDefaults(), ...saved };
+      // Let the user pick a tab even if a previous branch saved automatic creation.
+      if (switchToChatGPT) config.tab_mode = "existing";
       // A removed or failed pane capture should not be replaced by a desktop shot.
       if (excerpt) config.screenshot = false;
       setDraft({
@@ -328,6 +337,7 @@ export default function ResearchTab({
       setDraft(null);
       setError(e.message);
     } finally {
+      setCapturingAnswer(false);
       setPreparingDraft(false);
     }
   }
@@ -802,6 +812,7 @@ export default function ResearchTab({
         />
       ) : (
         <ManualBranchComposer key={draft.parent.id} draft={draft} base={base} post={post}
+          currentApi={browserAllowed ? apiProvider?.label : undefined}
           prepareAI={chatgptAllowed ? prepareAiDraft : undefined} close={() => setDraft(null)} created={savedManualChild} />
       ))}
     </section>

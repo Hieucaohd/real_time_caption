@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Save, X } from "lucide-react";
 import { useLocale } from "./locale";
 
-export default function ManualBranchComposer({ draft, post, base, close, prepareAI, created }) {
+export default function ManualBranchComposer({ draft, post, base, close, prepareAI, currentApi, created }) {
   const { t } = useLocale();
   const [manual, setManual] = useState(!prepareAI);
+  const [wantsChatGPT, setWantsChatGPT] = useState(false);
+  const switchToChatGPT = !!currentApi && wantsChatGPT;
   const [question, setQuestion] = useState(draft.question);
   const [answer, setAnswer] = useState("");
   const [title, setTitle] = useState("");
@@ -45,8 +47,18 @@ export default function ManualBranchComposer({ draft, post, base, close, prepare
       </div>
       <div className="modal-body">
         <p className="muted">{t("Node cha:")} {draft.parent.title}</p>
+        {!manual && currentApi && <label className="field">
+          <span>{t("Cách gửi câu hỏi")}</span>
+          <select value={switchToChatGPT ? "chatgpt" : "current"} onChange={event => setWantsChatGPT(event.target.value === "chatgpt")}>
+            <option value="current">{currentApi}</option>
+            <option value="chatgpt">{t("Tab ChatGPT trên Chrome")}</option>
+          </select>
+        </label>}
+        {!manual && switchToChatGPT && <small className="muted">
+          {t("Khi tiếp tục bằng AI, tab Nghiên cứu theo nhánh sẽ dùng ChatGPT cho cuộc hội thoại này.")}
+        </small>}
         {!manual && <div className="branch-mode-buttons">
-          <button type="button" onClick={prepareAI}>{t("Gửi câu hỏi bằng AI")}</button>
+          <button type="button" onClick={() => prepareAI(switchToChatGPT)}>{t("Gửi câu hỏi bằng AI")}</button>
           <button type="button" ref={initialControl} onClick={() => setManual(true)}>{t("Dán câu hỏi và câu trả lời")}</button>
         </div>}
         {manual && <>

@@ -1439,6 +1439,7 @@ function App() {
                 settings={settings}
                 llmProvider={targetFor("research").provider}
                 chatgptAllowed={targetFor("research").allowed}
+                switchResearchToChatGPT={() => saveTabLLM("research", { provider: "chatgpt", model: "" })}
                 prompts={boot.prompts.chat || []}
                 refreshPrompts={refresh}
                 chatAttach={chatConfig.attach_transcript}

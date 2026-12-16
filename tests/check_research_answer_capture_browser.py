@@ -59,6 +59,16 @@ def main():
             expect(dialog.locator('.composer-files')).to_be_empty()
             dialog.get_by_role('button', name='Đóng tạo nhánh', exact=True).click()
 
+            # Inherit Ollama, then switch just this conversation's research tab
+            # back to ChatGPT before the selected excerpt is captured.
+            settings.llm_provider = 'ollama'
+            settings.ollama_base_url = 'http://127.0.0.1:11434/v1'
+            settings.ollama_model = 'test-model'
+            settings.ollama_setup_complete = True
+            settings.save()
+            store.save_defaults({'attach_transcript': False, 'screenshot': True, 'tab_mode': 'new'})
+            page.reload()
+            tab_button(page, 'Nghiên cứu theo nhánh').click()
             reader = page.locator('.research-reading')
             answer = page.locator('.research-answer')
             page.add_style_tag(content='.research-answer { background: #21a566 !important } .research-reading { background: #f000cd !important }')
@@ -83,6 +93,9 @@ def main():
             page.mouse.click(selection['x'], selection['y'], button='right')
             menu_item = page.get_by_role('menuitem', name='Tạo nhánh từ đoạn đã chọn', exact=True)
             menu_item.click()
+            provider = dialog.get_by_role('combobox', name='Cách gửi câu hỏi', exact=True)
+            expect(provider.locator('option:checked')).to_have_text('Ollama LAN')
+            provider.select_option('chatgpt')
             with page.expect_response('**/capture-answer') as screenshot:
                 dialog.get_by_role('button', name='Gửi câu hỏi bằng AI', exact=True).click()
             response = screenshot.value
@@ -95,6 +108,13 @@ def main():
                 assert all(color != (240, 0, 205) for _, color in image.convert('RGB').getcolors(image.width * image.height))
             assert reader.evaluate('el => el.scrollTop') == scroll
             expect(dialog.locator('.attachment-preview img')).to_be_visible()
+            tabs = dialog.get_by_label('Nghiên cứu theo nhánh · Tab ChatGPT', exact=True)
+            expect(tabs).to_be_enabled()
+            expect(tabs).to_have_value('test')
+            expect(dialog.get_by_label('Nghiên cứu theo nhánh · Mức suy luận', exact=True)).to_be_enabled()
+            assert fixture.service.llm_settings(fixture.cid, 'research').llm_provider == 'chatgpt'
+            assert fixture.service.llm_settings(fixture.cid, 'chat').llm_provider == 'ollama'
+            assert store.defaults()['tab_mode'] == 'new'
             expect(dialog.get_by_label('Tự chụp màn hình', exact=True)).not_to_be_checked()
             expect(dialog.get_by_role('textbox', name='Câu hỏi nhánh')).to_have_value('Explanation')
             with page.expect_response('**/children') as queued:
