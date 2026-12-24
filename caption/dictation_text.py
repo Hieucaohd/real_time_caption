@@ -3,6 +3,12 @@ import re
 from difflib import SequenceMatcher
 
 
+# Bound the quadratic diff even when a long recording is revised on every poll.
+REVISION_WINDOW = 320
+END_PUNCTUATION = '.!?,;:…。！？、，；：'
+TOKEN = re.compile(r'(?:(?![\u3040-\u30ff\u3400-\u9fff])\w)+|\S')
+
+
 def normalized(text):
     return re.sub(r'\s+', ' ', text or '').strip()
 
@@ -19,16 +25,37 @@ class DictationText:
     def _move_boundary(self, text):
         if not self.offset or text.startswith(self.text[:self.offset]):
             return self.offset
-        matcher = SequenceMatcher(None, self.text, text, autojunk=False)
-        changes = matcher.get_opcodes()
-        if sum(block.size for block in matcher.get_matching_blocks()) < len(self.text) * .5:
+        # A final period is often replaced with a comma and additional speech.
+        # Matching that period to the end of the NEW sentence would discard it.
+        committed = self.text[:self.offset].rstrip(END_PUNCTUATION)
+        if not committed:
             return 0
-        for kind, start, end, new_start, new_end in changes:
-            if self.offset <= end:
-                if kind == 'equal':
-                    return new_start + self.offset - start
-                return new_end if self.offset == end else new_start
-        return len(text)
+        boundary = len(committed)
+        if not text.startswith(committed):
+            start = max(0, boundary - REVISION_WINDOW)
+            new_start = start
+            if start and not text.startswith(committed[:start]):
+                # Earlier edits can shift the window. Prefer the nearest copy
+                # of the anchor so repeated phrases remain distinct.
+                anchor = committed[start:start + 48]
+                matches = (text.rfind(anchor, 0, start + len(anchor)), text.find(anchor, start))
+                new_start = min((i for i in matches if i >= 0), key=lambda i: abs(i - start), default=start)
+            # Match words instead of individual letters from unrelated words.
+            # Keep CJK characters separate for speech without spaces.
+            old = TOKEN.findall(committed[start:].casefold())
+            new = list(TOKEN.finditer(text, new_start, new_start + 2 * REVISION_WINDOW))
+            matcher = SequenceMatcher(None, old, [m.group().casefold() for m in new], autojunk=False)
+            blocks = matcher.get_matching_blocks()
+            if sum(block.size for block in blocks) < len(old) * .5:
+                return 0
+            # The final block is a sentinel. Allow a correction of the last
+            # word without swallowing all the new speech that follows it.
+            last = blocks[-2]
+            count = min(len(new), last.b + len(old) - last.a)
+            boundary = new[count - 1].end()
+        while boundary < len(text) and text[boundary] in END_PUNCTUATION:
+            boundary += 1
+        return boundary
 
     def update(self, text, now, *, flush=False):
         text = normalized(text)

@@ -19,6 +19,8 @@ START = re.compile(r'^(Dictate|Dictation|Use microphone|Đọc chính tả|Nhậ
 STOP = re.compile(r'^(Stop dictation|Stop recording|Finish dictation|Stop|Dừng|Dừng ghi âm|Dừng đọc chính tả)$', re.I)
 CANCEL = re.compile(r'^(Cancel dictation|Cancel recording|Cancel|Hủy|Hủy ghi âm)$', re.I)
 POLL_SECONDS = .2
+EDITOR_RECOVERY_SECONDS = 15
+LISTENING = 'ChatGPT đang nghe · đọc văn bản realtime'
 START_READY_TIMEOUT = 30
 EMPTY_COMPOSER_SECONDS = 1.0
 START_NOT_READY = ('Nút Dictate của ChatGPT chưa sẵn sàng sau 30 giây. '
@@ -150,38 +152,70 @@ class ChatGPTDictationReader:
             self.recording = True
             self._wait(page, lambda: self._button(page, CANCEL).count() or self._button(page, STOP).count(), 20,
                        'ChatGPT chưa bắt đầu ghi âm. Kiểm tra quyền micro và nút Dictate trong Chrome.')
-        self._emit(Event('ready', 'ChatGPT đang nghe · đọc văn bản realtime'))
+        self._emit(Event('ready', LISTENING))
 
     def _read_live(self, *, flush=False):
+        from playwright.sync_api import Error as BrowserError
+
         if not self.text:
-            return
-        snapshot = ''
+            return False
+        snapshot = None
         if self.page and not self.page.is_closed():
-            snapshot = self._text(chatgpt._visible(self.page, chatgpt.COMPOSER))
-        completed, partial = self.text.update(snapshot, time.monotonic(), flush=flush)
+            try:
+                # Resolve and read in one DOM operation. The editor may be
+                # replaced between a separate count() and evaluate().
+                snapshot = chatgpt._visible(self.page, chatgpt.COMPOSER).evaluate_all(
+                    "([el]) => el ? (el.value ?? el.innerText ?? '').trim() : null")
+            except BrowserError:
+                log.debug('Dictation editor temporarily unavailable', exc_info=True)
+        if snapshot is None and not flush:
+            return False
+        completed, partial = self.text.update(snapshot or '', time.monotonic(), flush=flush)
         for text in completed:
             if self._emit(Event('final', text, end_of_utterance=True)) is False:
                 raise chatgpt.ChatGPTError('Không lưu được transcript vào database; thu âm đã dừng.')
         if partial != self.partial:
             self.partial = partial
             self._emit(Event('partial', partial))
+        return snapshot is not None
 
     def _monitor(self):
+        from playwright.sync_api import Error as BrowserError
+
         stopped_since = None
+        missing_since = None
         while not self._stop.is_set():
             self._check()
             if self.page.is_closed():
                 raise chatgpt.ChatGPTError('Tab thu âm ChatGPT đã bị đóng. Phần đã đọc được giữ lại; bấm Start để tiếp tục.')
-            self._read_live()
-            start = self._button(self.page, START)
-            if start.count() and start.is_enabled() and not self._button(self.page, CANCEL).count():
+            readable = self._read_live()
+            try:
+                start = self._button(self.page, START)
+                stopped = start.count() and start.is_enabled() and not self._button(self.page, CANCEL).count()
+            except BrowserError:
+                # A disappearing button must not interrupt a readable editor.
+                stopped = False
+            if not readable:
+                if missing_since is None:
+                    missing_since = time.monotonic()
+                    log.warning('Waiting for ChatGPT dictation editor to return')
+                    self._emit(Event('status', 'Đang chờ ô thu âm ChatGPT hiển thị lại…'))
+                if time.monotonic() - missing_since >= EDITOR_RECOVERY_SECONDS:
+                    raise chatgpt.ChatGPTError(
+                        f'Không đọc được ô thu âm ChatGPT trong {EDITOR_RECOVERY_SECONDS} giây. '
+                        'Đã giữ phần đã đọc. Bấm Start để thu âm lại.')
+            elif missing_since is not None:
+                log.info('ChatGPT dictation editor recovered')
+                self._emit(Event('status', LISTENING))
+                missing_since = None
+            if stopped:
                 stopped_since = stopped_since or time.monotonic()
                 if time.monotonic() - stopped_since > 2:
                     self.recording = False
                     raise chatgpt.ChatGPTError('ChatGPT đã dừng nghe. Phần đã đọc được giữ lại; bấm Start để tiếp tục.')
             else:
                 stopped_since = None
-            self.page.wait_for_timeout(POLL_SECONDS * 1000)
+            self._stop.wait(POLL_SECONDS)
 
     def _capture(self, browser):
         page = self._open_page(browser)
@@ -189,6 +223,8 @@ class ChatGPTDictationReader:
         self._monitor()
 
     def _cleanup(self):
+        from playwright.sync_api import Error as BrowserError
+
         if not self.page:
             return
         try:
@@ -202,13 +238,15 @@ class ChatGPTDictationReader:
                         if not self._button(self.page, CANCEL).count():
                             break
                         self.page.wait_for_timeout(100)
+        except BrowserError:
+            log.warning('Could not stop dictation via the button, closing the recording tab', exc_info=True)
         finally:
             try:
-                self._read_live(flush=True)
+                read_final = self._read_live(flush=True)
                 # Only after the final words have been accepted by the app:
                 # remove the recording draft so the next tab cannot restore it.
                 # Never clear a live microphone or another ChatGPT tab.
-                if self.text and not self.page.is_closed():
+                if read_final and not self.page.is_closed():
                     try:
                         start = self._button(self.page, START)
                         if (self.page.evaluate('window.name') == self.tab_key

@@ -2,12 +2,13 @@
 import tempfile
 import threading
 import unittest
+from difflib import SequenceMatcher
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from caption import chatgpt, chatgpt_dictation as dictation, paths
 from caption.chatgpt_branch import _tab_snapshot
-from caption.dictation_text import DictationText
+from caption.dictation_text import DictationText, REVISION_WINDOW
 
 
 HTML = r'''<button data-testid="profile-button">Profile</button>
@@ -47,6 +48,26 @@ class DictationTextTests(unittest.TestCase):
         stream = DictationText()
         stream.update('Hello world.', 0, flush=True)
         self.assertEqual(stream.update('Hello World. New words', 1, flush=True), (['New words'], ''))
+
+    def test_revised_punctuation_preserves_added_speech_in_long_recording(self):
+        prefix = 'We are discussing this topic. ' * 1000
+        stream = DictationText(prefix + 'I can see it.')
+        self.assertEqual(stream.update(prefix + 'I can see it, and here is more.', 1),
+                         ([], 'and here is more.'))
+        self.assertEqual(stream.update(prefix + 'I can see it, and here is more. Next', 2),
+                         (['and here is more.'], 'Next'))
+        self.assertEqual(stream.update('', 3, flush=True), (['Next'], ''))
+
+    def test_long_revision_compares_only_near_boundary_and_keeps_pending_words(self):
+        prefix = ' '.join(f'Segment {i}.' for i in range(3000))
+        stream = DictationText(prefix + ' I see 100.')
+        stream.update(prefix + ' I see 100. Still', 0)
+        revised = 'Earlier correction. ' + prefix + ' I see 101. Still listening.'
+        with patch('caption.dictation_text.SequenceMatcher', wraps=SequenceMatcher) as matcher:
+            self.assertEqual(stream.update(revised, 1, flush=True), (['Still listening.'], ''))
+            _, before, after = matcher.call_args.args
+            self.assertLessEqual(len(before), REVISION_WINDOW)
+            self.assertLessEqual(len(after), 2 * REVISION_WINDOW)
 
     def test_empty_snapshot_flushes_cached_tail_and_replaced_buffer_can_continue(self):
         stream = DictationText()
@@ -135,6 +156,65 @@ class DictationBrowserTests(unittest.TestCase):
         self.reader.stop(); self.reader._cleanup(); self.reader._cleanup()
         self.assertEqual([e.text for e in self.events if e.kind == 'final'], ['Unfinished words'])
         self.assertEqual(self.actions, ['start', 'stop'])
+
+    def test_editor_replacement_and_read_timeout_recover_on_same_recording(self):
+        from playwright.sync_api import TimeoutError
+
+        page = self.open_and_begin()
+        page.locator('#prompt-textarea').fill('First')
+        self.reader._read_live()
+        page.locator('#prompt-textarea').evaluate('el => el.remove()')
+        failed = Mock()
+        failed.evaluate_all.side_effect = TimeoutError('temporary editor timeout')
+        editor = chatgpt._visible(page, chatgpt.COMPOSER)
+        polls = []
+
+        def next_poll(_):
+            polls.append(1)
+            if len(polls) == 2:
+                page.evaluate("""() => document.querySelector('form').insertAdjacentHTML(
+                    'afterbegin', '<div id="prompt-textarea" contenteditable="true">First part. More words</div>')""")
+            if len(polls) >= 3:
+                self.reader.stop()
+
+        with patch.object(chatgpt, '_visible', side_effect=[failed, editor, editor]), \
+             patch.object(self.reader._stop, 'wait', side_effect=next_poll), \
+             self.assertLogs('caption.chatgpt_dictation', level='INFO'):
+            self.reader._monitor()
+        self.assertEqual(self.reader.partial, 'First part. More words')
+        self.assertEqual(self.events[-1].text, dictation.LISTENING)
+        self.reader._cleanup()
+        self.assertEqual([e.text for e in self.events if e.kind == 'final'], ['First part. More words'])
+        self.assertEqual(self.actions, ['start', 'stop'])
+
+    def test_missing_editor_is_bounded_and_flushes_last_observed_words(self):
+        page = self.open_and_begin()
+        page.locator('#prompt-textarea').fill('Last words')
+        self.reader._read_live()
+        page.locator('#prompt-textarea').evaluate('el => el.remove()')
+        with patch.object(dictation, 'EDITOR_RECOVERY_SECONDS', 0), \
+             self.assertLogs('caption.chatgpt_dictation', level='WARNING'), \
+             self.assertRaisesRegex(chatgpt.ChatGPTError, 'Không đọc được'):
+            self.reader._monitor()
+        self.reader._cleanup()
+        self.assertEqual([e.text for e in self.events if e.kind == 'final'], ['Last words'])
+        self.assertEqual(self.actions, ['start', 'stop'])
+
+    def test_pause_during_browser_timeout_saves_cached_text_once(self):
+        from playwright.sync_api import TimeoutError
+
+        page = self.open_and_begin()
+        page.locator('#prompt-textarea').fill('Before timeout')
+        self.reader._read_live()
+        self.reader.stop()
+        editor = Mock()
+        editor.evaluate_all.side_effect = TimeoutError('editor timeout')
+        with patch.object(self.reader, '_button', side_effect=TimeoutError('stop timeout')), \
+             patch.object(chatgpt, '_visible', return_value=editor), \
+             self.assertLogs('caption.chatgpt_dictation', level='WARNING'):
+            self.reader._cleanup()
+        self.assertEqual([e.text for e in self.events if e.kind == 'final'], ['Before timeout'])
+        self.assertTrue(page.is_closed())
 
     def test_closed_tab_keeps_last_observed_words(self):
         page = self.open_and_begin()
