@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Save, X } from "lucide-react";
 import { useLocale } from "./locale";
+import FormulaButton from "./FormulaButton";
 
 export default function ManualBranchComposer({ draft, post, base, close, prepareAI, currentApi, created }) {
   const { t } = useLocale();
@@ -14,6 +15,7 @@ export default function ManualBranchComposer({ draft, post, base, close, prepare
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
   const initialControl = useRef(null);
+  const answerInput = useRef(null);
 
   useEffect(() => { initialControl.current?.focus({ preventScroll: true }); }, [manual]);
 
@@ -69,15 +71,21 @@ export default function ManualBranchComposer({ draft, post, base, close, prepare
             <input value={title} maxLength={100} placeholder={t("Để trống để dùng câu hỏi làm tên")}
               onChange={event => setTitle(event.target.value)} disabled={saving} />
           </label>
-          <label className="field"><span>{t("Câu hỏi")}</span>
-            <textarea rows={3} ref={initialControl} value={question} required maxLength={20000}
+          <div className="field">
+            <div className="formula-caption"><span>{t("Câu hỏi")}</span>
+              <FormulaButton inputRef={initialControl} onChange={setQuestion} disabled={saving} label={t("Công thức cho câu hỏi")} />
+            </div>
+            <textarea aria-label={t("Câu hỏi")} rows={3} ref={initialControl} value={question} required maxLength={20000}
               onChange={event => setQuestion(event.target.value)} disabled={saving} />
-          </label>
-          <label className="field"><span>{t("Câu trả lời")}</span>
-            <textarea rows={8} value={answer} required maxLength={1000000}
+          </div>
+          <div className="field">
+            <div className="formula-caption"><span>{t("Câu trả lời")}</span>
+              <FormulaButton inputRef={answerInput} onChange={setAnswer} disabled={saving} label={t("Công thức cho câu trả lời")} />
+            </div>
+            <textarea aria-label={t("Câu trả lời")} rows={8} ref={answerInput} value={answer} required maxLength={1000000}
               placeholder={t("Dán câu trả lời, có thể dùng Markdown và công thức LaTeX.")}
               onChange={event => setAnswer(event.target.value)} disabled={saving} />
-          </label>
+          </div>
         </>}
         {error && <p className="alert" role="alert">{t(error)}</p>}
       </div>

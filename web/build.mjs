@@ -15,8 +15,10 @@ const options = {
   loader: { ".woff": "file", ".woff2": "file", ".ttf": "file" },
 };
 const reader = { ...options, entryPoints: ["src/share-reader.jsx"], outdir: "dist/share/assets" };
+// Keep the visual math editor out of the initial app download.
+const main = { ...options, format: "esm", splitting: true };
 if (process.argv.includes("--watch")) {
-  await Promise.all([options, reader].map(async config => (await context(config)).watch()));
+  await Promise.all([main, reader].map(async config => (await context(config)).watch()));
 } else {
-  await Promise.all([build(options), build(reader)]);
+  await Promise.all([build(main), build(reader)]);
 }

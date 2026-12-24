@@ -6,11 +6,12 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
-    "test": "node --test tests/graphGeometry.test.mjs"
+    "test": "node --test tests/graphGeometry.test.mjs tests/formulas.test.mjs"
   },
   "dependencies": {
     "katex": "^0.19.1",
     "lucide-react": "^1.73.0",
+    "mathlive": "^0.111.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

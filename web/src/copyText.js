@@ -16,7 +16,7 @@ export async function copyText(text) {
   input.value = text;
   input.readOnly = true;
   input.style.cssText = "position:fixed;left:0;top:0;opacity:0;pointer-events:none";
-  document.body.append(input);
+  (active?.closest?.("dialog[open]") || document.body).append(input);
   try {
     input.focus({ preventScroll: true });
     input.select();

@@ -8,6 +8,8 @@ import ResponseSource from "./ResponseSource";
 import OpenChatGPTAnswer from "./OpenChatGPTAnswer";
 import QuestionScroll from "./QuestionScroll";
 import ReadingComposer from "./ReadingComposer";
+import FormulaButton from "./FormulaButton";
+import QuestionText from "./QuestionText";
 import usePeekPanel from "./usePeekPanel";
 import AttachmentList from "./AttachmentList";
 import AnswerExportLinks from "./AnswerExportLinks";
@@ -81,6 +83,7 @@ import "./reading-layout.css";
 import "./response-markdown.css";
 import "./theme.css";
 import "./job-notifications.css";
+import "./formula.css";
 
 // Unique per document, including duplicated app tabs. Chrome automation uses this
 // marker to return to the exact caller without reloading its draft or modal.
@@ -1508,7 +1511,7 @@ function App() {
                         {m.role === "bot" ? (
                           m.content ? <Md text={m.markdown} /> : <p className="muted">{t("Chưa lấy được nội dung. Bấm “Lấy lại câu trả lời” để copy lại từ ChatGPT.")}</p>
                         ) : (
-                          <p className="user-text">{m.content}</p>
+                          <p className="user-text"><QuestionText text={m.content} /></p>
                         )}
                         <Attachments message={m} cid={cid} />
                         {m.role === "bot" && !isApiAnswer(m.header) && <ResponseSource response={m} chatgptAllowed={chatgptAllowed} onSave={async (values) => {
@@ -1563,6 +1566,7 @@ function App() {
                   />
                   <div className="composer-actions">
                     <div className="inline">
+                      <FormulaButton inputRef={messageInput} onChange={setMessage} disabled={!llmAllowed} />
                       <Button
                         icon={Paperclip}
                         onClick={() => fileInput.current.click()}

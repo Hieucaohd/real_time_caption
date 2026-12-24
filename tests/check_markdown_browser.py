@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from test_web_api import WebApiTests
+from caption.settings import Settings
 from web_api.server import create_app
 
 
@@ -70,6 +71,9 @@ $$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
 
 def main():
     fixture = WebApiTests(); fixture.setUp()
+    settings = Settings.load()
+    settings.web_language = 'vi'
+    settings.save()
     fixture.service.store.save_web_theme('light')
     fixture.service.busy = True
     fixture.service.store.add_message(fixture.cid, 'user', 'You', 'Giải thích khái niệm')

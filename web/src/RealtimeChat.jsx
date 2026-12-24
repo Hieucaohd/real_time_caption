@@ -9,6 +9,8 @@ import AttachmentList from "./AttachmentList";
 import ResponseSource from "./ResponseSource";
 import QuestionScroll from "./QuestionScroll";
 import ReadingComposer from "./ReadingComposer";
+import FormulaButton from "./FormulaButton";
+import QuestionText from "./QuestionText";
 import usePeekPanel from "./usePeekPanel";
 import { FreeAttachmentNotice, SignedOutNotice } from "./ChatGPTProfile";
 import { apiProviderInfo } from "./llmProviders";
@@ -334,7 +336,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
           onJump={() => setFollowChat(false)}>
           {!chat.length && <p className="muted rt-empty">{t("Chọn một gợi ý hoặc nhập câu hỏi để trao đổi về cuộc trò chuyện.")}</p>}
           {chat.map(event => <React.Fragment key={event.id}>
-            <article className="message user" data-question-id={event.id}><div className="message-meta">{t("Bạn ·")}{" "}{stamp(event.created_at, language)}</div><p className="user-text">{event.question}</p>
+            <article className="message user" data-question-id={event.id}><div className="message-meta">{t("Bạn ·")}{" "}{stamp(event.created_at, language)}</div><p className="user-text"><QuestionText text={event.question} /></p>
               <AttachmentList cid={cid} files={attachments(event.files)} /></article>
             <article className="message bot"><div className="message-meta">{apiProviderInfo(event.response_source?.llm?.provider)?.label ??
               (["queued", "working"].includes(event.status) ? providerLabel : "ChatGPT")}</div>
@@ -362,6 +364,7 @@ export default function RealtimeChat({ cid, api, post, prompts, refreshPrompts, 
             onPaste={e => { if (!attachmentsAllowed) return; const images = [...e.clipboardData.files].filter(file => file.type.startsWith("image/")); if (images.length) { e.preventDefault(); upload(images); } }} />
           <input type="file" multiple hidden ref={fileInput} disabled={!attachmentsAllowed} onChange={e => { upload([...e.target.files]); e.target.value = ""; }} />
           <div className="composer-actions"><div className="inline">
+            <FormulaButton inputRef={input} onChange={setMessage} disabled={!chatgptAllowed} />
             <button disabled={uploading || !attachmentsAllowed} onClick={() => fileInput.current?.click()}><Paperclip size={16} />{" "}{t("Attach files")}</button>
             <button disabled={uploading || !attachmentsAllowed} onClick={screenshot}><Camera size={16} />{" "}{t("Screenshot")}</button>
             <button title={t("Lên đầu")} onClick={() => chatScroll.current?.scrollTo({ top: 0 })}><ArrowUp size={16} /></button>

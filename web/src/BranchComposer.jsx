@@ -2,6 +2,7 @@ import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, GitBranch, Paperclip, Plus, Save, Send, X } from "lucide-react";
 import ChatOptions from "./ChatOptions";
+import FormulaButton from "./FormulaButton";
 import PromptModal from "./PromptModal";
 import AttachmentList from "./AttachmentList";
 import { FreeAttachmentNotice } from "./ChatGPTProfile";
@@ -23,6 +24,7 @@ export default function BranchComposer({
 }) {
   const { t } = useLocale();
   const [question, setQuestion] = useState(draft.question);
+  const questionInput = useRef(null);
   const [titles, setTitles] = useState([]);
   const ancestors = draft.ancestors || [draft.parent];
   const [config, setConfig] = useState(() => ({ ...draft.config,
@@ -370,6 +372,7 @@ export default function BranchComposer({
                 : apiProvider ? <small className="muted">{apiProvider.label}{" "}{t("chỉ nhận văn bản.")}</small> : <FreeAttachmentNotice />}
               {attachmentsAllowed && draft.captureError && <p className="muted" role="status">{t("Chưa đính kèm được ảnh node cha.")}{" "}{draft.captureError}</p>}
               <textarea
+                ref={questionInput}
                 aria-label={t("Câu hỏi nhánh")}
                 value={question}
                 disabled={sending}
@@ -404,6 +407,7 @@ export default function BranchComposer({
               />
               <div className="composer-actions">
                 <div className="inline">
+                  <FormulaButton inputRef={questionInput} onChange={setQuestion} disabled={sending} />
                   <button
                     type="button"
                     onClick={() => input.current.click()}

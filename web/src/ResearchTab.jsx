@@ -2,6 +2,7 @@ import { useLocale } from "./locale";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import RecopyAnswer from "./RecopyAnswer";
+import QuestionText from "./QuestionText";
 import { copyText } from "./copyText";
 import { apiProviderInfo } from "./llmProviders";
 import {
@@ -590,7 +591,7 @@ export default function ResearchTab({
                   } : undefined} />}
                   <div className="research-question">
                     <small>{t("CÂU HỎI")}</small>
-                    <h3>{reading.question}</h3>
+                    <h3><QuestionText text={reading.question} /></h3>
                     {!!reading.attachments?.length && <div className="research-attachments">
                       <small>{t("ĐÍNH KÈM KHI HỎI (")}{reading.attachments.length}{t(")")}</small>
                       <AttachmentList key={reading.id} files={reading.attachments} cid={cid} className="attachments"
